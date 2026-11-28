@@ -1,0 +1,10 @@
+*.py
+*.pyc
+*.dart
+*.c
+*.cpp
+*.log
+__pycache__/
+.env
+*secret*
+*token*
