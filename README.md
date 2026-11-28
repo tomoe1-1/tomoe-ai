@@ -9,7 +9,7 @@
 
 1. 前往本仓库 [**Releases 页面**](https://github.com/tomoe1-1/tomoe-ai/releases/latest) 下载 **`TomoeAI-Release-win64.zip`**（约 **466.6 MB**）。
    - SHA256：`3aafac87fc71f4edc0b0486eb54089e1c2e6a0d5706d2d47ded15815aaaf4d4f`
-2. 解压到任意目录（例如 `D:\TomoeAI\`），**无需安装 Python、无需安装 OAS**。
+2. 解压到任意目录（例如 `D:\TomoeAI\`），**无需安装 Python。
 3. 启动安卓模拟器（设为 **1280×720 横屏、开启 ADB 调试**），双击 **`配置模拟器.bat`** 自动绑定端口。
 4. 双击 **`启动TomoeBot.bat`**，自动预热本地 PP-OCRv6 + OpenCV 引擎并打开 **Tomoe Bot** 桌面客户端。
 
