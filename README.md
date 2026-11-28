@@ -1,8 +1,7 @@
-# Tomoe AI + Tomoe Bot（无源码绿色发行版）
+# Tomoe AI + Tomoe Bot（绿色发行版）
 
 > 当前最新版本：**`v1.0.0`**（发布时间：`2026-11-29T00:00:29+08:00`）
-> 集成引擎：**PP-OCRv6_medium (ONNX)** + **OpenCV 5.0.0** + **Tomoe Bot Flutter 桌面控制端**（彻底脱离 OAS 22268）
-> 本仓库仅发布编译后的无源码发行包、部署文档与模型迭代更新清单，**不包含源码**。
+> 集成引擎：**PP-OCRv6_medium (ONNX)** + **OpenCV 5.0.0** + **Tomoe Bot Flutter 桌面控制端**
 
 ---
 
