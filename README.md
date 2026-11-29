@@ -1,8 +1,8 @@
-# Tomoe AI + Tomoe Bot（无源码绿色发行版）
+# Tomoe AI + Tomoe Bot（绿色发行版）
 
 > 当前最新版本：**`v1.0.2`**（发布时间：`2026-11-29T19:22:50+08:00`）
-> 集成引擎：**PP-OCRv6_medium (ONNX)** + **OpenCV 5.0.0** + **Tomoe Bot Flutter 桌面控制端**（彻底脱离 OAS 22268）
-> 本仓库仅发布编译后的无源码发行包、部署文档与模型迭代更新清单，**不包含源码**。
+> 集成引擎：**PP-OCRv6_medium (ONNX)** + **OpenCV 5.0.0** + **Tomoe Bot Flutter 桌面控制端**
+> 本仓库提供 Windows 绿色便携发行包、部署文档与模型迭代更新清单，支持客户端一键在线热更新。
 
 ---
 
@@ -10,7 +10,7 @@
 
 1. 前往本仓库 [**Releases 页面**](https://github.com/tomoe1-1/tomoe-ai/releases/latest) 下载 **`TomoeAI-Release-win64.zip`**（约 **466.9 MB**）。
    - SHA256：`914ccb8403f06a49f1e95d031cb8dc670a98adca30e509c11f5015c4cb9246da`
-2. 解压到任意目录（例如 `D:\TomoeAI\`），**无需安装 Python、无需安装 OAS**。
+2. 解压到任意目录（例如 `D:\TomoeAI\`），**无需安装 Python，解压即用**。
 3. 启动安卓模拟器（设为 **1280×720 横屏、开启 ADB 调试**），双击 **`配置模拟器.bat`** 自动绑定端口。
 4. 双击 **`启动TomoeBot.bat`**，自动预热本地 PP-OCRv6 + OpenCV 引擎并打开 **Tomoe Bot** 桌面客户端。
 
