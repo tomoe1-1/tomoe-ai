@@ -1,15 +1,15 @@
 {
   "ok": true,
-  "version": "1.0.0",
-  "engine_version": "1.0.0",
-  "models_version": "1.0.0",
+  "version": "1.0.1",
+  "engine_version": "1.0.1",
+  "models_version": "1.0.1",
   "channel": "stable",
-  "kind": "models",
-  "published_at": "2026-11-29T01:18:57+08:00",
-  "notes": "已预置 Cloudflare 公网协同中转地址（默认关闭，用户勾选后自动同步至 contrib/incoming）与 GitHub 自动更新源",
-  "filename": "tomoe-update-1.0.0-models.zip",
-  "files_count": 233,
-  "size_bytes": 56887890,
-  "sha256": "9f4fe7b168ebb7c738e6e72efba404463c4c6fabde30c7e632d777e56666ac4f",
-  "download_url": "https://github.com/tomoe1-1/tomoe-ai/releases/download/v1.0.0/tomoe-update-1.0.0-models.zip"
+  "kind": "full",
+  "published_at": "2026-11-29T19:03:15+08:00",
+  "notes": "新增任意 OpenAI 兼容 API 可视化配置与热重载、13 项工具原生 Function Calling 实干代理、大模型辅助遇卡自愈及带教蒸馏训练液态小模型（Liquid CfC）后台作业与桌面端面板",
+  "filename": "tomoe-update-1.0.1-full.zip",
+  "files_count": 844,
+  "size_bytes": 137825362,
+  "sha256": "49ca4abaca41c5d3338f6c600a1f3c7d151677a5f95becc868cbf43651c7db65",
+  "download_url": "https://github.com/tomoe1-1/tomoe-ai/releases/download/v1.0.1/tomoe-update-1.0.1-full.zip"
 }
