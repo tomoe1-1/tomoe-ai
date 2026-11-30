@@ -1,15 +1,15 @@
 {
   "ok": true,
-  "version": "1.0.3",
-  "engine_version": "1.0.3",
-  "models_version": "1.0.3",
+  "version": "1.0.4",
+  "engine_version": "1.0.4",
+  "models_version": "1.0.4",
   "channel": "stable",
   "kind": "full",
-  "published_at": "2026-11-30T20:30:59+08:00",
-  "notes": "新增 Tomoe AI 路径配置和一键启动；支持多开模拟器管理、按实例启动阴阳师与派发任务；更新百鬼棋局执行、策略权重和模型带教后端。",
-  "filename": "tomoe-update-1.0.3-full.zip",
-  "files_count": 846,
-  "size_bytes": 138226228,
-  "sha256": "7f4d15dfceb00c3b1dd148b02a71499080535cdb10199eb2407c1327e30a0fd6",
-  "download_url": "https://github.com/tomoe1-1/tomoe-ai/releases/download/v1.0.3/tomoe-update-1.0.3-full.zip"
+  "published_at": "2026-11-30T20:50:38+08:00",
+  "notes": "更新 Tomoe Bot 至 0.7.2+30：左侧新增独立的「检查 Bot 更新」入口，可在 AI 后端离线时查询 Bot 发行版。",
+  "filename": "tomoe-update-1.0.4-full.zip",
+  "files_count": 847,
+  "size_bytes": 138295130,
+  "sha256": "a32282e674a6458ef1b6c786ee447714e56fa0bda0c343fcd8ad5560be775b3b",
+  "download_url": "https://github.com/tomoe1-1/tomoe-ai/releases/download/v1.0.4/tomoe-update-1.0.4-full.zip"
 }
