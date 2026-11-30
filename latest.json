@@ -1,15 +1,15 @@
 {
   "ok": true,
-  "version": "1.0.2",
-  "engine_version": "1.0.2",
-  "models_version": "1.0.2",
+  "version": "1.0.3",
+  "engine_version": "1.0.3",
+  "models_version": "1.0.3",
   "channel": "stable",
   "kind": "full",
-  "published_at": "2026-11-29T19:22:50+08:00",
-  "notes": "默认内置免 Key 公益大模型代理（通过 Cloudflare Worker 加密托管上游密钥，开箱即用 wujing-285b / wenshu-750b / xiaobailong-9b / jinchanzi-816b 干活与带教小模型），同时在客户端新增侧边栏「自定义 API 接口」入口、6 套一键预设与多方案保存切换",
-  "filename": "tomoe-update-1.0.2-full.zip",
-  "files_count": 844,
-  "size_bytes": 137858840,
-  "sha256": "ed4c2431762b7d9f9b87e995fe271d83d1151bbac00dc5e6e3bd4f16b5edc6d5",
-  "download_url": "https://github.com/tomoe1-1/tomoe-ai/releases/download/v1.0.2/tomoe-update-1.0.2-full.zip"
+  "published_at": "2026-11-30T20:30:59+08:00",
+  "notes": "新增 Tomoe AI 路径配置和一键启动；支持多开模拟器管理、按实例启动阴阳师与派发任务；更新百鬼棋局执行、策略权重和模型带教后端。",
+  "filename": "tomoe-update-1.0.3-full.zip",
+  "files_count": 846,
+  "size_bytes": 138226228,
+  "sha256": "7f4d15dfceb00c3b1dd148b02a71499080535cdb10199eb2407c1327e30a0fd6",
+  "download_url": "https://github.com/tomoe1-1/tomoe-ai/releases/download/v1.0.3/tomoe-update-1.0.3-full.zip"
 }
