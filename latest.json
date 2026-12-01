@@ -1,15 +1,15 @@
 {
   "ok": true,
-  "version": "1.0.4",
-  "engine_version": "1.0.4",
-  "models_version": "1.0.4",
+  "version": "1.0.5",
+  "engine_version": "1.0.5",
+  "models_version": "1.0.5",
   "channel": "stable",
   "kind": "full",
-  "published_at": "2026-11-30T20:50:38+08:00",
-  "notes": "更新 Tomoe Bot 至 0.7.2+30：左侧新增独立的「检查 Bot 更新」入口，可在 AI 后端离线时查询 Bot 发行版。",
-  "filename": "tomoe-update-1.0.4-full.zip",
-  "files_count": 847,
-  "size_bytes": 138295130,
-  "sha256": "a32282e674a6458ef1b6c786ee447714e56fa0bda0c343fcd8ad5560be775b3b",
-  "download_url": "https://github.com/tomoe1-1/tomoe-ai/releases/download/v1.0.4/tomoe-update-1.0.4-full.zip"
+  "published_at": "2026-12-01T22:24:28+08:00",
+  "notes": "修复其他电脑无法运行的问题：补全 engine/oas_embedded/module/config 模块目录；修复 LiveRunner._setup 与 OAS 动态加载器对无源码 .pyc 的兼容；修复已有 tomoe1.json 的模拟器端口/路径自动同步；内置 uiautomator2cache 离线触控缓存，并增加 nemu_ipc 截图 / minitouch 触控不可用时自动回退 ADB 的跨机兜底。",
+  "filename": "tomoe-update-1.0.5-full.zip",
+  "files_count": 4750,
+  "size_bytes": 177333875,
+  "sha256": "537c796f366d213707bd9e5dd0c5cfa0ecd4e080c10997b5d7c267556b60f6ce",
+  "download_url": "https://github.com/tomoe1-1/tomoe-ai/releases/download/v1.0.5/tomoe-update-1.0.5-full.zip"
 }
