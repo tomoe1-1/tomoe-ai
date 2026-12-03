@@ -5,11 +5,11 @@
   "models_version": "1.0.7",
   "channel": "stable",
   "kind": "full",
-  "published_at": "2026-12-03T22:55:26+08:00",
-  "notes": "修复模拟器内含 assttyys 等第三方 yys 工具或多渠道服时包名检测触发 RequestHumanTakeover 导致任务直接 interrupted 失败的问题；多开配置自动同步阴阳师包名与 MuMu 12/15 实际实例名；初始化异常透出真实报错不再吞成 SystemExit；修复无待切换更新时误显空白版本号提示，并补全 interrupted 中文状态与失败详情展示。",
+  "published_at": "2026-12-03T23:09:09+08:00",
+  "notes": "修复模拟器内含 assttyys 等第三方 yys 工具或多渠道服时包名自动检测触发 RequestHumanTakeover 导致任务直接 interrupted 失败的问题；多开配置自动同步阴阳师包名与 MuMu 12/15 实际实例名；OAS 初始化异常透出真实报错不再被 exit(1) 吞成 SystemExit；修复 kimi-for-coding 等模型仅支持 temperature=1 触发 HTTP 400 的兼容性问题（主动适配 + 400 自动重试缓存）；修复零源码发行包中带教蒸馏脚本 tools/teacher_distill_oas 与 tools/liquid_experiment 缺少入口包装及无 PyTorch 环境报错问题；修复无待切换更新时误显空白版本号提示，并补全 interrupted 中文状态与失败详情展示。",
   "filename": "tomoe-update-1.0.7-full.zip",
-  "files_count": 4763,
-  "size_bytes": 179215453,
-  "sha256": "de0eede971cf9ea667acce80e43c38662f918159b4f82b9993e520da846217d1",
+  "files_count": 4765,
+  "size_bytes": 179242115,
+  "sha256": "b97ae4450ea1d2704c11706b589bcdba69433035f0806bb8aaa47c19409dbc9d",
   "download_url": "https://github.com/tomoe1-1/tomoe-ai/releases/download/v1.0.7/tomoe-update-1.0.7-full.zip"
 }
