@@ -1,15 +1,15 @@
 {
   "ok": true,
-  "version": "1.0.5",
-  "engine_version": "1.0.5",
-  "models_version": "1.0.5",
+  "version": "1.0.6",
+  "engine_version": "1.0.6",
+  "models_version": "1.0.6",
   "channel": "stable",
   "kind": "full",
-  "published_at": "2026-12-01T22:24:28+08:00",
-  "notes": "修复其他电脑无法运行的问题：补全 engine/oas_embedded/module/config 模块目录；修复 LiveRunner._setup 与 OAS 动态加载器对无源码 .pyc 的兼容；修复已有 tomoe1.json 的模拟器端口/路径自动同步；内置 uiautomator2cache 离线触控缓存，并增加 nemu_ipc 截图 / minitouch 触控不可用时自动回退 ADB 的跨机兜底。",
-  "filename": "tomoe-update-1.0.5-full.zip",
-  "files_count": 4750,
-  "size_bytes": 177333875,
-  "sha256": "537c796f366d213707bd9e5dd0c5cfa0ecd4e080c10997b5d7c267556b60f6ce",
-  "download_url": "https://github.com/tomoe1-1/tomoe-ai/releases/download/v1.0.5/tomoe-update-1.0.5-full.zip"
+  "published_at": "2026-12-03T19:26:22+08:00",
+  "notes": "百鬼棋局 S4 冠军策略与模型迭代至 v64（更新 chess_policy_v1 / value_critic 权重、筹备期卸装与 6 羁绊防拆、高费核心与弱 8 人口保护、手牌模板与羁绊 OCR 校准）；新增悬赏封印邀请监听与自动接单；增强 MuMu/雷电/ADB 多开并发探测与跨配置设备锁；加固 LLM 多 Provider 切换（默认 Kilo 免费池）与离线蒸馏；同步集成最新 Tomoe Bot 桌面端（完整任务配置面板、调度直接执行与目标清理）。",
+  "filename": "tomoe-update-1.0.6-full.zip",
+  "files_count": 4763,
+  "size_bytes": 179206160,
+  "sha256": "88bcf76de4cb627be9693eb5d346fcb77670e79568e5240de8aa05abb730dd14",
+  "download_url": "https://github.com/tomoe1-1/tomoe-ai/releases/download/v1.0.6/tomoe-update-1.0.6-full.zip"
 }
