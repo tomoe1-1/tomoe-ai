@@ -1,15 +1,15 @@
 {
   "ok": true,
-  "version": "1.0.7",
-  "engine_version": "1.0.7",
-  "models_version": "1.0.7",
+  "version": "1.0.8",
+  "engine_version": "1.0.0",
+  "models_version": "1.0.8",
   "channel": "stable",
-  "kind": "full",
-  "published_at": "2026-12-03T23:09:09+08:00",
-  "notes": "修复模拟器内含 assttyys 等第三方 yys 工具或多渠道服时包名自动检测触发 RequestHumanTakeover 导致任务直接 interrupted 失败的问题；多开配置自动同步阴阳师包名与 MuMu 12/15 实际实例名；OAS 初始化异常透出真实报错不再被 exit(1) 吞成 SystemExit；修复 kimi-for-coding 等模型仅支持 temperature=1 触发 HTTP 400 的兼容性问题（主动适配 + 400 自动重试缓存）；修复零源码发行包中带教蒸馏脚本 tools/teacher_distill_oas 与 tools/liquid_experiment 缺少入口包装及无 PyTorch 环境报错问题；修复无待切换更新时误显空白版本号提示，并补全 interrupted 中文状态与失败详情展示。",
-  "filename": "tomoe-update-1.0.7-full.zip",
-  "files_count": 4765,
-  "size_bytes": 179242115,
-  "sha256": "b97ae4450ea1d2704c11706b589bcdba69433035f0806bb8aaa47c19409dbc9d",
-  "download_url": "https://github.com/tomoe1-1/tomoe-ai/releases/download/v1.0.7/tomoe-update-1.0.7-full.zip"
+  "kind": "models",
+  "published_at": "2026-12-04T22:38:53+08:00",
+  "notes": "Tomoe AI v1.0.8 (models) 迭代发布",
+  "filename": "tomoe-update-1.0.8-models.zip",
+  "files_count": 233,
+  "size_bytes": 56890728,
+  "sha256": "5aea50906e774e9c6d403101f8ec5b1c2b5f0405c625ff8551e0909935434b03",
+  "download_url": "https://github.com/tomoe1-1/tomoe-ai/releases/download/v1.0.8/tomoe-update-1.0.8-models.zip"
 }
