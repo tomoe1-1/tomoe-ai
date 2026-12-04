@@ -1,0 +1,185 @@
+{
+  "format_version": 1,
+  "mode": "shadow_only",
+  "execute": false,
+  "kind": "cfc",
+  "hidden": 96,
+  "feature_dim": 38,
+  "n_labels": 6,
+  "featurizer": {
+    "vocabs": {
+      "task": [
+        "__none__",
+        "GoldYoukai"
+      ],
+      "page": [
+        "__none__",
+        "page_main",
+        "page_team"
+      ],
+      "context": [
+        "__none__",
+        "GoldYoukai|page_main",
+        "GoldYoukai|page_team"
+      ],
+      "nav_goal": [
+        "__none__"
+      ],
+      "prev_target": [
+        "__none__",
+        "PAGE_MAIN_GOTO_TEAM",
+        "I_MAIN_GOTO_TEAM",
+        "DT_COURTYARD_AFFAIRS_BACK"
+      ],
+      "label": [
+        "__none__",
+        "click:PAGE_MAIN_GOTO_TEAM",
+        "click:UI_UI_BACK_YELLOW",
+        "click:DT_COURTYARD_AFFAIRS_BACK",
+        "click:I_MAIN_GOTO_TEAM",
+        "click:I_UI_BACK_YELLOW"
+      ],
+      "battle_bucket": [
+        "__none__",
+        "b0",
+        "b1",
+        "b2",
+        "b3",
+        "b4",
+        "b5",
+        "b6",
+        "b7",
+        "b8",
+        "b9",
+        "b10",
+        "b11",
+        "b12"
+      ]
+    },
+    "alias_map": {
+      "MAIN17_MAIN_GOTO_TEAM_17": "PAGE_MAIN_GOTO_TEAM"
+    },
+    "drop": [
+      "chip_round",
+      "has_chip",
+      "has_ocr",
+      "nav_goal",
+      "ocr_miss_in_page",
+      "ocr_value"
+    ]
+  },
+  "time_config": {
+    "min_delta_s": 0.01,
+    "max_delta_s": 60.0,
+    "first_delta_s": 1.0,
+    "reset_gap_s": 300.0,
+    "scale_s": 1.0
+  },
+  "temperature": 0.9652257031916249,
+  "weights_sha256": "949aa4b3525df122a9e01718ab5c4948ab4a2a82a2f697c92f3a48b2fe11922a",
+  "data": {
+    "tasks": [
+      "GoldYoukai"
+    ],
+    "snapshot_path": "F:\\tomoe-ai\\datasets\\tomoe1-distill-20261126-231007",
+    "instances": [
+      "2026-11-21_tomoe1distill.txt",
+      "2026-11-22_tomoe1distill.txt",
+      "2026-11-23_tomoe1distill.txt",
+      "2026-11-24_tomoe1distill.txt",
+      "2026-11-25_tomoe1distill.txt",
+      "2026-11-26_tomoe1distill.txt"
+    ],
+    "snapshot_id": "tomoe1-distill-20261126-231007",
+    "snapshot_content_sha256": "edc8e97023d424abd81c9b6766cbe3ba062418f95952295d30f540b4e7fc72aa",
+    "days": {
+      "train": [
+        "2026-11-21",
+        "2026-11-22",
+        "2026-11-23",
+        "2026-11-24"
+      ],
+      "val": [
+        "2026-11-25"
+      ],
+      "test": [
+        "2026-11-26"
+      ]
+    },
+    "episodes": {
+      "train": [
+        "2026-11-21_tomoe1distill.txt|GoldYoukai|2026-11-21T09:40:03.430000",
+        "2026-11-21_tomoe1distill.txt|GoldYoukai|2026-11-21T09:40:26.572000",
+        "2026-11-21_tomoe1distill.txt|GoldYoukai|2026-11-21T09:40:55.229000",
+        "2026-11-21_tomoe1distill.txt|GoldYoukai|2026-11-21T09:41:12.806000",
+        "2026-11-21_tomoe1distill.txt|GoldYoukai|2026-11-21T09:41:43.417000",
+        "2026-11-21_tomoe1distill.txt|GoldYoukai|2026-11-21T09:42:04.384000",
+        "2026-11-22_tomoe1distill.txt|GoldYoukai|2026-11-22T09:39:37.230000",
+        "2026-11-22_tomoe1distill.txt|GoldYoukai|2026-11-22T09:40:02.633000",
+        "2026-11-22_tomoe1distill.txt|GoldYoukai|2026-11-22T09:40:28.584000",
+        "2026-11-22_tomoe1distill.txt|GoldYoukai|2026-11-22T09:40:46.525000",
+        "2026-11-22_tomoe1distill.txt|GoldYoukai|2026-11-22T09:41:17.004000",
+        "2026-11-22_tomoe1distill.txt|GoldYoukai|2026-11-22T09:41:47.014000",
+        "2026-11-23_tomoe1distill.txt|GoldYoukai|2026-11-23T09:39:59.436000",
+        "2026-11-23_tomoe1distill.txt|GoldYoukai|2026-11-23T09:40:15.233000",
+        "2026-11-23_tomoe1distill.txt|GoldYoukai|2026-11-23T09:40:36.988000",
+        "2026-11-23_tomoe1distill.txt|GoldYoukai|2026-11-23T09:40:55.271000",
+        "2026-11-23_tomoe1distill.txt|GoldYoukai|2026-11-23T09:41:23.758000",
+        "2026-11-23_tomoe1distill.txt|GoldYoukai|2026-11-23T09:41:49.549000",
+        "2026-11-24_tomoe1distill.txt|GoldYoukai|2026-11-24T09:40:24.654000",
+        "2026-11-24_tomoe1distill.txt|GoldYoukai|2026-11-24T09:40:41.664000",
+        "2026-11-24_tomoe1distill.txt|GoldYoukai|2026-11-24T09:41:11.463000",
+        "2026-11-24_tomoe1distill.txt|GoldYoukai|2026-11-24T09:41:34.505000",
+        "2026-11-24_tomoe1distill.txt|GoldYoukai|2026-11-24T09:41:59.410000",
+        "2026-11-24_tomoe1distill.txt|GoldYoukai|2026-11-24T09:42:19.404000"
+      ],
+      "val": [
+        "2026-11-25_tomoe1distill.txt|GoldYoukai|2026-11-25T09:52:37.060000",
+        "2026-11-25_tomoe1distill.txt|GoldYoukai|2026-11-25T09:53:08.437000",
+        "2026-11-25_tomoe1distill.txt|GoldYoukai|2026-11-25T09:53:25.172000",
+        "2026-11-25_tomoe1distill.txt|GoldYoukai|2026-11-25T09:53:47.626000",
+        "2026-11-25_tomoe1distill.txt|GoldYoukai|2026-11-25T09:54:15.679000",
+        "2026-11-25_tomoe1distill.txt|GoldYoukai|2026-11-25T09:54:36.819000",
+        "2026-11-25_tomoe1distill.txt|GoldYoukai|2026-11-25T09:54:57.371000",
+        "2026-11-25_tomoe1distill.txt|GoldYoukai|2026-11-25T09:55:25.856000"
+      ],
+      "test": [
+        "2026-11-26_tomoe1distill.txt|GoldYoukai|2026-11-26T11:35:41.952000",
+        "2026-11-26_tomoe1distill.txt|GoldYoukai|2026-11-26T11:36:10.313000",
+        "2026-11-26_tomoe1distill.txt|GoldYoukai|2026-11-26T11:36:33.284000",
+        "2026-11-26_tomoe1distill.txt|GoldYoukai|2026-11-26T11:36:58.438000",
+        "2026-11-26_tomoe1distill.txt|GoldYoukai|2026-11-26T11:37:17.085000",
+        "2026-11-26_tomoe1distill.txt|GoldYoukai|2026-11-26T11:37:44.374000",
+        "2026-11-26_tomoe1distill.txt|GoldYoukai|2026-11-26T11:38:10.019000",
+        "2026-11-26_tomoe1distill.txt|GoldYoukai|2026-11-26T11:38:40.992000",
+        "2026-11-26_tomoe1distill.txt|GoldYoukai|2026-11-26T11:39:08.353000",
+        "2026-11-26_tomoe1distill.txt|GoldYoukai|2026-11-26T11:39:24.560000",
+        "2026-11-26_tomoe1distill.txt|GoldYoukai|2026-11-26T11:39:45.706000",
+        "2026-11-26_tomoe1distill.txt|GoldYoukai|2026-11-26T11:40:17.485000",
+        "2026-11-26_tomoe1distill.txt|GoldYoukai|2026-11-26T11:40:40.102000",
+        "2026-11-26_tomoe1distill.txt|GoldYoukai|2026-11-26T11:41:09.542000",
+        "2026-11-26_tomoe1distill.txt|GoldYoukai|2026-11-26T11:41:39.236000",
+        "2026-11-26_tomoe1distill.txt|GoldYoukai|2026-11-26T11:42:12.722000",
+        "2026-11-26_tomoe1distill.txt|GoldYoukai|2026-11-26T11:42:29.083000",
+        "2026-11-26_tomoe1distill.txt|GoldYoukai|2026-11-26T11:42:57.461000",
+        "2026-11-26_tomoe1distill.txt|GoldYoukai|2026-11-26T11:43:24.407000",
+        "2026-11-26_tomoe1distill.txt|GoldYoukai|2026-11-26T11:43:47.325000",
+        "2026-11-26_tomoe1distill.txt|GoldYoukai|2026-11-26T11:44:10.072000",
+        "2026-11-26_tomoe1distill.txt|GoldYoukai|2026-11-26T11:44:41.357000",
+        "2026-11-26_tomoe1distill.txt|GoldYoukai|2026-11-26T11:45:09.322000",
+        "2026-11-26_tomoe1distill.txt|GoldYoukai|2026-11-26T11:45:35.121000"
+      ]
+    },
+    "code_sha256": "b3f417222e41698bda7d480f5968e5b17088f17e8346f6f9a3f4d683c72f914d",
+    "seed": 0,
+    "training_identity": "20925034dc2a611f5d6abd1b833c09883261e9594de41d1df65553cf8fffcfa2",
+    "training_identity_version": 2,
+    "best_epoch": 8,
+    "confidence": 0.85,
+    "cadence": "one pre-action observation per actual controller decision"
+  },
+  "arch": "v3",
+  "dropout": 0.15,
+  "cfc_mode": "no_gate",
+  "backbone_layers": 2
+}

@@ -1,0 +1,237 @@
+{
+  "format_version": 1,
+  "mode": "shadow_only",
+  "execute": false,
+  "kind": "cfc",
+  "hidden": 96,
+  "feature_dim": 59,
+  "n_labels": 24,
+  "featurizer": {
+    "vocabs": {
+      "task": [
+        "__none__",
+        "DraftDuel"
+      ],
+      "page": [
+        "__none__",
+        "page_main",
+        "page_town"
+      ],
+      "context": [
+        "__none__",
+        "DraftDuel|page_main",
+        "DraftDuel|page_town",
+        "DraftDuel|__none__"
+      ],
+      "nav_goal": [
+        "__none__",
+        "page_town"
+      ],
+      "prev_target": [
+        "__none__",
+        "PAGE_MAIN_GOTO_TOWN",
+        "PAGE_TOWN_GOTO_DRAFT_DUEL",
+        "draft_start",
+        "draft_middle_select",
+        "draft_left_select",
+        "draft_right_select",
+        "battle_detail_5",
+        "detail_mine",
+        "detail_close",
+        "battle_detail_1",
+        "battle_detail_2",
+        "battle_detail_3",
+        "battle_confirm",
+        "settlement_dismiss",
+        "result_continue",
+        "draft_town_entry_raw",
+        "battle_detail_0",
+        "teammate_leave_confirm",
+        "DRAFT_DUEL_EXIT_BATTLE_CONFIRM",
+        "LOBBY_BATTLE",
+        "battle_detail_4",
+        "draft_town_escape_back"
+      ],
+      "label": [
+        "__none__",
+        "click:PAGE_MAIN_GOTO_TOWN",
+        "click:PAGE_TOWN_GOTO_DRAFT_DUEL",
+        "click:draft_start",
+        "click:draft_middle_select",
+        "click:draft_left_select",
+        "click:draft_right_select",
+        "click:battle_detail_5",
+        "click:detail_mine",
+        "click:detail_close",
+        "click:battle_detail_1",
+        "click:battle_detail_2",
+        "click:battle_detail_3",
+        "click:battle_confirm",
+        "click:settlement_dismiss",
+        "click:result_continue",
+        "click:draft_town_entry_raw",
+        "click:battle_detail_0",
+        "click:teammate_leave_confirm",
+        "click:DRAFT_DUEL_EXIT_BATTLE_CONFIRM",
+        "click:LOBBY_BATTLE",
+        "click:battle_detail_4",
+        "click:friend_cancel",
+        "click:draft_town_escape_back"
+      ],
+      "battle_bucket": [
+        "__none__",
+        "b0",
+        "b1",
+        "b2",
+        "b3",
+        "b4",
+        "b5",
+        "b6",
+        "b7",
+        "b8",
+        "b9",
+        "b10",
+        "b11",
+        "b12"
+      ]
+    },
+    "alias_map": {
+      "MAIN17_MAIN_GOTO_TOWN_17": "PAGE_MAIN_GOTO_TOWN"
+    },
+    "drop": [
+      "chip_round",
+      "has_chip",
+      "has_ocr",
+      "nav_goal",
+      "ocr_miss_in_page",
+      "ocr_value"
+    ]
+  },
+  "time_config": {
+    "min_delta_s": 0.01,
+    "max_delta_s": 60.0,
+    "first_delta_s": 1.0,
+    "reset_gap_s": 300.0,
+    "scale_s": 1.0
+  },
+  "temperature": 0.9619234330915516,
+  "weights_sha256": "6d422e85c9ae52b9bce00540dc3380457756434c901deb9df651f1691014e6f7",
+  "data": {
+    "tasks": [
+      "DraftDuel"
+    ],
+    "snapshot_path": "F:\\tomoe-ai\\datasets\\snap-2026-11-26-4039e47c",
+    "instances": [
+      "tomoe2"
+    ],
+    "snapshot_id": "snap-2026-11-26-4039e47c",
+    "snapshot_content_sha256": "4039e47cbd6ff059a8c38c153fe7da09e38ca16607693b8425d27a34c913cd65",
+    "days": {
+      "train": [
+        "2026-10-20",
+        "2026-10-21",
+        "2026-10-22",
+        "2026-10-23",
+        "2026-10-26",
+        "2026-10-29",
+        "2026-10-30",
+        "2026-10-31",
+        "2026-11-04",
+        "2026-11-05",
+        "2026-11-06",
+        "2026-11-07",
+        "2026-11-08",
+        "2026-11-09"
+      ],
+      "val": [
+        "2026-11-11",
+        "2026-11-12",
+        "2026-11-13"
+      ],
+      "test": [
+        "2026-11-15",
+        "2026-11-16",
+        "2026-11-17",
+        "2026-11-18",
+        "2026-11-20",
+        "2026-11-21",
+        "2026-11-25",
+        "2026-11-26"
+      ]
+    },
+    "episodes": {
+      "train": [
+        "2026-10-20_tomoe2.txt|DraftDuel|2026-10-20T15:40:05.958000",
+        "2026-10-20_tomoe2.txt|DraftDuel|2026-10-20T17:37:54.184000",
+        "2026-10-20_tomoe2.txt|DraftDuel|2026-10-20T18:26:31.439000",
+        "2026-10-20_tomoe2.txt|DraftDuel|2026-10-20T18:45:33.049000",
+        "2026-10-20_tomoe2.txt|DraftDuel|2026-10-20T19:16:35.635000",
+        "2026-10-20_tomoe2.txt|DraftDuel|2026-10-20T19:52:04.744000",
+        "2026-10-20_tomoe2.txt|DraftDuel|2026-10-20T20:14:05.788000",
+        "2026-10-21_tomoe2.txt|DraftDuel|2026-10-21T19:53:18.411000",
+        "2026-10-22_tomoe2.txt|DraftDuel|2026-10-22T10:03:55.209000",
+        "2026-10-23_tomoe2.txt|DraftDuel|2026-10-23T10:58:15.439000",
+        "2026-10-26_tomoe2.txt|DraftDuel|2026-10-26T17:04:49.449000",
+        "2026-10-29_tomoe2.txt|DraftDuel|2026-10-29T12:47:59.847000",
+        "2026-10-30_tomoe2.txt|DraftDuel|2026-10-30T13:27:54.464000",
+        "2026-10-31_tomoe2.txt|DraftDuel|2026-10-31T14:12:43.204000",
+        "2026-11-04_tomoe2.txt|DraftDuel|2026-11-04T11:42:46.956000",
+        "2026-11-04_tomoe2.txt|DraftDuel|2026-11-04T16:17:09.520000",
+        "2026-11-05_tomoe2.txt|DraftDuel|2026-11-05T16:27:52.172000",
+        "2026-11-06_tomoe2.txt|DraftDuel|2026-11-06T16:43:16.699000",
+        "2026-11-07_tomoe2.txt|DraftDuel|2026-11-07T17:47:05.641000",
+        "2026-11-08_tomoe2.txt|DraftDuel|2026-11-08T18:26:12.022000",
+        "2026-11-09_tomoe2.txt|DraftDuel|2026-11-09T18:36:22.295000"
+      ],
+      "val": [
+        "2026-11-11_tomoe2.txt|DraftDuel|2026-11-11T16:18:24.256000",
+        "2026-11-12_tomoe2.txt|DraftDuel|2026-11-12T20:23:11.820000",
+        "2026-11-13_tomoe2.txt|DraftDuel|2026-11-13T20:51:19.671000"
+      ],
+      "test": [
+        "2026-11-15_tomoe2.txt|DraftDuel|2026-11-15T21:42:44.021000",
+        "2026-11-16_tomoe2.txt|DraftDuel|2026-11-16T21:53:58.641000",
+        "2026-11-17_tomoe2.txt|DraftDuel|2026-11-17T21:59:56.538000",
+        "2026-11-18_tomoe2.txt|DraftDuel|2026-11-18T22:23:57.839000",
+        "2026-11-20_tomoe2.txt|DraftDuel|2026-11-20T22:36:46.556000",
+        "2026-11-21_tomoe2.txt|DraftDuel|2026-11-21T22:44:02.066000",
+        "2026-11-25_tomoe2.txt|DraftDuel|2026-11-25T14:45:08.799000",
+        "2026-11-26_tomoe2.txt|DraftDuel|2026-11-26T18:31:11.953000",
+        "2026-11-26_tomoe2.txt|DraftDuel|2026-11-26T20:57:07.795000"
+      ]
+    },
+    "code_sha256": "b3f417222e41698bda7d480f5968e5b17088f17e8346f6f9a3f4d683c72f914d",
+    "seed": 4,
+    "training_identity": "a257a4283acaa2232add17393ddd1d20e1ed696b6a691a23b5cf82a2042b8993",
+    "training_identity_version": 2,
+    "best_epoch": 23,
+    "confidence": 0.85,
+    "cadence": "one pre-action observation per actual controller decision"
+  },
+  "arch": "v3_ens",
+  "cfc_mode": "ensemble",
+  "ensemble_members": [
+    {
+      "kind": "cfc",
+      "hidden": 96,
+      "arch": "v3",
+      "dropout": 0.22,
+      "cfc_mode": "default",
+      "backbone_layers": 2,
+      "temperature": 0.899337743930627,
+      "weight": 0.5,
+      "source_run": "liquid-opt-r8-20261126-220121-v3_default_cal-s4-DraftDuel"
+    },
+    {
+      "kind": "cfc",
+      "hidden": 96,
+      "arch": "v3",
+      "dropout": 0.22,
+      "cfc_mode": "no_gate",
+      "backbone_layers": 2,
+      "temperature": 0.9789419012062067,
+      "weight": 0.5,
+      "source_run": "liquid-opt-r8-20261126-220121-v3_nogate_cal-s4-DraftDuel"
+    }
+  ]
+}

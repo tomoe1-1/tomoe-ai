@@ -1,0 +1,200 @@
+{
+  "format_version": 1,
+  "mode": "shadow_only",
+  "execute": false,
+  "kind": "cfc",
+  "hidden": 96,
+  "feature_dim": 50,
+  "n_labels": 9,
+  "featurizer": {
+    "vocabs": {
+      "task": [
+        "__none__",
+        "EternitySea"
+      ],
+      "page": [
+        "__none__",
+        "page_main",
+        "page_exploration",
+        "page_soul_zones",
+        "page_battle_prepare",
+        "page_reward",
+        "page_battle_result"
+      ],
+      "context": [
+        "__none__",
+        "EternitySea|page_main",
+        "EternitySea|page_exploration",
+        "EternitySea|page_soul_zones",
+        "EternitySea|page_battle_prepare",
+        "EternitySea|page_reward",
+        "EternitySea|page_battle_result"
+      ],
+      "nav_goal": [
+        "__none__"
+      ],
+      "prev_target": [
+        "__none__",
+        "PAGE_MAIN_GOTO_EXPLORATION",
+        "PAGE_EXPLORATION_GOTO_SOUL_ZONE",
+        "RES_ETERNITY_SEA",
+        "RES_ETERNITY_SEA_FIRE",
+        "GB_PREPARE_HIGHLIGHT",
+        "SETTLEMENT_RESULT_CONTINUE",
+        "UI_UI_BACK_YELLOW"
+      ],
+      "label": [
+        "__none__",
+        "click:PAGE_MAIN_GOTO_EXPLORATION",
+        "click:PAGE_EXPLORATION_GOTO_SOUL_ZONE",
+        "click:RES_ETERNITY_SEA",
+        "click:RES_ETERNITY_SEA_FIRE",
+        "click:GB_PREPARE_HIGHLIGHT",
+        "click:SETTLEMENT_RESULT_CONTINUE",
+        "click:UI_UI_BACK_YELLOW",
+        "click:UI_UI_BACK_BLUE"
+      ],
+      "battle_bucket": [
+        "__none__",
+        "b0",
+        "b1",
+        "b2",
+        "b3",
+        "b4",
+        "b5",
+        "b6",
+        "b7",
+        "b8",
+        "b9",
+        "b10",
+        "b11",
+        "b12"
+      ]
+    },
+    "alias_map": {
+      "MAIN17_MAIN_GOTO_EXPLORATION_17": "PAGE_MAIN_GOTO_EXPLORATION"
+    },
+    "drop": [
+      "chip_round",
+      "has_chip",
+      "has_ocr",
+      "nav_goal",
+      "ocr_miss_in_page",
+      "ocr_value"
+    ]
+  },
+  "time_config": {
+    "min_delta_s": 0.01,
+    "max_delta_s": 60.0,
+    "first_delta_s": 1.0,
+    "reset_gap_s": 300.0,
+    "scale_s": 1.0
+  },
+  "temperature": 0.9318578038719915,
+  "weights_sha256": "e681880c9df52d4b4fba4a1a240e78119121e6e84d88cefcb9545b3e94035ed3",
+  "data": {
+    "tasks": [
+      "EternitySea"
+    ],
+    "snapshot_path": "F:\\tomoe-ai\\datasets\\tomoe1-distill-20261126-231007",
+    "instances": [
+      "2026-11-21_tomoe1distill.txt",
+      "2026-11-22_tomoe1distill.txt",
+      "2026-11-23_tomoe1distill.txt",
+      "2026-11-24_tomoe1distill.txt",
+      "2026-11-25_tomoe1distill.txt",
+      "2026-11-26_tomoe1distill.txt"
+    ],
+    "snapshot_id": "tomoe1-distill-20261126-231007",
+    "snapshot_content_sha256": "edc8e97023d424abd81c9b6766cbe3ba062418f95952295d30f540b4e7fc72aa",
+    "days": {
+      "train": [
+        "2026-11-21",
+        "2026-11-22",
+        "2026-11-23",
+        "2026-11-24"
+      ],
+      "val": [
+        "2026-11-25"
+      ],
+      "test": [
+        "2026-11-26"
+      ]
+    },
+    "episodes": {
+      "train": [
+        "2026-11-21_tomoe1distill.txt|EternitySea|2026-11-21T09:23:00.504000",
+        "2026-11-21_tomoe1distill.txt|EternitySea|2026-11-21T09:23:37.212000",
+        "2026-11-21_tomoe1distill.txt|EternitySea|2026-11-21T09:24:08.787000",
+        "2026-11-21_tomoe1distill.txt|EternitySea|2026-11-21T09:24:47.042000",
+        "2026-11-21_tomoe1distill.txt|EternitySea|2026-11-21T09:25:18.423000",
+        "2026-11-21_tomoe1distill.txt|EternitySea|2026-11-21T09:25:47.021000",
+        "2026-11-22_tomoe1distill.txt|EternitySea|2026-11-22T09:22:15.184000",
+        "2026-11-22_tomoe1distill.txt|EternitySea|2026-11-22T09:23:02.080000",
+        "2026-11-22_tomoe1distill.txt|EternitySea|2026-11-22T09:23:36.113000",
+        "2026-11-22_tomoe1distill.txt|EternitySea|2026-11-22T09:24:03.024000",
+        "2026-11-22_tomoe1distill.txt|EternitySea|2026-11-22T09:24:37.356000",
+        "2026-11-22_tomoe1distill.txt|EternitySea|2026-11-22T09:25:02.606000",
+        "2026-11-23_tomoe1distill.txt|EternitySea|2026-11-23T09:22:05.909000",
+        "2026-11-23_tomoe1distill.txt|EternitySea|2026-11-23T09:22:40.729000",
+        "2026-11-23_tomoe1distill.txt|EternitySea|2026-11-23T09:23:19.068000",
+        "2026-11-23_tomoe1distill.txt|EternitySea|2026-11-23T09:23:59.534000",
+        "2026-11-23_tomoe1distill.txt|EternitySea|2026-11-23T09:24:44.752000",
+        "2026-11-23_tomoe1distill.txt|EternitySea|2026-11-23T09:25:26.356000",
+        "2026-11-24_tomoe1distill.txt|EternitySea|2026-11-24T09:22:57.373000",
+        "2026-11-24_tomoe1distill.txt|EternitySea|2026-11-24T09:23:28.569000",
+        "2026-11-24_tomoe1distill.txt|EternitySea|2026-11-24T09:24:07.699000",
+        "2026-11-24_tomoe1distill.txt|EternitySea|2026-11-24T09:24:38.115000",
+        "2026-11-24_tomoe1distill.txt|EternitySea|2026-11-24T09:25:15.769000",
+        "2026-11-24_tomoe1distill.txt|EternitySea|2026-11-24T09:25:49.805000"
+      ],
+      "val": [
+        "2026-11-25_tomoe1distill.txt|EternitySea|2026-11-25T09:29:23.994000",
+        "2026-11-25_tomoe1distill.txt|EternitySea|2026-11-25T09:30:06.921000",
+        "2026-11-25_tomoe1distill.txt|EternitySea|2026-11-25T09:30:47.553000",
+        "2026-11-25_tomoe1distill.txt|EternitySea|2026-11-25T09:31:17.798000",
+        "2026-11-25_tomoe1distill.txt|EternitySea|2026-11-25T09:31:49.094000",
+        "2026-11-25_tomoe1distill.txt|EternitySea|2026-11-25T09:32:25.589000",
+        "2026-11-25_tomoe1distill.txt|EternitySea|2026-11-25T09:32:59.865000",
+        "2026-11-25_tomoe1distill.txt|EternitySea|2026-11-25T09:33:40.080000"
+      ],
+      "test": [
+        "2026-11-26_tomoe1distill.txt|EternitySea|2026-11-26T10:29:42.173000",
+        "2026-11-26_tomoe1distill.txt|EternitySea|2026-11-26T10:30:26.360000",
+        "2026-11-26_tomoe1distill.txt|EternitySea|2026-11-26T10:31:09.564000",
+        "2026-11-26_tomoe1distill.txt|EternitySea|2026-11-26T10:31:38.194000",
+        "2026-11-26_tomoe1distill.txt|EternitySea|2026-11-26T10:32:14.252000",
+        "2026-11-26_tomoe1distill.txt|EternitySea|2026-11-26T10:32:54.267000",
+        "2026-11-26_tomoe1distill.txt|EternitySea|2026-11-26T10:33:28.880000",
+        "2026-11-26_tomoe1distill.txt|EternitySea|2026-11-26T10:34:01.427000",
+        "2026-11-26_tomoe1distill.txt|EternitySea|2026-11-26T10:34:40.103000",
+        "2026-11-26_tomoe1distill.txt|EternitySea|2026-11-26T10:35:05.481000",
+        "2026-11-26_tomoe1distill.txt|EternitySea|2026-11-26T10:35:48.889000",
+        "2026-11-26_tomoe1distill.txt|EternitySea|2026-11-26T10:36:21.063000",
+        "2026-11-26_tomoe1distill.txt|EternitySea|2026-11-26T10:36:53.545000",
+        "2026-11-26_tomoe1distill.txt|EternitySea|2026-11-26T10:37:33.552000",
+        "2026-11-26_tomoe1distill.txt|EternitySea|2026-11-26T10:38:08.160000",
+        "2026-11-26_tomoe1distill.txt|EternitySea|2026-11-26T10:38:33.386000",
+        "2026-11-26_tomoe1distill.txt|EternitySea|2026-11-26T10:39:12.277000",
+        "2026-11-26_tomoe1distill.txt|EternitySea|2026-11-26T10:39:49.906000",
+        "2026-11-26_tomoe1distill.txt|EternitySea|2026-11-26T10:40:26.732000",
+        "2026-11-26_tomoe1distill.txt|EternitySea|2026-11-26T10:41:05.209000",
+        "2026-11-26_tomoe1distill.txt|EternitySea|2026-11-26T10:41:46.642000",
+        "2026-11-26_tomoe1distill.txt|EternitySea|2026-11-26T10:42:30.170000",
+        "2026-11-26_tomoe1distill.txt|EternitySea|2026-11-26T10:43:05.815000",
+        "2026-11-26_tomoe1distill.txt|EternitySea|2026-11-26T10:43:46.754000"
+      ]
+    },
+    "code_sha256": "b3f417222e41698bda7d480f5968e5b17088f17e8346f6f9a3f4d683c72f914d",
+    "seed": 0,
+    "training_identity": "4cbf007e32cce11cf2b2f811278a72fc4a9978147d725cbc1178e64d26a1381b",
+    "training_identity_version": 2,
+    "best_epoch": 8,
+    "confidence": 0.85,
+    "cadence": "one pre-action observation per actual controller decision"
+  },
+  "arch": "v3",
+  "dropout": 0.15,
+  "cfc_mode": "no_gate",
+  "backbone_layers": 2
+}

@@ -1,0 +1,648 @@
+# This Python file uses the following encoding: utf-8
+# @author AzurTian
+import time
+import cv2
+import numpy as np
+from cached_property import cached_property
+from datetime import timedelta, datetime
+from module.atom.gif import RuleGif
+from module.atom.image import RuleImage
+from module.base.timer import Timer
+from module.device.repeat_policy import exploration_retry_guard
+from module.device.confirm_retry import click_confirm_once
+from module.atom.click import RuleClick
+from module.atom.ocr import RuleOcr
+
+from tasks.Component.SwitchSoul.switch_soul import SwitchSoul
+from tasks.Component.GeneralRoom.general_room import GeneralRoom
+from tasks.Component.GeneralInvite.general_invite import GeneralInvite
+from tasks.Component.ReplaceShikigami.replace_shikigami import ReplaceShikigami
+from tasks.Exploration.assets import ExplorationAssets
+from tasks.Exploration.config import ChooseRarity, UpType, ExplorationLevel, AutoRotate, UserStatus, Exploration
+from tasks.Component.GeneralBattle.general_battle import GeneralBattle, ExitMatcher, BattleContext, BattleAction
+from tasks.GameUi.game_ui import GameUi
+from tasks.GameUi.default_pages import settlement_random_click
+from tasks.Utils.config_enum import ShikigamiClass
+import tasks.Exploration.page as pages
+
+from module.logger import logger
+from module.exception import TaskEnd, GameStuckError, TaskRecoveryFailed
+from module.atom.animate import RuleAnimate
+from typing import Optional
+
+
+# 刷新怪/狗粮时允许的最大滑动次数。必须**小于** performance.click_limit(=4)，
+# 否则第 4 次滑动就先被防连点拦死，"滑够了就退出" 的分支永远执行不到。
+EXPLORATION_SCROLL_LIMIT = 3
+
+
+class BaseExploration(GameUi, GeneralBattle, GeneralRoom, GeneralInvite, ReplaceShikigami, SwitchSoul, ExplorationAssets):
+    fire_monster_type: str = ''
+    need_exit: bool = False
+    user_status: UserStatus = UserStatus.ALONE
+    wait_start_time: datetime = datetime.now()
+    pre_page: pages.Page = None
+
+    def _battle_settlement_click(self):
+        return settlement_random_click(self.C_SAFE_RANDOM_CLICK_AREA_EXP)
+
+    def _exit_matcher(self) -> ExitMatcher:
+        return pages.any_of(self.I_E_SETTINGS_BUTTON, self.I_E_AUTO_ROTATE_ON, self.I_E_AUTO_ROTATE_OFF)
+
+    @cached_property
+    def _config(self) -> Exploration:
+        self.config.exploration.general_battle_config.lock_team_enable = True
+        limit_time = self.config.exploration.exploration_config.limit_time
+        self.limit_time: timedelta = timedelta(
+            hours=limit_time.hour,
+            minutes=limit_time.minute,
+            seconds=limit_time.second
+        )
+        return self.config.model.exploration
+
+    @cached_property
+    def _match_end(self):
+        return RuleAnimate(self.I_SWIPE_END)
+
+    def pre_process(self):
+        self.C_SAFE_RANDOM_CLICK_AREA_EXP.reset_click_focuses()
+        self._exp_scroll_reset()
+        self._exp_scroll_name_reset()
+        if self._config.switch_soul_config.enable:
+            self.goto_page(pages.page_shikigami_records)
+            self.run_switch_soul(self._config.switch_soul_config.switch_group_team)
+
+        if self._config.switch_soul_config.enable_switch_by_name:
+            self.goto_page(pages.page_shikigami_records)
+            self.run_switch_soul_by_name(self._config.switch_soul_config.group_name,
+                                         self._config.switch_soul_config.team_name)
+        # 开启加成
+        con = self.config.exploration.exploration_config
+        if con.buff_gold_50_click or con.buff_gold_100_click or con.buff_exp_50_click or con.buff_exp_100_click:
+            self.goto_page(pages.page_main)
+            self.open_buff()
+            if con.buff_gold_50_click:
+                self.gold_50()
+            if con.buff_gold_100_click:
+                self.gold_100()
+            if con.buff_exp_50_click:
+                self.exp_50()
+            if con.buff_exp_100_click:
+                self.exp_100()
+            self.close_buff()
+        self.user_status = self._config.exploration_config.user_status
+        self.wait_start_time = datetime.now()  # 重置等待时间
+
+    def post_process(self):
+        self.goto_page(pages.page_exploration)
+        con = self._config.exploration_config
+        if con.buff_gold_50_click or con.buff_gold_100_click or con.buff_exp_50_click or con.buff_exp_100_click:
+            self.goto_page(pages.page_main)
+            self.open_buff()
+            self.gold_50(is_open=False)
+            self.gold_100(is_open=False)
+            self.exp_50(is_open=False)
+            self.exp_100(is_open=False)
+            self.close_buff()
+        self.set_next_run(task='Exploration', success=True, finish=False)
+        raise TaskEnd
+
+    # 打开指定的章节：
+    def open_expect_level(self):
+        swipeCount = 0
+        config_exploration_level = self.config.exploration.exploration_config.exploration_level
+        while True:
+            # 判断有无目标章节
+            self.screenshot()
+            # 获取当前章节名
+            results = self.O_E_EXPLORATION_LEVEL_NUMBER.detect_and_ocr(self.device.image)
+            text1 = [result.ocr_text for result in results]
+            exp_level_enum_list = []
+            for txt in text1:
+                try:
+                    exp_level_enum_list.append(ExplorationLevel(txt))
+                except ValueError as e:
+                    logger.warning(f'convert {txt} failed')
+            sorted(exp_level_enum_list, key=lambda x: x.get_index())  # Sort by index
+            # 判断当前章节有无目标章节
+            result = set(text1).intersection({config_exploration_level})
+            # 有则跳出检测
+            if self.appear(self.I_E_EXPLORATION_CLICK) or result and len(result) > 0:
+                break
+            if self.appear_then_click(self.I_UI_CONFIRM, interval=1):
+                continue
+            if self.appear_then_click(self.I_UI_CONFIRM_SAMLL, interval=1):
+                continue
+            self.device.click_record_clear()
+            if len(exp_level_enum_list) > 0:
+                min_level = exp_level_enum_list[0]
+                max_level = exp_level_enum_list[-1]
+                if config_exploration_level.get_index() < min_level.get_index():
+                    self.swipe(self.S_SWIPE_LEVEL_UP)
+                elif config_exploration_level.get_index() > max_level.get_index():
+                    self.swipe(self.S_SWIPE_LEVEL_DOWN)
+            swipeCount += 1
+            debug_info = f"Swiped {swipeCount} times, current exploration level: {text1}"
+            logger.info(debug_info)
+            if swipeCount >= 25:
+                raise GameStuckError(
+                    f"Swiped too many times ({swipeCount}), seems stuck in exploration level selection"
+                )
+            time.sleep(1)
+
+        # 选中对应章节
+        while 1:
+            self.screenshot()
+            if self.appear_then_click(self.I_UI_CONFIRM, interval=1):
+                continue
+            if self.appear_then_click(self.I_UI_CONFIRM_SAMLL, interval=1):
+                continue
+            self.O_E_EXPLORATION_LEVEL_NUMBER.keyword = config_exploration_level
+            if self.ocr_appear_click(self.O_E_EXPLORATION_LEVEL_NUMBER):
+                self.wait_until_appear(self.I_E_EXPLORATION_CLICK, wait_time=3)
+            if self.appear(self.I_E_EXPLORATION_CLICK):
+                break
+            if self.is_in_room():
+                break
+
+        return True
+
+    def fill_shikigami(self):
+        """填充式神(最后回到探索主界面)"""
+        # 候补出战数量识别
+        cu, res, total = self.O_E_ALTERNATE_NUMBER.ocr(self.device.image)
+        if cu >= 40:
+            logger.info("Alternate number is enough")
+            self.goto_page(pages.page_exp_main)
+            return
+        choose_rarity = self._config.exploration_config.choose_rarity
+        rarity = ShikigamiClass.N if choose_rarity == ChooseRarity.N else ShikigamiClass.MATERIAL
+        self.click(self.C_CLICK_STANDBY_TEAM)  # 先点击候补出战区域
+        self.switch_shikigami_class(rarity)  # 切换式神类别
+        pre = -1
+        while True:
+            time.sleep(0.5)
+            self.screenshot()
+            if not self.appear(self.I_E_OPEN_SETTINGS):
+                logger.warning('Opening settings failed')
+                return
+            cur, res, total = self.O_E_ALTERNATE_NUMBER.ocr(self.device.image)
+            if cur >= 40:
+                logger.info(f'Alternate number is enough, exit')
+                break
+            # 连续向后滑动超过上限还能识别到候补狗粮(1. 滑动的不够× 2. 没新狗粮了)
+            if (self._exp_scroll_count() >= EXPLORATION_SCROLL_LIMIT
+                    or self.device.click_record.count(self.S_SWIPE_SHIKI_TO_LEFT_ONE.name) >= EXPLORATION_SCROLL_LIMIT):
+                if cur > 0: # 上了一部分狗粮, 先用着
+                    logger.warning(f'Alternate number is not enough, current: {cur}')
+                    break
+                # 滑动很多次了, 结果也没成功上狗粮, 要么滑的不够(基本不可能)要么没狗粮(大概率)
+                # TODO: 1. 增加选项狗粮不够时继续打 2. 去召唤界面换狗粮(这里还有问题是否去商店买厕纸)
+                raise GameStuckError(f"Alternate number is not enough")
+            # 识别到右侧候补狗粮, 则大幅度向右移动
+            if self.appear(self.I_E_ROTATE_EXIST_RIGHT):
+                self._exp_scroll_add(self.S_SWIPE_SHIKI_TO_LEFT.name)
+                self.swipe(self.S_SWIPE_SHIKI_TO_LEFT)
+                continue
+            # 识别到候补狗粮, 则滑动一部分
+            if self.appear(self.I_E_RATATE_EXSIT):
+                self._exp_scroll_add(self.S_SWIPE_SHIKI_TO_LEFT_ONE.name)
+                self.swipe(self.S_SWIPE_SHIKI_TO_LEFT_ONE)
+                continue
+            # 没识别到候补狗粮(没狗粮/已经全满级)导致不滑动了, 但是上狗粮后数量又没变
+            if pre == cur:
+                if cur > 0:  # 上了一部分狗粮, 先用着
+                    logger.warning(f'Alternate number is not enough, current: {cur}')
+                    break
+                # TODO: 同上一个todo
+                raise GameStuckError(f"Alternate number is not enough")
+            pre = cur
+            # 长按上狗粮
+            self.click(self.L_ROTATE_1)
+            self.device.click_record_clear()
+        self.goto_page(pages.page_exp_main)
+
+    # 找up按钮
+    def search_up_fight(self, up_type: UpType = None) -> Optional[RuleImage | RuleGif]:
+        up_type = self._config.exploration_config.up_type if up_type is None else up_type
+        if up_type == UpType.ALL and self.appear(self.I_NORMAL_BATTLE_BUTTON):
+            return self.I_NORMAL_BATTLE_BUTTON
+        match up_type:
+            case UpType.EXP:
+                find_flag = self.I_UP_EXP
+            case UpType.COIN:
+                find_flag = self.I_UP_COIN
+            case UpType.DARUMAA:
+                find_flag = self.I_UP_DARUMA
+            case _:
+                find_flag = self.I_UP_EXP
+        appear = self.appear(find_flag)
+        if not appear:
+            return None
+        # logger.info(f'Found up type: {up_type} at  {find_flag.roi_front}')
+        x, y, _, _ = find_flag.roi_front
+        x_center, y_center = find_flag.front_center()
+        roi_back_y = max(0, y - 300)
+        roi_back_h = y - 20 - roi_back_y
+        roi_back_x = max(0, x - 160)
+        roi_back_w = min(1280, x + 200) - roi_back_x
+        # self.I_NORMAL_BATTLE_BUTTON.roi_back = [roi_back_x, roi_back_y, roi_back_w, roi_back_h]
+        # logger.info(f'It will search normal battle button at {roi_back_x, roi_back_y, roi_back_w, roi_back_h}')
+        matches = self.I_NORMAL_BATTLE_BUTTON.match_all(
+            image=self.device.image,
+            threshold=0.9,
+            roi=[roi_back_x, roi_back_y, roi_back_w, roi_back_h],
+            frame_id=self.device.image_frame_id,
+        )
+        if not matches:
+            return None
+        distances = []
+        for match in matches:
+            x_match, y_match = match[1], match[2]
+            distance = np.linalg.norm(
+                np.array([x_center, y_center]) - np.array([x_match, y_match])
+            )
+            distances.append((distance, match))
+        distances.sort(key=lambda x: x[0], reverse=False)
+        match = distances[0][1]
+        roi_front = list(match[1:])  # x,y,w,h
+        self.I_NORMAL_BATTLE_BUTTON.roi_front = roi_front
+        # logger.info(f"Found normal battle button at {roi_front}")
+        self.fire_monster_type = 'normal'
+        return self.I_NORMAL_BATTLE_BUTTON
+
+    def _read_realm_raid_scrolls(self, current_page: pages.Page):
+        """读突破票余量。入口页与章节列表页顶栏布局不同, 各用各的框。"""
+        rule = self.O_REALM_RAID_NUMBER1 if current_page == pages.page_exp_entrance \
+            else self.O_REALM_RAID_NUMBER
+        return rule.ocr(self.device.image)
+
+    def activate_realm_raid(self, con_scrolls, con, current_page: pages.Page | None) -> None:
+        # 判断是否开启突破票检测
+        if not con_scrolls.scrolls_enable or current_page is None or \
+                current_page not in (pages.page_exploration, pages.page_exp_entrance):
+            return
+        cu, res, total = self._read_realm_raid_scrolls(current_page)
+        # 顶栏改版后框可能整体漂移, 读数不可信时不得让路: 让路会让整轮探索
+        # 一张怪都不打就结束, 代价远大于多打几只。
+        if total <= 0 or cu > total:
+            logger.warning(f'RealmRaid scroll read unreliable on {current_page.key}: {cu}/{total}, keep exploring')
+            return
+        logger.info(f'RealmRaid scroll read on {current_page.key}: {cu}/{total}')
+        # 判断突破票数量
+        if cu < con_scrolls.scrolls_threshold:
+            return
+        # 关闭加成
+        if con.buff_gold_50_click or con.buff_gold_100_click or con.buff_exp_50_click or con.buff_exp_100_click:
+            self.goto_page(pages.page_main)
+            self.open_buff()
+            self.gold_50(is_open=False)
+            self.gold_100(is_open=False)
+            self.exp_50(is_open=False)
+            self.exp_100(is_open=False)
+            self.close_buff()
+        # 设置下次执行行时间
+        logger.info("RealmRaid and Exploration  set_next_run !")
+        next_run = datetime.now() + con_scrolls.scrolls_cd
+        self.goto_page(pages.page_exploration)
+        self.set_next_run(task='Exploration', success=None, finish=False, target=next_run, server=False)
+        self.set_next_run(task='RealmRaid', success=None, finish=False, server=False, target=datetime.now())
+        self.set_next_run(task='MemoryScrolls', success=None, finish=False, target=datetime.now(), server=False)
+        raise TaskEnd
+
+    def check_exit(self, current_page: pages.Page | None) -> bool:
+        # True 表示要退出这个任务
+        if self.user_status == UserStatus.MEMBER and current_page in (
+            pages.page_battle_prepare, pages.page_battle, pages.page_battle_result, pages.page_reward
+        ):
+            return False  # 队员先收尾本轮，再判断次数或等待超时。
+        if self.current_count >= self._config.exploration_config.minions_cnt:
+            logger.info('Minions count is enough, exit')
+            return True
+        if datetime.now() - self.start_time >= self.limit_time:
+            logger.info('Exploration time limit out, exit')
+            return True
+        if self.user_status == UserStatus.MEMBER and \
+                datetime.now() - self.wait_start_time >= self._config.invite_config.wait_time_v:
+            logger.info('Member wait time out, exit')
+            return True
+        self.activate_realm_raid(self._config.scrolls, self._config.exploration_config, current_page)
+        return False
+
+    def fire(self, button) -> bool:
+        """Verify entry into the battle lifecycle, including a fast settlement."""
+        generation = self.device._escape_generation
+        invitation = getattr(self.device, '_accepted_invitation_generation', 0)
+        retry_guard = exploration_retry_guard(self.device)
+        frame = self.device.image_frame_id
+        if not self.appear_then_click(button, interval=0.8):
+            return False
+        source_roi = tuple(button.roi_front) if hasattr(button, 'roi_front') else None
+        receipt = getattr(self.device, '_verified_click', None)
+        for attempt in range(3):
+            # Only this verified caller can opt a monster receipt into semantic
+            # retry checks. Background animation is not a different target.
+            if receipt and source_roi is not None:
+                receipt['exploration_monster_target'] = (button, source_roi)
+            # Budget must include two captures and their page recognition work.
+            timeout_timer = Timer(self.device.performance.timeout(30)).start()
+            stable = 0
+            main_stable = 0
+            while not timeout_timer.reached():
+                self.screenshot()
+                if (self.device._escape_generation != generation
+                        or getattr(self.device, '_accepted_invitation_generation', 0) != invitation):
+                    raise TaskRecoveryFailed('Exploration battle entry interrupted by recovery or invitation')
+                fresh = self.device.image_frame_id
+                if fresh is None or fresh == frame:
+                    stable = 0
+                    main_stable = 0
+                    time.sleep(0.2)
+                    continue
+                frame = fresh
+                cur_page = self.get_current_page()
+                main_stable = main_stable + 1 if cur_page == pages.page_exp_main else 0
+                # 退出动画期间可能再次识别到怪物开始攻击, 因此取消退出
+                if cur_page == pages.page_exp_exit:
+                    self.need_exit = False
+                    return True
+                # A short fight may finish between two observations. Settlement is
+                # evidence of battle entry, not a declaration of task completion.
+                if cur_page in (pages.page_battle_prepare, pages.page_battle,
+                                pages.page_battle_result, pages.page_reward):
+                    stable += 1
+                    if stable >= 2:
+                        self.device.confirm_control_progress([button])
+                        # Hand off now: the next dispatcher frame may already be
+                        # reward-only, whose solo handler does not count a battle.
+                        self.run_general_battle(self._config.general_battle_config,
+                                                exit_matcher=pages.page_exp_main)
+                        self._match_end.refresh()
+                        self.wait_start_time = datetime.now()
+                        return True
+                else:
+                    stable = 0
+                time.sleep(0.2)
+            # Only a verified no-response source may request the existing
+            # scoped retry permit. Never return False here: the caller swipes.
+            if (attempt >= 2 or main_stable < 2 or retry_guard is None
+                    or exploration_retry_guard(self.device) is not retry_guard
+                    or getattr(retry_guard, 'task', None) is not self
+                    or not receipt or self.device._verified_click is not receipt
+                    or receipt.get('name') != getattr(button, 'name', None)
+                    or receipt.get('changed') is not False
+                    or receipt.get('exploration_guard') is not retry_guard
+                    or receipt.get('generation') != generation
+                    or receipt.get('invitation') != invitation
+                    or receipt.get('progress') != getattr(self.device, '_task_flow_progress_generation', 0)
+                    or receipt.get('exploration_retry_count', 0) >= 2
+                    or receipt.get('exploration_retry_pending')
+                    or receipt.get('confirm_retry_used')
+                    or source_roi is None):
+                break
+            # Matching must still resolve to the original monster, not another
+            # button of the same family. Dispatch the original observed point.
+            if not self.appear(button) or tuple(button.roi_front) != source_roi:
+                raise TaskRecoveryFailed('Exploration monster retry target changed')
+            x, y, width, height = source_roi
+            if not (x <= receipt['x'] < x + width and y <= receipt['y'] < y + height):
+                raise TaskRecoveryFailed('Exploration monster retry point left its target')
+            logger.info(f'Exploration entry unchanged; request input {attempt + 2}/3')
+            if self.device.click(receipt['x'], receipt['y'], control_name=button.name) is False:
+                raise TaskRecoveryFailed('Exploration monster retry input was blocked')
+            receipt = getattr(self.device, '_verified_click', None)
+        raise TaskRecoveryFailed('Exploration monster click did not enter a verified battle screen')
+
+    def switch_rotate(self) -> bool:
+        """切换轮换类型并添加式神 True(执行了切换)/False"""
+        match self._config.exploration_config.auto_rotate:
+            case AutoRotate.yes:
+                if self.appear(self.I_E_AUTO_ROTATE_OFF):  # 轮换关闭/式神不够了则需要打开并添加式神
+                    self.click(self.C_CLICK_SETTINGS, interval=2)
+                    return True
+            case AutoRotate.no:  # 不是自动添加候补式神则关闭轮换
+                if self.appear_then_click(self.I_E_AUTO_ROTATE_ON, interval=0.8):
+                    return True
+        return False
+
+    def arrive_end(self) -> bool:
+        """是否到达探索的最后方, 需要先调用截图(滑动次数用尽直接判定已经到达底部)
+
+        这里刻意**不**用 ``click_record.count(...)``：那个 deque 只有 15 格、
+        maxlen=4 的防连点上限又会在第 4 次滑动时就抛 ``GameTooManyClickError``，
+        任何 >=6 的判据都永远到不了（09-26 上限 10→4 收紧时留下的死锁，
+        10-08 起每天都在把整轮探索作废）。改用不受全局上限影响的独立计数。
+        """
+        if self._exp_scroll_count() >= EXPLORATION_SCROLL_LIMIT:
+            self._exp_scroll_reset()
+            self._exp_scroll_name_reset()
+            return True
+        return self._match_end.stable(self.device.image, refresh_after_stable=True, frame_id=self.device.image_frame_id)
+
+    def _exp_scroll_count(self) -> int:
+        """本轮为刷新怪/狗粮而滑动的次数, 与防连点台账彼此独立。"""
+        return getattr(self.device, '_exploration_scroll_count', 0)
+
+    def _exp_scroll_reset(self) -> None:
+        self.device._exploration_scroll_count = 0
+
+    def _exp_scroll_name_reset(self) -> None:
+        self.device._exploration_scroll_name = None
+
+    def _exp_scroll_add(self, name: str) -> None:
+        count = getattr(self.device, '_exploration_scroll_count', 0)
+        if getattr(self.device, '_exploration_scroll_name', None) != name:
+            count, name = 0, name
+        self.device._exploration_scroll_count = count + 1
+        self.device._exploration_scroll_name = name
+
+    def get_fire_button(self) -> Optional[RuleImage | RuleGif]:
+        """获取需要攻击的按钮"""
+        if self.appear(self.I_BOSS_BATTLE_BUTTON):
+            self.fire_monster_type = 'boss'
+            return self.I_BOSS_BATTLE_BUTTON
+        return self.search_up_fight()
+
+    def collect_treasure_box(self) -> bool:
+        """收集宝箱奖励"""
+        if self.appear(self.I_E_REWARD_BOX_SMALL):  # 小宝箱
+            logger.info('Treasure box small appear, get it.')
+            self.ui_click(self.I_E_REWARD_BOX_SMALL, self.I_REWARD, interval=0.8)
+            self._dismiss_treasure_reward()
+            return True
+        if self.appear(self.I_E_REWARD_BOX_BIG):  # 大宝箱
+            logger.info('Treasure box big appear, get it.')
+            self.ui_click(self.I_E_REWARD_BOX_BIG, self.I_REWARD, interval=0.8)
+            self._dismiss_treasure_reward()
+            return True
+        return False
+
+    def _treasure_continue_click(self):
+        """Read only the treasure caption, excluding background menu labels."""
+        image = self.device.image
+        if image is None or image.shape[:2] != (720, 1280):
+            return None
+        roi = (552, 679, 176, 30)
+        rule = RuleOcr(roi=roi, area=roi, mode='Full', method='Default',
+                       keyword='', name='treasure_continue_prompt')
+        rule.score = 0.8
+        matches = []
+        for result in rule.detect_and_ocr(image):
+            if ''.join(result.ocr_text.split()) != '点击屏幕继续':
+                continue
+            box = np.asarray(result.box)
+            if box.shape != (4, 2) or not np.isfinite(box).all():
+                continue
+            left, top = box.min(axis=0)
+            right, bottom = box.max(axis=0)
+            if not (0 <= left < right <= roi[2] and 0 <= top < bottom <= roi[3]):
+                continue
+            matches.append((roi[0] + int((left + right) / 2),
+                            roi[1] + int((top + bottom) / 2)))
+        if len(matches) != 1:
+            return None
+        x, y = matches[0]
+        target = RuleClick(roi_front=(x, y, 1, 1), roi_back=(x, y, 1, 1),
+                           name='TREASURE_REWARD_CONTINUE')
+        target.burst_count = 1
+        return target
+
+    def _dismiss_treasure_reward(self):
+        """Dismiss an observed treasure bag through its continuation caption."""
+        def match():
+            if not self.appear(self.I_REWARD):
+                return None
+            target = self._treasure_continue_click()
+            if target is None:
+                raise TaskRecoveryFailed('Treasure reward continuation was not observed')
+            return target
+
+        # Wait for the caption animation before asking the bounded dismiss
+        # helper to re-identify it on a new frame. Never repeat the claim.
+        def ready():
+            if not self.appear(self.I_REWARD):
+                return True
+            return self._treasure_continue_click() is not None
+
+        self._ui_verify(ready, [], timeout=12)
+        target = match()
+        controls = [self.I_REWARD] + ([target] if target is not None else [])
+        if not click_confirm_once(self, match, controls, dismiss_anywhere=True):
+            raise TaskRecoveryFailed('Treasure reward dismiss input was blocked')
+        self._ui_verify(lambda: not self.appear(self.I_REWARD), [self.I_REWARD])
+
+    def _claim_paper_reward_once(self) -> None:
+        """Release only this claimed paper-man control after its map icon is gone."""
+        device = self.device
+        guard = getattr(device, '_task_flow_guard', None)
+        generation = getattr(device, '_escape_generation', 0)
+        invitation = getattr(device, '_accepted_invitation_generation', 0)
+        before_progress = getattr(device, '_task_flow_progress_generation', 0)
+
+        def owned(progress=None):
+            return (self.device is device and guard is not None
+                    and getattr(device, '_task_flow_guard', None) is guard
+                    and getattr(guard, 'task', None) is self
+                    and getattr(guard, 'device', None) is device
+                    and getattr(guard, '_entered', False) is True
+                    and getattr(guard, 'command', None) == 'Exploration'
+                    and not getattr(device, '_handling_invitation', False)
+                    and getattr(device, '_escape_generation', 0) == generation
+                    and getattr(device, '_accepted_invitation_generation', 0) == invitation
+                    and (progress is None or getattr(device, '_task_flow_progress_generation', 0) == progress))
+
+        def unobstructed_map():
+            return (pages.page_exp_main.recognizer.evaluate(self)
+                    and not pages.page_exp_exit.recognizer.evaluate(self)
+                    and not pages.page_exp_settings.recognizer.evaluate(self)
+                    and not self.appear(self.I_UI_REWARD, threshold=0.6)
+                    and not any(self.appear(rule) for rule in (
+                        self.I_UI_CONFIRM, self.I_UI_CANCEL,
+                        self.I_UI_CONFIRM_SAMLL, self.I_UI_CANCEL_SAMLL)))
+
+        image = getattr(device, 'image', None)
+        source_frame = getattr(device, 'image_frame_id', None)
+        if not owned() or source_frame is None or getattr(image, 'shape', ()) != (720,1280,3):
+            raise TaskRecoveryFailed('Paper reward requires an owned native source frame')
+        if (not unobstructed_map()
+                or not owned() or device.image_frame_id != source_frame or device.image is not image):
+            raise TaskRecoveryFailed('Paper reward source is not an unobstructed owned map')
+        if self.ui_get_reward(self.I_BATTLE_REWARD) is not True:
+            raise TaskRecoveryFailed('Paper reward popup was not confirmed')
+        # ui_get_reward re-matches the full-map source immediately before its
+        # one input. It never matches that source again after dispatch. Bind
+        # the final matched ROI, rather than the caller's earlier match.
+        x, y, width, height = map(int, self.I_BATTLE_REWARD.roi_front)
+        if width <= 0 or height <= 0 or x < 0 or y < 0 or x+width > 1280 or y+height > 720:
+            raise TaskRecoveryFailed('Paper reward source bounds are invalid')
+        template = self.I_BATTLE_REWARD.image.copy()
+        if template.shape != (height, width, 3):
+            raise TaskRecoveryFailed('Paper reward template bounds are inconsistent')
+        left, top = max(0,x-32), max(0,y-32)
+        right, bottom = min(1280,x+width+32), min(720,y+height+32)
+        threshold = self.I_BATTLE_REWARD.threshold
+        progress = getattr(device, '_task_flow_progress_generation', 0)
+        if not owned(progress) or progress < before_progress:
+            raise TaskRecoveryFailed('Paper reward ownership changed after popup')
+        seen = {source_frame, getattr(device, 'image_frame_id', None)}
+        deadline = time.monotonic() + device.performance.timeout(12)
+        stable = 0
+        while time.monotonic() < deadline:
+            self.screenshot()
+            frame = getattr(device, 'image_frame_id', None)
+            image = getattr(device, 'image', None)
+            if (not owned(progress) or frame is None or frame in seen
+                    or getattr(image, 'shape', ()) != (720,1280,3)):
+                raise TaskRecoveryFailed('Paper reward destination requires fresh owned frames')
+            seen.add(frame)
+            native_map = unobstructed_map()
+            score = float(cv2.matchTemplate(image[top:bottom,left:right],template,
+                                            cv2.TM_CCOEFF_NORMED).max())
+            gone = np.isfinite(score) and score < threshold
+            if (not owned(progress) or device.image_frame_id != frame
+                    or device.image is not image or time.monotonic() >= deadline):
+                raise TaskRecoveryFailed('Paper reward destination changed during recognition')
+            stable = stable+1 if native_map and gone else 0
+            if stable >= 2:
+                device.confirm_control_progress([self.I_BATTLE_REWARD])
+                logger.info('Paper reward source disappeared in two fresh map frames')
+                return
+        raise TaskRecoveryFailed('Paper reward source disappearance was not verified')
+
+    def collect_paper_man_reward(self) -> bool:
+        """收集小纸人奖励, 若未开启则自动退出"""
+        # 已经打过boss了且设置了不收集小纸人奖励则直接返回
+        if self.fire_monster_type == 'boss' and not self._config.exploration_config.collect_paper_reward:
+            logger.info("Not collect paper doll reward")
+            self.quit_exp_main()
+            return True
+        # 没打boss或者收集纸人奖励, 且出现了纸人则处理掉落奖励
+        if self.appear(self.I_BATTLE_REWARD) and self._config.exploration_config.collect_paper_reward:
+            self._claim_paper_reward_once()
+            self.wait_start_time = datetime.now()  # 队友等待时间重置
+            return True
+        return False
+
+    def quit_exp_main(self):
+        """退出探索主界面(要求当前必须处于探索主界面, 不保证任何后续结果)"""
+        self.need_exit = True
+        self.appear_then_click(self.I_UI_BACK_YELLOW, interval=0.8)
+        self.wait_start_time = datetime.now()  # 队友等待时间重置
+
+    def collect_reward(self) -> bool:
+        """处理掉落奖励(True表示进行了操作, False表示没有操作)"""
+        return self.collect_treasure_box() or self.collect_paper_man_reward()
+
+    def enter_team(self) -> bool:
+        """进入战斗组队页面"""
+        return self.create_room(self.I_EXP_CREATE_TEAM) and self.ensure_private() and self.create_ensure()
+
+if __name__ == "__main__":
+    from module.config.config import Config
+    from module.device.device import Device
+
+    config = Config('绘卷oas2')
+    device = Device(config)
+    t = BaseExploration(config, device)
+    t.screenshot()
+    t.fill_shikigami()

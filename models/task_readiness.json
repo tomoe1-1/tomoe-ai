@@ -1,0 +1,256 @@
+{
+ "source": "models/current.json",
+ "stamp": "2026-10-25T22:42:34",
+ "generated_at": "2026-11-10T11:18:26",
+ "counts": {
+  "READY": 0,
+  "PARTIAL": 0,
+  "NEEDS_WORK": 0,
+  "THIN": 18,
+  "NO_DATA": 0
+ },
+ "buckets": {
+  "READY": [],
+  "PARTIAL": [],
+  "NEEDS_WORK": [],
+  "THIN": [
+   "AbyssShadows",
+   "AreaBoss",
+   "Chess",
+   "Delegation",
+   "DemonEncounter",
+   "DraftDuel",
+   "GoldYoukai",
+   "Hunt",
+   "KekkaiActivation",
+   "KekkaiUtilize",
+   "Nian",
+   "Pets",
+   "RealmRaid",
+   "RyouToppa",
+   "Sougenbi",
+   "SoulsTidy",
+   "TalismanPass",
+   "WantedQuests"
+  ],
+  "NO_DATA": []
+ },
+ "tasks": {
+  "AreaBoss": {
+   "name": "地域鬼王",
+   "n": 50,
+   "episodes": 0,
+   "top1": 0.96,
+   "precision": 1.0,
+   "coverage": 0.8,
+   "verdict": "THIN",
+   "gaps": []
+  },
+  "KekkaiActivation": {
+   "name": "结界挂卡",
+   "n": 33,
+   "episodes": 0,
+   "top1": 0.9091,
+   "precision": 1.0,
+   "coverage": 0.6364,
+   "verdict": "THIN",
+   "gaps": []
+  },
+  "RealmRaid": {
+   "name": "个人突破",
+   "n": 221,
+   "episodes": 0,
+   "top1": 0.7828,
+   "precision": 0.9222,
+   "coverage": 0.8145,
+   "verdict": "THIN",
+   "gaps": [
+    "precision 0.922 -> 0.99 (+0.068)"
+   ]
+  },
+  "GoldYoukai": {
+   "name": "金币妖怪",
+   "n": 15,
+   "episodes": 0,
+   "top1": 0.9333,
+   "precision": 1.0,
+   "coverage": 0.7333,
+   "verdict": "THIN",
+   "gaps": [
+    "need 15 more test pairs (have 15; run the task more)"
+   ]
+  },
+  "Nian": {
+   "name": "年兽",
+   "n": 19,
+   "episodes": 0,
+   "top1": 0.8947,
+   "precision": 0.9333,
+   "coverage": 0.7895,
+   "verdict": "THIN",
+   "gaps": [
+    "need 11 more test pairs (have 19; run the task more)",
+    "precision 0.933 -> 0.99 (+0.057)"
+   ]
+  },
+  "RyouToppa": {
+   "name": "寮突破",
+   "n": 417,
+   "episodes": 0,
+   "top1": 0.9544,
+   "precision": 0.9634,
+   "coverage": 0.9832,
+   "verdict": "THIN",
+   "gaps": [
+    "precision 0.963 -> 0.99 (+0.027)"
+   ]
+  },
+  "Pets": {
+   "name": "小猫咪",
+   "n": 14,
+   "episodes": 0,
+   "top1": 0.7857,
+   "precision": 1.0,
+   "coverage": 0.5714,
+   "verdict": "THIN",
+   "gaps": [
+    "need 16 more test pairs (have 14; run the task more)"
+   ]
+  },
+  "DraftDuel": {
+   "name": "协同对弈",
+   "n": 23,
+   "episodes": 0,
+   "top1": 0.6087,
+   "precision": 0.7778,
+   "coverage": 0.3913,
+   "verdict": "THIN",
+   "gaps": [
+    "need 7 more test pairs (have 23; run the task more)",
+    "precision 0.778 -> 0.99 (+0.212)",
+    "coverage 0.391 -> 0.5 (+0.109)"
+   ]
+  },
+  "Delegation": {
+   "name": "式神委派",
+   "n": 15,
+   "episodes": 0,
+   "top1": 0.6,
+   "precision": 1.0,
+   "coverage": 0.4,
+   "verdict": "THIN",
+   "gaps": [
+    "need 15 more test pairs (have 15; run the task more)",
+    "coverage 0.400 -> 0.5 (+0.100)"
+   ]
+  },
+  "WantedQuests": {
+   "name": "悬赏封印",
+   "n": 76,
+   "episodes": 0,
+   "top1": 0.8158,
+   "precision": 0.9074,
+   "coverage": 0.7105,
+   "verdict": "THIN",
+   "gaps": [
+    "precision 0.907 -> 0.99 (+0.083)"
+   ]
+  },
+  "Chess": {
+   "name": "百鬼棋局",
+   "n": 259,
+   "episodes": 0,
+   "top1": 0.5174,
+   "precision": 0.7239,
+   "coverage": 0.6293,
+   "verdict": "THIN",
+   "gaps": [
+    "precision 0.724 -> 0.99 (+0.266)"
+   ]
+  },
+  "DemonEncounter": {
+   "name": "逢魔之时",
+   "n": 41,
+   "episodes": 0,
+   "top1": 0.8049,
+   "precision": 1.0,
+   "coverage": 0.6341,
+   "verdict": "THIN",
+   "gaps": []
+  },
+  "KekkaiUtilize": {
+   "name": "结界蹭卡",
+   "n": 36,
+   "episodes": 0,
+   "top1": 0.8611,
+   "precision": 1.0,
+   "coverage": 0.7222,
+   "verdict": "THIN",
+   "gaps": []
+  },
+  "Hunt": {
+   "name": "狩猎战",
+   "n": 13,
+   "episodes": 0,
+   "top1": 0.9231,
+   "precision": 1.0,
+   "coverage": 0.4615,
+   "verdict": "THIN",
+   "gaps": [
+    "need 17 more test pairs (have 13; run the task more)",
+    "coverage 0.462 -> 0.5 (+0.038)"
+   ]
+  },
+  "SoulsTidy": {
+   "name": "御魂整理",
+   "n": 14,
+   "episodes": 0,
+   "top1": 0.7857,
+   "precision": 0.8571,
+   "coverage": 0.5,
+   "verdict": "THIN",
+   "gaps": [
+    "need 16 more test pairs (have 14; run the task more)",
+    "precision 0.857 -> 0.99 (+0.133)"
+   ]
+  },
+  "AbyssShadows": {
+   "name": "狭间暗域",
+   "n": 8,
+   "episodes": 0,
+   "top1": 1.0,
+   "precision": 1.0,
+   "coverage": 0.75,
+   "verdict": "THIN",
+   "gaps": [
+    "need 22 more test pairs (have 8; run the task more)"
+   ]
+  },
+  "TalismanPass": {
+   "name": "花合战",
+   "n": 14,
+   "episodes": 0,
+   "top1": 0.8571,
+   "precision": 0.8571,
+   "coverage": 1.0,
+   "verdict": "THIN",
+   "gaps": [
+    "need 16 more test pairs (have 14; run the task more)",
+    "precision 0.857 -> 0.99 (+0.133)"
+   ]
+  },
+  "Sougenbi": {
+   "name": "业原火",
+   "n": 11,
+   "episodes": 0,
+   "top1": 0.7273,
+   "precision": 0.8571,
+   "coverage": 0.6364,
+   "verdict": "THIN",
+   "gaps": [
+    "need 19 more test pairs (have 11; run the task more)",
+    "precision 0.857 -> 0.99 (+0.133)"
+   ]
+  }
+ }
+}

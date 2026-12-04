@@ -1,0 +1,195 @@
+{
+  "format_version": 1,
+  "mode": "shadow_only",
+  "execute": false,
+  "kind": "cfc",
+  "hidden": 96,
+  "feature_dim": 59,
+  "n_labels": 15,
+  "featurizer": {
+    "vocabs": {
+      "task": [
+        "__none__",
+        "Tako"
+      ],
+      "page": [
+        "__none__",
+        "page_main",
+        "page_shikigami_records",
+        "page_team",
+        "page_battle_prepare",
+        "page_battle_result",
+        "page_reward"
+      ],
+      "context": [
+        "__none__",
+        "Tako|page_main",
+        "Tako|page_shikigami_records",
+        "Tako|page_team",
+        "Tako|page_battle_prepare",
+        "Tako|page_battle_result",
+        "Tako|page_reward"
+      ],
+      "nav_goal": [
+        "__none__",
+        "page_shikigami_records",
+        "page_main",
+        "page_team"
+      ],
+      "prev_target": [
+        "__none__",
+        "PAGE_MAIN_GOTO_SHIKIGAMI_RECORDS",
+        "SS_SOUL_PRESET",
+        "SS_SOU_SWITCH_1",
+        "UI_UI_BACK_YELLOW",
+        "PAGE_MAIN_GOTO_TEAM",
+        "TAKO_ZONE_LIST_SELECT",
+        "GR_CREATE_ROOM",
+        "GR_CREATE_ENSURE",
+        "GI_FIRE",
+        "GB_PREPARE_HIGHLIGHT",
+        "SETTLEMENT_RESULT_CONTINUE",
+        "SOUL_PRESET_CONFIRM_TEXT",
+        "sou_group_2"
+      ],
+      "label": [
+        "__none__",
+        "click:PAGE_MAIN_GOTO_SHIKIGAMI_RECORDS",
+        "click:SS_SOUL_PRESET",
+        "swipe:None",
+        "click:SS_SOU_SWITCH_1",
+        "click:UI_UI_BACK_YELLOW",
+        "click:PAGE_MAIN_GOTO_TEAM",
+        "click:TAKO_ZONE_LIST_SELECT",
+        "click:GR_CREATE_ROOM",
+        "click:GR_CREATE_ENSURE",
+        "click:GI_FIRE",
+        "click:GB_PREPARE_HIGHLIGHT",
+        "click:SETTLEMENT_RESULT_CONTINUE",
+        "click:SOUL_PRESET_CONFIRM_TEXT",
+        "click:sou_group_2"
+      ],
+      "battle_bucket": [
+        "__none__",
+        "b0",
+        "b1",
+        "b2",
+        "b3",
+        "b4",
+        "b5",
+        "b6",
+        "b7",
+        "b8",
+        "b9",
+        "b10",
+        "b11",
+        "b12"
+      ]
+    },
+    "alias_map": {
+      "MAIN17_MAIN_GOTO_TEAM_17": "PAGE_MAIN_GOTO_TEAM",
+      "MAIN17_MAIN_GOTO_SHIKIGAMI_RECORDS_17": "PAGE_MAIN_GOTO_SHIKIGAMI_RECORDS"
+    },
+    "drop": [
+      "chip_round",
+      "has_chip",
+      "has_ocr",
+      "nav_goal",
+      "ocr_miss_in_page",
+      "ocr_value"
+    ]
+  },
+  "time_config": {
+    "min_delta_s": 0.01,
+    "max_delta_s": 60.0,
+    "first_delta_s": 1.0,
+    "reset_gap_s": 300.0,
+    "scale_s": 1.0
+  },
+  "temperature": 0.9388536180255955,
+  "weights_sha256": "66fd3b7d67f193abff21c1864e3c0723a214414a74908b1e6a484981438edf0e",
+  "data": {
+    "tasks": [
+      "Tako"
+    ],
+    "snapshot_path": "F:\\tomoe-ai\\datasets\\snap-2026-11-26-17d021eb",
+    "instances": [
+      "tomoe2"
+    ],
+    "snapshot_id": "snap-2026-11-26-17d021eb",
+    "snapshot_content_sha256": "17d021ebf1ffce2fc4a01797eca1f1b23d29335c54d6f78ad3b7c3a42c71e989",
+    "days": {
+      "train": [
+        "2026-10-20",
+        "2026-10-22",
+        "2026-10-28",
+        "2026-10-31",
+        "2026-11-03",
+        "2026-11-05",
+        "2026-11-06",
+        "2026-11-07",
+        "2026-11-08",
+        "2026-11-09",
+        "2026-11-10",
+        "2026-11-11",
+        "2026-11-12"
+      ],
+      "val": [
+        "2026-11-13",
+        "2026-11-16",
+        "2026-11-17",
+        "2026-11-19"
+      ],
+      "test": [
+        "2026-11-20",
+        "2026-11-21",
+        "2026-11-22",
+        "2026-11-23",
+        "2026-11-24",
+        "2026-11-25"
+      ]
+    },
+    "episodes": {
+      "train": [
+        "2026-10-20_tomoe2.txt|Tako|2026-10-20T12:25:03.322000",
+        "2026-10-22_tomoe2.txt|Tako|2026-10-22T04:10:29.773000",
+        "2026-10-28_tomoe2.txt|Tako|2026-10-28T23:07:03.603000",
+        "2026-10-31_tomoe2.txt|Tako|2026-10-31T14:20:17.696000",
+        "2026-11-03_tomoe2.txt|Tako|2026-11-03T12:17:15.841000",
+        "2026-11-05_tomoe2.txt|Tako|2026-11-05T12:52:15.959000",
+        "2026-11-06_tomoe2.txt|Tako|2026-11-06T12:57:17.713000",
+        "2026-11-07_tomoe2.txt|Tako|2026-11-07T12:58:07.230000",
+        "2026-11-08_tomoe2.txt|Tako|2026-11-08T13:26:33.724000",
+        "2026-11-09_tomoe2.txt|Tako|2026-11-09T14:17:23.169000",
+        "2026-11-10_tomoe2.txt|Tako|2026-11-10T14:17:27.668000",
+        "2026-11-11_tomoe2.txt|Tako|2026-11-11T14:17:30.963000",
+        "2026-11-12_tomoe2.txt|Tako|2026-11-12T14:25:50.348000"
+      ],
+      "val": [
+        "2026-11-13_tomoe2.txt|Tako|2026-11-13T14:28:35.999000",
+        "2026-11-16_tomoe2.txt|Tako|2026-11-16T10:06:06.966000",
+        "2026-11-17_tomoe2.txt|Tako|2026-11-17T10:44:40.807000",
+        "2026-11-19_tomoe2.txt|Tako|2026-11-19T13:27:37.870000"
+      ],
+      "test": [
+        "2026-11-20_tomoe2.txt|Tako|2026-11-20T13:34:02.808000",
+        "2026-11-21_tomoe2.txt|Tako|2026-11-21T14:19:36.470000",
+        "2026-11-22_tomoe2.txt|Tako|2026-11-22T16:23:19.961000",
+        "2026-11-23_tomoe2.txt|Tako|2026-11-23T22:25:57.231000",
+        "2026-11-24_tomoe2.txt|Tako|2026-11-24T22:25:59.744000",
+        "2026-11-25_tomoe2.txt|Tako|2026-11-25T22:27:37.172000"
+      ]
+    },
+    "code_sha256": "caf33128284ab6573b6af774801c3543cf159e8df357b78450c743e6a74aedf1",
+    "seed": 0,
+    "training_identity": "9b9f8b81e0f8e3763e26d27e7078f88c25f0ce02dc3f09ab2d0611e39dee5a98",
+    "training_identity_version": 2,
+    "best_epoch": 12,
+    "confidence": 0.85,
+    "cadence": "one pre-action observation per actual controller decision"
+  },
+  "arch": "v2",
+  "dropout": 0.15,
+  "cfc_mode": "default",
+  "backbone_layers": 2
+}

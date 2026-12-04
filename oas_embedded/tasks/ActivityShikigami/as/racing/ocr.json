@@ -1,0 +1,11 @@
+[
+  {
+    "itemName": "rac_main",
+    "roiFront": "20,215,280,70",
+    "roiBack": "0,195,340,135",
+    "mode": "Single",
+    "method": "Default",
+    "keyword": "东部分站赛",
+    "description": "主线东部分站赛"
+  }
+]

@@ -1,0 +1,4975 @@
+{
+  "version": 6,
+  "updated": "2026-12-02T22:30:00",
+  "note": "De-OAS night-11: leave_chapter_map yellow-back + I_E_EXIT_CONFIRM | night12 challenge_start+anti_soul_normal+load_wait | night13 DailyTrifles+KU_PLACE assets | night16 KU PLACE assets+EMPTY thr | t96u: OAS RyouToppa/RealmRaid page+fire+area marks",
+  "assets": {
+    "I_CHECK_EXPLORATION": {
+      "roi_front": [
+        1152,
+        148,
+        21,
+        22
+      ],
+      "roi_back": [
+        1152,
+        148,
+        21,
+        22
+      ],
+      "threshold": 0.8,
+      "method": "Template matching",
+      "file": "I_CHECK_EXPLORATION.png",
+      "source_oas": "tasks/GameUi/page/page_check_exploration.png"
+    },
+    "I_CHECK_MAIN": {
+      "roi_front": [
+        807,
+        108,
+        76,
+        45
+      ],
+      "roi_back": [
+        49,
+        98,
+        1033,
+        70
+      ],
+      "threshold": 0.95,
+      "method": "Template matching",
+      "file": "I_CHECK_MAIN.png",
+      "source_oas": "tasks/GameUi/page/page_check_main.png"
+    },
+    "I_MAIN_SCROLL_CLOSE": {
+      "roi_front": [
+        1181,
+        634,
+        28,
+        39
+      ],
+      "roi_back": [
+        1162,
+        595,
+        77,
+        112
+      ],
+      "threshold": 0.8,
+      "method": "Template matching",
+      "file": "I_MAIN_SCROLL_CLOSE.png",
+      "source_oas": "tasks/GameUi/page/page_main_scroll_close.png"
+    },
+    "I_MAIN_GOTO_EXPLORATION": {
+      "roi_front": [
+        493,
+        116,
+        45,
+        75
+      ],
+      "roi_back": [
+        243,
+        100,
+        933,
+        211
+      ],
+      "threshold": 0.8,
+      "method": "Template matching",
+      "file": "I_MAIN_GOTO_EXPLORATION.png",
+      "source_oas": "tasks/GameUi/page/page_main_goto_exploration.png"
+    },
+    "I_MAIN_GOTO_TOWN": {
+      "roi_front": [
+        706,
+        249,
+        61,
+        57
+      ],
+      "roi_back": [
+        200,
+        120,
+        951,
+        298
+      ],
+      "threshold": 0.6,
+      "method": "Template matching",
+      "file": "I_MAIN_GOTO_TOWN.png",
+      "source_oas": "tasks/GameUi/page/page_main_goto_town.png"
+    },
+    "I_MAIN_GOTO_DAILY": {
+      "roi_front": [
+        790,
+        618,
+        49,
+        40
+      ],
+      "roi_back": [
+        735,
+        590,
+        120,
+        100
+      ],
+      "threshold": 0.7,
+      "method": "Template matching",
+      "file": "I_MAIN_GOTO_DAILY.png",
+      "source_oas": "tasks/GameUi/page/page_main_goto_daily.png"
+    },
+    "I_MAIN_GOTO_MALL": {
+      "roi_front": [
+        664,
+        661,
+        40,
+        18
+      ],
+      "roi_back": [
+        601,
+        613,
+        163,
+        78
+      ],
+      "threshold": 0.7,
+      "method": "Template matching",
+      "file": "I_MAIN_GOTO_MALL.png",
+      "source_oas": "tasks/GameUi/page/page_main_goto_mall.png"
+    },
+    "I_MAIN_GOTO_GUILD": {
+      "roi_front": [
+        495,
+        590,
+        50,
+        22
+      ],
+      "roi_back": [
+        495,
+        590,
+        120,
+        100
+      ],
+      "threshold": 0.7,
+      "method": "Template matching",
+      "file": "I_MAIN_GOTO_GUILD.png",
+      "source_oas": "tasks/GameUi/page/page_main_goto_guild.png",
+      "night": "23/nov8"
+    },
+    "I_MAIN_GOTO_TEAM": {
+      "roi_front": [
+        395,
+        590,
+        38,
+        48
+      ],
+      "roi_back": [
+        395,
+        590,
+        120,
+        100
+      ],
+      "threshold": 0.7,
+      "method": "Template matching",
+      "file": "I_MAIN_GOTO_TEAM.png",
+      "source_oas": "tasks/GameUi/page/page_main_goto_team.png"
+    },
+    "I_CHECK_DAILY": {
+      "roi_front": [
+        28,
+        515,
+        58,
+        62
+      ],
+      "roi_back": [
+        1,
+        487,
+        154,
+        145
+      ],
+      "threshold": 0.8,
+      "method": "Template matching",
+      "file": "I_CHECK_DAILY.png",
+      "source_oas": "tasks/GameUi/page/page_check_daily.png"
+    },
+    "I_CHECK_MALL": {
+      "roi_front": [
+        831,
+        150,
+        41,
+        33
+      ],
+      "roi_back": [
+        771,
+        76,
+        185,
+        121
+      ],
+      "threshold": 0.8,
+      "method": "Template matching",
+      "file": "I_CHECK_MALL.png",
+      "source_oas": "tasks/GameUi/page/page_check_mall.png"
+    },
+    "I_CHECK_GUILD": {
+      "roi_front": [
+        1072,
+        630,
+        49,
+        46
+      ],
+      "roi_back": [
+        1072,
+        630,
+        49,
+        46
+      ],
+      "threshold": 0.8,
+      "method": "Template matching",
+      "file": "I_CHECK_GUILD.png",
+      "source_oas": "tasks/GameUi/page/page_check_guild.png"
+    },
+    "I_CHECK_TEAM": {
+      "roi_front": [
+        32,
+        585,
+        82,
+        65
+      ],
+      "roi_back": [
+        0,
+        563,
+        148,
+        139
+      ],
+      "threshold": 0.8,
+      "method": "Template matching",
+      "file": "I_CHECK_TEAM.png",
+      "source_oas": "tasks/GameUi/page/page_check_team.png"
+    },
+    "I_CHECK_TOWN": {
+      "roi_front": [
+        1026,
+        106,
+        68,
+        82
+      ],
+      "roi_back": [
+        765,
+        98,
+        402,
+        96
+      ],
+      "threshold": 0.8,
+      "method": "Template matching",
+      "file": "I_CHECK_TOWN.png",
+      "source_oas": "tasks/GameUi/page/page_check_town.png"
+    },
+    "I_TOWN_GOTO_MAIN": {
+      "roi_front": [
+        1017,
+        231,
+        78,
+        73
+      ],
+      "roi_back": [
+        302,
+        216,
+        868,
+        127
+      ],
+      "threshold": 0.8,
+      "method": "Template matching",
+      "file": "I_TOWN_GOTO_MAIN.png",
+      "source_oas": "tasks/GameUi/page/page_town_goto_main.png"
+    },
+    "I_TOWN_GOTO_DEMON_ENCOUNTER": {
+      "roi_front": [
+        617,
+        135,
+        51,
+        75
+      ],
+      "roi_back": [
+        232,
+        121,
+        873,
+        100
+      ],
+      "threshold": 0.7,
+      "method": "Template matching",
+      "file": "I_TOWN_GOTO_DEMON_ENCOUNTER.png",
+      "source_oas": "tasks/GameUi/page/page_town_goto_demon_encounter.png"
+    },
+    "I_TOWN_GOTO_HUNT": {
+      "roi_front": [
+        475,
+        138,
+        46,
+        69
+      ],
+      "roi_back": [
+        275,
+        122,
+        520,
+        100
+      ],
+      "threshold": 0.7,
+      "method": "Template matching",
+      "file": "I_TOWN_GOTO_HUNT.png",
+      "source_oas": "tasks/GameUi/page/page_town_goto_hunt.png"
+    },
+    "I_CHECK_DEMON_ENCOUNTER": {
+      "roi_front": [
+        26,
+        658,
+        42,
+        43
+      ],
+      "roi_back": [
+        2,
+        619,
+        100,
+        100
+      ],
+      "threshold": 0.7,
+      "method": "Template matching",
+      "file": "I_CHECK_DEMON_ENCOUNTER.png",
+      "source_oas": "tasks/GameUi/page/page_check_demon_encounter.png"
+    },
+    "I_CHECK_HUNT": {
+      "roi_front": [
+        575,
+        30,
+        46,
+        25
+      ],
+      "roi_back": [
+        553,
+        1,
+        81,
+        68
+      ],
+      "threshold": 0.7,
+      "method": "Template matching",
+      "file": "I_CHECK_HUNT.png",
+      "source_oas": "tasks/GameUi/page/page_check_hunt.png"
+    },
+    "I_PREPARE_HIGHLIGHT": {
+      "roi_front": [
+        1128,
+        536,
+        100,
+        100
+      ],
+      "roi_back": [
+        1110,
+        500,
+        169,
+        200
+      ],
+      "threshold": 0.8,
+      "method": "Template matching",
+      "file": "I_PREPARE_HIGHLIGHT.png",
+      "source_oas": "tasks/Component/GeneralBattle/gb/gb_prepare_highlight.png"
+    },
+    "I_PREPARE_DARK": {
+      "roi_front": [
+        1131,
+        538,
+        100,
+        100
+      ],
+      "roi_back": [
+        1131,
+        538,
+        100,
+        100
+      ],
+      "threshold": 0.8,
+      "method": "Template matching",
+      "file": "I_PREPARE_DARK.png",
+      "source_oas": "tasks/Component/GeneralBattle/gb/gb_prepare_dark.png"
+    },
+    "I_BATTLE_INFO": {
+      "roi_front": [
+        230,
+        12,
+        37,
+        39
+      ],
+      "roi_back": [
+        210,
+        1,
+        147,
+        72
+      ],
+      "threshold": 0.8,
+      "method": "Template matching",
+      "file": "I_BATTLE_INFO.png",
+      "source_oas": "tasks/Component/GeneralBattle/gb/gb_battle_info.png"
+    },
+    "I_BATTLE_STATE_INFO": {
+      "roi_front": [
+        725,
+        51,
+        67,
+        31
+      ],
+      "roi_back": [
+        483,
+        18,
+        337,
+        102
+      ],
+      "threshold": 0.8,
+      "method": "Template matching",
+      "file": "I_BATTLE_STATE_INFO.png",
+      "source_oas": "tasks/Component/GeneralBattle/gb/gb_battle_state_info.png"
+    },
+    "I_FALSE": {
+      "roi_front": [
+        413,
+        124,
+        100,
+        100
+      ],
+      "roi_back": [
+        358,
+        1,
+        214,
+        288
+      ],
+      "threshold": 0.8,
+      "method": "Template matching",
+      "file": "I_FALSE.png",
+      "source_oas": "tasks/Component/GeneralBattle/gb/gb_false.png"
+    },
+    "I_EXIT": {
+      "roi_front": [
+        14,
+        12,
+        43,
+        41
+      ],
+      "roi_back": [
+        0,
+        0,
+        91,
+        83
+      ],
+      "threshold": 0.8,
+      "method": "Template matching",
+      "file": "I_EXIT.png",
+      "source_oas": "tasks/Component/GeneralBattle/gb/gb_exit.png"
+    },
+    "I_EXIT_ENSURE": {
+      "roi_front": [
+        674,
+        388,
+        135,
+        63
+      ],
+      "roi_back": [
+        674,
+        388,
+        135,
+        63
+      ],
+      "threshold": 0.8,
+      "method": "Template matching",
+      "file": "I_EXIT_ENSURE.png",
+      "source_oas": "tasks/Component/GeneralBattle/gb/gb_exit_ensure.png"
+    },
+    "I_EXIT_ENSURE_NEW": {
+      "roi_front": [
+        687,
+        417,
+        135,
+        44
+      ],
+      "roi_back": [
+        650,
+        398,
+        200,
+        85
+      ],
+      "threshold": 0.9,
+      "method": "Template matching",
+      "file": "I_EXIT_ENSURE_NEW.png",
+      "source_oas": "tasks/Component/GeneralBattle/gb/gb_exit_ensure_new.png"
+    },
+    "I_EXIT_DIALOG_NEW": {
+      "roi_front": [
+        531,
+        302,
+        223,
+        39
+      ],
+      "roi_back": [
+        510,
+        285,
+        265,
+        72
+      ],
+      "threshold": 0.9,
+      "method": "Template matching",
+      "file": "I_EXIT_DIALOG_NEW.png",
+      "source_oas": "tasks/Component/GeneralBattle/gb/gb_exit_dialog_new.png"
+    },
+    "I_WIN": {
+      "roi_front": [
+        385,
+        47,
+        100,
+        100
+      ],
+      "roi_back": [
+        296,
+        33,
+        414,
+        224
+      ],
+      "threshold": 0.8,
+      "method": "Template matching",
+      "file": "I_WIN.png",
+      "source_oas": "tasks/Component/GeneralBattle/gb/gb_win.png"
+    },
+    "I_REWARD": {
+      "roi_front": [
+        547,
+        518,
+        172,
+        96
+      ],
+      "roi_back": [
+        547,
+        518,
+        172,
+        96
+      ],
+      "threshold": 0.8,
+      "method": "Template matching",
+      "file": "I_REWARD.png",
+      "source_oas": "tasks/Component/GeneralBattle/gb/gb_reward.png"
+    },
+    "I_LOCAL": {
+      "roi_front": [
+        25,
+        563,
+        30,
+        34
+      ],
+      "roi_back": [
+        25,
+        563,
+        30,
+        34
+      ],
+      "threshold": 0.8,
+      "method": "Template matching",
+      "file": "I_LOCAL.png",
+      "source_oas": "tasks/Component/GeneralBattle/gb/gb_local.png"
+    },
+    "I_FRIENDS": {
+      "roi_front": [
+        89,
+        14,
+        36,
+        36
+      ],
+      "roi_back": [
+        89,
+        14,
+        36,
+        36
+      ],
+      "threshold": 0.8,
+      "method": "Template matching",
+      "file": "I_FRIENDS.png",
+      "source_oas": "tasks/Component/GeneralBattle/gb/gb_friends.png"
+    },
+    "I_BUFF": {
+      "roi_front": [
+        115,
+        670,
+        39,
+        36
+      ],
+      "roi_back": [
+        107,
+        668,
+        55,
+        49
+      ],
+      "threshold": 0.7,
+      "method": "Template matching",
+      "file": "I_BUFF.png",
+      "source_oas": "tasks/Component/GeneralBattle/gb/gb_buff.png"
+    },
+    "I_UI_CANCEL": {
+      "roi_front": [
+        432,
+        403,
+        177,
+        62
+      ],
+      "roi_back": [
+        380,
+        360,
+        280,
+        140
+      ],
+      "threshold": 0.8,
+      "method": "Template matching",
+      "file": "I_UI_CANCEL.png",
+      "source_oas": "tasks/GlobalGame/ui/ui_ui_cancel.png"
+    },
+    "I_UI_CONFIRM": {
+      "roi_front": [
+        667,
+        398,
+        179,
+        66
+      ],
+      "roi_back": [
+        620,
+        360,
+        280,
+        140
+      ],
+      "threshold": 0.8,
+      "method": "Template matching",
+      "file": "I_UI_CONFIRM.png",
+      "source_oas": "tasks/GlobalGame/ui/ui_ui_confirm.png"
+    },
+    "I_E_EXPLORATION_OPEN": {
+      "roi_front": [
+        1091,
+        591,
+        82,
+        66
+      ],
+      "roi_back": [
+        867,
+        538,
+        339,
+        165
+      ],
+      "threshold": 0.8,
+      "method": "Template matching",
+      "file": "I_E_EXPLORATION_OPEN.png",
+      "source_oas": "tasks/Exploration/res/res_e_exploration_open.png"
+    },
+    "I_E_EXPLORATION_CLICK": {
+      "roi_front": [
+        1090,
+        599,
+        80,
+        47
+      ],
+      "roi_back": [
+        867,
+        541,
+        337,
+        157
+      ],
+      "threshold": 0.8,
+      "method": "Template matching",
+      "file": "I_E_EXPLORATION_CLICK.png",
+      "source_oas": "tasks/Exploration/res/res_e_exploration_click.png"
+    },
+    "I_NORMAL_BATTLE_BUTTON": {
+      "roi_front": [
+        636,
+        263,
+        42,
+        39
+      ],
+      "roi_back": [
+        0,
+        0,
+        1279,
+        719
+      ],
+      "threshold": 0.75,
+      "method": "Template matching",
+      "file": "I_NORMAL_BATTLE_BUTTON.png",
+      "source_oas": "tasks/Exploration/res/res_normal_battle_button.png"
+    },
+    "I_BOSS_BATTLE_BUTTON": {
+      "roi_front": [
+        683,
+        256,
+        38,
+        34
+      ],
+      "roi_back": [
+        0,
+        0,
+        1276,
+        719
+      ],
+      "threshold": 0.75,
+      "method": "Template matching",
+      "file": "I_BOSS_BATTLE_BUTTON.png",
+      "source_oas": "tasks/Exploration/res/res_boss_battle_button.png"
+    },
+    "I_BATTLE_START": {
+      "roi_front": [
+        555,
+        688,
+        39,
+        28
+      ],
+      "roi_back": [
+        221,
+        677,
+        561,
+        41
+      ],
+      "threshold": 0.8,
+      "method": "Template matching",
+      "file": "I_BATTLE_START.png",
+      "source_oas": "tasks/Exploration/res/res_battle_start.png"
+    },
+    "I_EXPLORATION_TITLE": {
+      "roi_front": [
+        1143,
+        109,
+        38,
+        40
+      ],
+      "roi_back": [
+        1126,
+        92,
+        74,
+        72
+      ],
+      "threshold": 0.7,
+      "method": "Template matching",
+      "file": "I_EXPLORATION_TITLE.png",
+      "source_oas": "tasks/Exploration/res/res_exploration_title.png"
+    },
+    "I_E_EXIT_CANCEL": {
+      "roi_front": [
+        422,
+        380,
+        163,
+        49
+      ],
+      "roi_back": [
+        422,
+        380,
+        163,
+        49
+      ],
+      "threshold": 0.8,
+      "method": "Template matching",
+      "file": "I_E_EXIT_CANCEL.png",
+      "source_oas": "tasks/Exploration/res/res_e_exit_cancel.png"
+    },
+    "I_E_CHECK_EXIT": {
+      "roi_front": [
+        528,
+        299,
+        216,
+        50
+      ],
+      "roi_back": [
+        344,
+        258,
+        597,
+        209
+      ],
+      "threshold": 0.8,
+      "method": "Template matching",
+      "file": "I_E_CHECK_EXIT.png",
+      "source_oas": "tasks/Exploration/res/res_e_check_exit.png"
+    },
+    "I_RED_CLOSE": {
+      "roi_front": [
+        1027,
+        129,
+        41,
+        42
+      ],
+      "roi_back": [
+        1021,
+        121,
+        54,
+        55
+      ],
+      "threshold": 0.6,
+      "method": "Template matching",
+      "file": "I_RED_CLOSE.png",
+      "source_oas": "tasks/Exploration/res/res_red_close.png"
+    },
+    "I_UI_BACK_YELLOW": {
+      "roi_front": [
+        26,
+        17,
+        47,
+        46
+      ],
+      "roi_back": [
+        0,
+        0,
+        100,
+        100
+      ],
+      "threshold": 0.8,
+      "method": "Template matching",
+      "file": "I_UI_BACK_YELLOW.png",
+      "source_oas": "tasks/GlobalGame/ui/ui_ui_back_yellow.png"
+    },
+    "I_UI_BACK_BLUE": {
+      "roi_front": [
+        32,
+        37,
+        51,
+        45
+      ],
+      "roi_back": [
+        2,
+        1,
+        133,
+        119
+      ],
+      "threshold": 0.8,
+      "method": "Template matching",
+      "file": "I_UI_BACK_BLUE.png",
+      "source_oas": "tasks/GlobalGame/ui/ui_ui_back_blue.png"
+    },
+    "I_UI_BACK_RED": {
+      "roi_front": [
+        1041,
+        111,
+        34,
+        38
+      ],
+      "roi_back": [
+        680,
+        15,
+        579,
+        374
+      ],
+      "threshold": 0.8,
+      "method": "Template matching",
+      "file": "I_UI_BACK_RED.png",
+      "source_oas": "tasks/GlobalGame/ui/ui_ui_back_red.png"
+    },
+    "I_UI_BACK_CIRCLE": {
+      "roi_front": [
+        24,
+        21,
+        36,
+        39
+      ],
+      "roi_back": [
+        0,
+        0,
+        95,
+        101
+      ],
+      "threshold": 0.8,
+      "method": "Template matching",
+      "file": "I_UI_BACK_CIRCLE.png",
+      "source_oas": "tasks/GlobalGame/ui/ui_ui_back_circle.png"
+    },
+    "I_DT_COURTYARD_BACK": {
+      "roi_front": [
+        8,
+        8,
+        62,
+        62
+      ],
+      "roi_back": [
+        0,
+        0,
+        140,
+        120
+      ],
+      "threshold": 0.8,
+      "method": "Template matching",
+      "file": "I_DT_COURTYARD_BACK.png",
+      "source_oas": "tasks/DailyTrifles/dt/dt_courtyard_affairs_back.png"
+    },
+    "I_RS_RECORDS_SHIKI": {
+      "roi_front": [
+        1148,
+        548,
+        49,
+        43
+      ],
+      "roi_back": [
+        1145,
+        548,
+        55,
+        90
+      ],
+      "threshold": 0.8,
+      "method": "Template matching",
+      "file": "I_RS_RECORDS_SHIKI.png",
+      "source_oas": "tasks/Component/ReplaceShikigami/rs/rs_rs_records_shiki.png"
+    },
+    "I_CHECK_RECORDS": {
+      "roi_front": [
+        269,
+        71,
+        55,
+        50
+      ],
+      "roi_back": [
+        269,
+        71,
+        55,
+        50
+      ],
+      "threshold": 0.8,
+      "method": "Template matching",
+      "file": "I_CHECK_RECORDS.png",
+      "source_oas": "tasks/GameUi/page/page_check_records.png"
+    },
+    "I_MAIN_SCROLL_EXPAND": {
+      "roi_front": [
+        1180,
+        620,
+        40,
+        50
+      ],
+      "roi_back": [
+        1160,
+        590,
+        90,
+        120
+      ],
+      "threshold": 0.8,
+      "method": "Template matching",
+      "file": "I_MAIN_SCROLL_EXPAND.png",
+      "source_oas": "tasks/GameUi/page/courtyard_scroll_expand.png"
+    },
+    "I_E_SETTINGS_BUTTON": {
+      "roi_front": [
+        28,
+        620,
+        55,
+        55
+      ],
+      "roi_back": [
+        10,
+        590,
+        100,
+        110
+      ],
+      "threshold": 0.8,
+      "method": "Template matching",
+      "file": "I_E_SETTINGS_BUTTON.png",
+      "source_oas": "tasks/Exploration/res/res_e_settings_button.png"
+    },
+    "I_E_OPEN_SETTINGS": {
+      "roi_front": [
+        40,
+        40,
+        60,
+        60
+      ],
+      "roi_back": [
+        20,
+        20,
+        120,
+        120
+      ],
+      "threshold": 0.8,
+      "method": "Template matching",
+      "file": "I_E_OPEN_SETTINGS.png",
+      "source_oas": "tasks/Exploration/res/res_e_open_settings.png"
+    },
+    "I_E_SWIPE_END": {
+      "roi_front": [
+        1100,
+        300,
+        40,
+        40
+      ],
+      "roi_back": [
+        1050,
+        250,
+        120,
+        150
+      ],
+      "threshold": 0.75,
+      "method": "Template matching",
+      "file": "I_E_SWIPE_END.png",
+      "source_oas": "tasks/Exploration/res/res_swipe_end.png"
+    },
+    "I_E_EXIT_CONFIRM": {
+      "roi_front": [
+        694,
+        380,
+        163,
+        49
+      ],
+      "roi_back": [
+        694,
+        380,
+        163,
+        49
+      ],
+      "threshold": 0.8,
+      "method": "Template matching",
+      "file": "I_E_EXIT_CONFIRM.png",
+      "source_oas": "tasks/Exploration/res/res_e_exit_confirm.png",
+      "note": "NIGHT11 confirm leave exploration map"
+    },
+    "I_E_CHALLENGE_START": {
+      "roi_front": [
+        1185,
+        625,
+        78,
+        78
+      ],
+      "roi_back": [
+        1000,
+        560,
+        280,
+        160
+      ],
+      "threshold": 0.82,
+      "method": "Template matching",
+      "file": "I_E_CHALLENGE_START.png",
+      "source": "deoas-night12 tomoe2_fight_post paper-doll 自动挑战旁",
+      "description": "探索地图右下纸人开始/挑战（自动挑战入口）"
+    },
+    "I_ENTER_COURTYARD_AFFAIRS": {
+      "roi_front": [
+        990,
+        372,
+        25,
+        30
+      ],
+      "roi_back": [
+        696,
+        349,
+        343,
+        231
+      ],
+      "threshold": 0.8,
+      "method": "Template matching",
+      "file": "I_ENTER_COURTYARD_AFFAIRS.png",
+      "source_oas": "tasks/DailyTrifles/dt/dt_enter_courtyard_affairs.png",
+      "description": "庭院事务入口",
+      "night13": true
+    },
+    "I_CHECK_COURTYARD_AFFAIRS": {
+      "roi_front": [
+        254,
+        40,
+        196,
+        57
+      ],
+      "roi_back": [
+        134,
+        0,
+        415,
+        180
+      ],
+      "threshold": 0.8,
+      "method": "Template matching",
+      "file": "I_CHECK_COURTYARD_AFFAIRS.png",
+      "source_oas": "tasks/DailyTrifles/dt/dt_check_courtyard_affairs.png",
+      "description": "庭院事务页标志",
+      "night13": true
+    },
+    "I_ONE_COMPLETE": {
+      "roi_front": [
+        1114,
+        589,
+        93,
+        93
+      ],
+      "roi_back": [
+        1083,
+        562,
+        163,
+        139
+      ],
+      "threshold": 0.8,
+      "method": "Template matching",
+      "file": "I_ONE_COMPLETE.png",
+      "source_oas": "tasks/DailyTrifles/dt/dt_one_complete.png",
+      "description": "一键完成",
+      "night13": true
+    },
+    "I_ENTER_DAILY": {
+      "roi_front": [
+        1131,
+        122,
+        84,
+        76
+      ],
+      "roi_back": [
+        1117,
+        98,
+        136,
+        226
+      ],
+      "threshold": 0.8,
+      "method": "Template matching",
+      "file": "I_ENTER_DAILY.png",
+      "source_oas": "tasks/DailyTrifles/dt/dt_enter_daily.png",
+      "description": "右上角进入日常",
+      "night13": true
+    },
+    "I_CHECK_IN_DAILY": {
+      "roi_front": [
+        1131,
+        115,
+        106,
+        88
+      ],
+      "roi_back": [
+        1128,
+        94,
+        151,
+        281
+      ],
+      "threshold": 0.8,
+      "method": "Template matching",
+      "file": "I_CHECK_IN_DAILY.png",
+      "source_oas": "tasks/DailyTrifles/dt/dt_check_in_daily.png",
+      "description": "日常页检查",
+      "night13": true
+    },
+    "I_HARVEST_MAIL": {
+      "roi_front": [
+        1158,
+        7,
+        22,
+        28
+      ],
+      "roi_back": [
+        1127,
+        0,
+        61,
+        56
+      ],
+      "threshold": 0.75,
+      "method": "Template matching",
+      "file": "I_HARVEST_MAIL.png",
+      "source_oas": "tasks/DailyTrifles/dt/dt_harvest_mail.png",
+      "description": "右上角邮件(OAS)",
+      "night13": true,
+      "safe_roi": [
+        1148,
+        33,
+        12,
+        12
+      ],
+      "nov8k_mail_tr": true,
+      "note": "t85u OAS top-right; never mid-band/式神录 FP"
+    },
+    "I_HARVEST_MAIL_COPY": {
+      "roi_front": [
+        257,
+        509,
+        29,
+        21
+      ],
+      "roi_back": [
+        192,
+        382,
+        928,
+        190
+      ],
+      "threshold": 0.8,
+      "method": "Template matching",
+      "file": "I_HARVEST_MAIL_COPY.png",
+      "source_oas": "tasks/DailyTrifles/dt/dt_harvest_mail_copy.png",
+      "description": "邮件图标变体",
+      "night13": true,
+      "mail_midband_optional": true,
+      "nov8k_no_fullframe_fallback": true,
+      "note": "OAS mid-band floating optional; never full-frame 式神录"
+    },
+    "I_HARVEST_MAIL_ALL": {
+      "roi_front": [
+        69,
+        579,
+        80,
+        67
+      ],
+      "roi_back": [
+        28,
+        551,
+        142,
+        144
+      ],
+      "threshold": 0.8,
+      "method": "Template matching",
+      "file": "I_HARVEST_MAIL_ALL.png",
+      "source_oas": "tasks/DailyTrifles/dt/dt_harvest_mail_all.png",
+      "description": "全部收取",
+      "night13": true
+    },
+    "I_READ_ALL_MAIL": {
+      "roi_front": [
+        180,
+        605,
+        130,
+        35
+      ],
+      "roi_back": [
+        149,
+        588,
+        182,
+        72
+      ],
+      "threshold": 0.8,
+      "method": "Template matching",
+      "file": "I_READ_ALL_MAIL.png",
+      "source_oas": "tasks/DailyTrifles/dt/dt_read_all_mail.png",
+      "description": "一键已读",
+      "night13": true
+    },
+    "I_HARVEST_MAIL_CONFIRM": {
+      "roi_front": [
+        678,
+        543,
+        168,
+        64
+      ],
+      "roi_back": [
+        500,
+        350,
+        500,
+        280
+      ],
+      "threshold": 0.7,
+      "method": "Template matching",
+      "file": "I_HARVEST_MAIL_CONFIRM.png",
+      "source_oas": "tasks/DailyTrifles/dt/dt_harvest_mail_confirm.png",
+      "description": "确认收取邮件",
+      "night13": true
+    },
+    "I_UI_CONFIRM_YES": {
+      "roi_front": [
+        670,
+        392,
+        142,
+        64
+      ],
+      "roi_back": [
+        500,
+        300,
+        500,
+        300
+      ],
+      "threshold": 0.7,
+      "method": "Template matching",
+      "file": "I_UI_CONFIRM_YES.png",
+      "source_oas": "tasks/DailyTrifles/dt/dt_ui_confirm_yes.png",
+      "description": "确定/是",
+      "night13": true
+    },
+    "I_DT_HARVEST_MAIL_COPY2": {
+      "roi_front": [
+        1158,
+        18,
+        22,
+        20
+      ],
+      "roi_back": [
+        1127,
+        0,
+        61,
+        56
+      ],
+      "threshold": 0.75,
+      "method": "Template matching",
+      "file": "I_DT_HARVEST_MAIL_COPY2.png",
+      "source_oas": "tasks/DailyTrifles/dt/dt_harvest_mail_copy2.png",
+      "description": "右上角邮件",
+      "night13": true,
+      "safe_roi": [
+        1148,
+        33,
+        12,
+        12
+      ],
+      "nov8k_mail_tr": true
+    },
+    "I_L_COLLECT": {
+      "roi_front": [
+        47,
+        537,
+        129,
+        56
+      ],
+      "roi_back": [
+        47,
+        537,
+        129,
+        56
+      ],
+      "threshold": 0.8,
+      "method": "Template matching",
+      "file": "I_L_COLLECT.png",
+      "source_oas": "tasks/DailyTrifles/love/love_l_collect.png",
+      "description": "一键收取友情",
+      "night13": true
+    },
+    "I_ONE_CLICK_BLESS": {
+      "roi_front": [
+        1115,
+        500,
+        93,
+        33
+      ],
+      "roi_back": [
+        1115,
+        500,
+        93,
+        33
+      ],
+      "threshold": 0.8,
+      "method": "Template matching",
+      "file": "I_ONE_CLICK_BLESS.png",
+      "source_oas": "tasks/DailyTrifles/love/Screenshots_one_click_bless.png",
+      "description": "一键祝福",
+      "night13": true
+    },
+    "I_STORE_DAILY": {
+      "roi_front": [
+        40,
+        120,
+        120,
+        60
+      ],
+      "roi_back": [
+        0,
+        80,
+        220,
+        200
+      ],
+      "threshold": 0.8,
+      "method": "Template matching",
+      "file": "I_STORE_DAILY.png",
+      "source_oas": "tasks/DailyTrifles/store/store_daily.png",
+      "description": "商店日常签到页",
+      "night13": true
+    },
+    "I_U_EMPTY_CARD": {
+      "roi_front": [
+        540,
+        197,
+        67,
+        62
+      ],
+      "roi_back": [
+        536,
+        164,
+        75,
+        442
+      ],
+      "threshold": 0.92,
+      "method": "Template matching",
+      "file": "I_U_EMPTY_CARD.png",
+      "source_oas": "tasks/KekkaiUtilize/utilize/utilize_u_empty_card.png",
+      "description": "空卡位",
+      "night13": true,
+      "note": "NIGHT16: raise thr; runner page-gate only"
+    },
+    "I_U_CONFIRM_SMALL": {
+      "roi_front": [
+        672,
+        513,
+        131,
+        60
+      ],
+      "roi_back": [
+        672,
+        513,
+        131,
+        60
+      ],
+      "threshold": 0.8,
+      "method": "Template matching",
+      "file": "I_U_CONFIRM_SMALL.png",
+      "source_oas": "tasks/KekkaiUtilize/utilize/utilize_u_confirm_small.png",
+      "description": "确认寄养小按钮",
+      "night13": true
+    },
+    "I_U_ADD_1": {
+      "roi_front": [
+        1144,
+        59,
+        86,
+        69
+      ],
+      "roi_back": [
+        1144,
+        59,
+        86,
+        69
+      ],
+      "threshold": 0.8,
+      "method": "Template matching",
+      "file": "I_U_ADD_1.png",
+      "source_oas": "tasks/KekkaiUtilize/utilize/utilize_u_add_1.png",
+      "description": "添加式神1",
+      "night13": true
+    },
+    "I_UTILIZE_ADD": {
+      "roi_front": [
+        1149,
+        54,
+        74,
+        67
+      ],
+      "roi_back": [
+        1149,
+        54,
+        74,
+        67
+      ],
+      "threshold": 0.8,
+      "method": "Template matching",
+      "file": "I_UTILIZE_ADD.png",
+      "source_oas": "tasks/KekkaiUtilize/utilize/utilize_utilize_add.png",
+      "description": "利用添加",
+      "night13": true
+    },
+    "I_U_ENTER_REALM": {
+      "roi_front": [
+        792,
+        531,
+        178,
+        67
+      ],
+      "roi_back": [
+        792,
+        531,
+        178,
+        67
+      ],
+      "threshold": 0.8,
+      "method": "Template matching",
+      "file": "I_U_ENTER_REALM.png",
+      "source_oas": "tasks/KekkaiUtilize/utilize/utilize_u_enter_realm.png",
+      "description": "进入结界",
+      "night13": true
+    },
+    "I_AUTO_FILL": {
+      "roi_front": [
+        1146,
+        505,
+        47,
+        51
+      ],
+      "roi_back": [
+        1114,
+        478,
+        115,
+        107
+      ],
+      "threshold": 0.8,
+      "method": "Template matching",
+      "file": "I_AUTO_FILL.png",
+      "source_oas": "tasks/KekkaiUtilize/realm/realm_auto_fill.png",
+      "description": "智能放入",
+      "night13": true,
+      "note": "NIGHT16 智能放入"
+    },
+    "I_CHAT_CLOSE_BUTTON": {
+      "file": "I_CHAT_CLOSE_BUTTON.png",
+      "threshold": 0.8,
+      "note": "庭院聊天右缘收起",
+      "night14": true
+    },
+    "I_HARVEST_CHAT_CLOSE": {
+      "file": "I_HARVEST_CHAT_CLOSE.png",
+      "threshold": 0.8,
+      "note": "聊天收起变体",
+      "night14": true
+    },
+    "I_U_ADD_2": {
+      "roi_front": [
+        1140,
+        50,
+        120,
+        100
+      ],
+      "roi_back": [
+        1140,
+        50,
+        120,
+        100
+      ],
+      "threshold": 0.8,
+      "method": "Template matching",
+      "file": "I_U_ADD_2.png",
+      "source_oas": "tasks/KekkaiUtilize/utilize/utilize_u_add_2.png",
+      "note": "NIGHT16 empty 寄 pit +"
+    },
+    "I_UTILIZE_FRIEND_GROUP": {
+      "roi_front": [
+        40,
+        80,
+        400,
+        600
+      ],
+      "roi_back": [
+        40,
+        80,
+        400,
+        600
+      ],
+      "threshold": 0.75,
+      "method": "Template matching",
+      "file": "I_UTILIZE_FRIEND_GROUP.png",
+      "source_oas": "tasks/KekkaiUtilize/utilize/utilize_utilize_friend_group.png",
+      "note": "NIGHT16 friend utilize tab"
+    },
+    "I_KU_GUILD_REALM": {
+      "roi_front": [
+        200,
+        100,
+        900,
+        550
+      ],
+      "roi_back": [
+        200,
+        100,
+        900,
+        550
+      ],
+      "threshold": 0.75,
+      "method": "Template matching",
+      "file": "I_KU_GUILD_REALM.png",
+      "source_oas": "tasks/KekkaiUtilize/ku/ku_guild_realm.png",
+      "note": "NIGHT16 寮结界 entry"
+    },
+    "I_REALM_SHIN": {
+      "roi_front": [
+        22,
+        359,
+        393,
+        328
+      ],
+      "roi_back": [
+        22,
+        359,
+        393,
+        328
+      ],
+      "threshold": 0.85,
+      "method": "Template matching",
+      "file": "I_REALM_SHIN.png",
+      "source_oas": "tasks/KekkaiUtilize/realm/realm_realm_shin.png",
+      "note": "NIGHT16 own realm skin mark"
+    },
+    "I_U_CONFIRM_ALTERNATE": {
+      "roi_front": [
+        600,
+        450,
+        280,
+        160
+      ],
+      "roi_back": [
+        600,
+        450,
+        280,
+        160
+      ],
+      "threshold": 0.75,
+      "method": "Template matching",
+      "file": "I_U_CONFIRM_ALTERNATE.png",
+      "source_oas": "tasks/Component/ReplaceShikigami/rs/rs_u_confirm_alternate.png",
+      "note": "NIGHT16 confirm alt"
+    },
+    "I_RS_NO_ADD": {
+      "roi_front": [
+        1000,
+        40,
+        260,
+        200
+      ],
+      "roi_back": [
+        1000,
+        40,
+        260,
+        200
+      ],
+      "threshold": 0.75,
+      "method": "Template matching",
+      "file": "I_RS_NO_ADD.png",
+      "source_oas": "tasks/Component/ReplaceShikigami/rs/rs_rs_no_add.png",
+      "note": "NIGHT16 寄/no-add mark"
+    },
+    "I_RS_N": {
+      "roi_front": [
+        1000,
+        40,
+        260,
+        200
+      ],
+      "roi_back": [
+        1000,
+        40,
+        260,
+        200
+      ],
+      "threshold": 0.75,
+      "method": "Template matching",
+      "file": "I_RS_N.png",
+      "source_oas": "tasks/Component/ReplaceShikigami/rs/rs_rs_n.png",
+      "note": "NIGHT16 N mark"
+    },
+    "I_DETECT_EMPTY_1": {
+      "roi_front": [
+        40,
+        80,
+        1200,
+        600
+      ],
+      "roi_back": [
+        40,
+        80,
+        1200,
+        600
+      ],
+      "threshold": 0.78,
+      "method": "Template matching",
+      "file": "I_DETECT_EMPTY_1.png",
+      "source_oas": "tasks/Component/ReplaceShikigami/rs/rs_detect_empty_1.png",
+      "note": "NIGHT16 empty slot1"
+    },
+    "I_DETECT_EMPTY_2": {
+      "roi_front": [
+        40,
+        80,
+        1200,
+        600
+      ],
+      "roi_back": [
+        40,
+        80,
+        1200,
+        600
+      ],
+      "threshold": 0.78,
+      "method": "Template matching",
+      "file": "I_DETECT_EMPTY_2.png",
+      "source_oas": "tasks/Component/ReplaceShikigami/rs/rs_detect_empty_2.png",
+      "note": "NIGHT16 empty slot2"
+    },
+    "I_DETECT_EMPTY_3": {
+      "roi_front": [
+        40,
+        80,
+        1200,
+        600
+      ],
+      "roi_back": [
+        40,
+        80,
+        1200,
+        600
+      ],
+      "threshold": 0.78,
+      "method": "Template matching",
+      "file": "I_DETECT_EMPTY_3.png",
+      "source_oas": "tasks/Component/ReplaceShikigami/rs/rs_detect_empty_3.png",
+      "note": "NIGHT16 empty slot3"
+    },
+    "I_RS_SMART_EXCHANGE": {
+      "roi_front": [
+        1000,
+        450,
+        250,
+        200
+      ],
+      "roi_back": [
+        1000,
+        450,
+        250,
+        200
+      ],
+      "threshold": 0.75,
+      "method": "Template matching",
+      "file": "I_RS_SMART_EXCHANGE.png",
+      "source_oas": "tasks/Component/ReplaceShikigami/rs/rs_rs_smart_exchange.png",
+      "note": "NIGHT16 smart exchange"
+    },
+    "I_UTILIZE_ZONES_GROUP": {
+      "roi_front": [
+        40,
+        80,
+        400,
+        600
+      ],
+      "roi_back": [
+        40,
+        80,
+        400,
+        600
+      ],
+      "threshold": 0.75,
+      "method": "Template matching",
+      "file": "I_UTILIZE_ZONES_GROUP.png",
+      "source_oas": "tasks/KekkaiUtilize/utilize/utilize_utilize_zones_group.png",
+      "note": "NIGHT16 zones tab"
+    },
+    "I_OCR_SHIKI_GROWTH": {
+      "roi_front": [
+        556,
+        174,
+        191,
+        437
+      ],
+      "roi_back": [
+        500,
+        80,
+        300,
+        560
+      ],
+      "threshold": 0.7,
+      "method": "Template matching",
+      "file": "I_OCR_SHIKI_GROWTH.png",
+      "note": "NIGHT16c crop 式神育成 from tomoe1 realm"
+    },
+    "I_KU_GOLD_CONFIRM": {
+      "roi_front": [
+        670,
+        500,
+        160,
+        90
+      ],
+      "roi_back": [
+        500,
+        400,
+        400,
+        250
+      ],
+      "threshold": 0.78,
+      "method": "Template matching",
+      "file": "I_KU_GOLD_CONFIRM.png",
+      "note": "NIGHT17 crop 金色确定 from tomoe1 confirm dlg"
+    },
+    "I_KU_CONFIRM_FOSTER_TITLE": {
+      "roi_front": [
+        400,
+        100,
+        500,
+        120
+      ],
+      "roi_back": [
+        300,
+        80,
+        700,
+        200
+      ],
+      "threshold": 0.72,
+      "method": "Template matching",
+      "file": "I_KU_CONFIRM_FOSTER_TITLE.png",
+      "note": "NIGHT17 crop 确认寄养所选式神 title"
+    },
+    "I_MAIN_GOTO_SUMMON": {
+      "roi_front": [
+        1000,
+        120,
+        220,
+        180
+      ],
+      "roi_back": [
+        960,
+        80,
+        300,
+        260
+      ],
+      "threshold": 0.72,
+      "method": "Template matching",
+      "file": "I_MAIN_GOTO_SUMMON.png",
+      "note": "NIGHT19 召唤 from courtyard"
+    },
+    "I_MAIN_GOTO_YINYANGLIAO": {
+      "roi_front": [
+        450,
+        600,
+        200,
+        120
+      ],
+      "roi_back": [
+        410,
+        560,
+        280,
+        200
+      ],
+      "threshold": 0.72,
+      "method": "Template matching",
+      "file": "I_MAIN_GOTO_YINYANGLIAO.png",
+      "note": "NIGHT19 阴阳寮 bottom"
+    },
+    "I_CM_ENTRY_BANNER": {
+      "roi_front": [
+        20,
+        120,
+        280,
+        160
+      ],
+      "roi_back": [
+        0,
+        80,
+        360,
+        240
+      ],
+      "threshold": 0.7,
+      "method": "Template matching",
+      "file": "I_CM_ENTRY_BANNER.png",
+      "note": "NIGHT19 集体任务 banner"
+    },
+    "I_WT_TOUCH_FISH": {
+      "roi_front": [
+        20,
+        300,
+        260,
+        140
+      ],
+      "roi_back": [
+        0,
+        260,
+        340,
+        220
+      ],
+      "threshold": 0.7,
+      "method": "Template matching",
+      "file": "I_WT_TOUCH_FISH.png",
+      "note": "NIGHT19 摸鱼行动"
+    },
+    "I_GUILD_TO_SHRIN": {
+      "roi_front": [
+        820,
+        620,
+        160,
+        100
+      ],
+      "roi_back": [
+        780,
+        580,
+        240,
+        180
+      ],
+      "threshold": 0.72,
+      "method": "Template matching",
+      "file": "I_GUILD_TO_SHRIN.png",
+      "note": "NIGHT19 神社 tab"
+    },
+    "I_OVERLAY_CLOSE_PINK": {
+      "file": "I_OVERLAY_CLOSE_PINK.png",
+      "night": "19_chat",
+      "note": "欧皇降临/粉X 右上关闭"
+    },
+    "I_LOVE_CLOSE_LUCK_RED": {
+      "file": "I_LOVE_CLOSE_LUCK_RED.png",
+      "night": "19_chat",
+      "note": "from OAS love_close_luck_red"
+    },
+    "I_S_SUMMON_TO_SHRINE": {
+      "file": "I_S_SUMMON_TO_SHRINE.png",
+      "night": "20",
+      "note": "WeeklyPurchase shrine; NEXT_PERIOD detect-only",
+      "detect_only": false
+    },
+    "I_S_BLACK": {
+      "file": "I_S_BLACK.png",
+      "night": "20",
+      "note": "WeeklyPurchase shrine; NEXT_PERIOD detect-only",
+      "detect_only": false
+    },
+    "I_S_BUY_BLACK": {
+      "file": "I_S_BUY_BLACK.png",
+      "night": "20",
+      "note": "WeeklyPurchase shrine; NEXT_PERIOD detect-only",
+      "detect_only": false
+    },
+    "I_S_CONFIRM_BLACK": {
+      "file": "I_S_CONFIRM_BLACK.png",
+      "night": "20",
+      "note": "WeeklyPurchase shrine; NEXT_PERIOD detect-only",
+      "detect_only": false
+    },
+    "I_S_CHECK_BLACK": {
+      "file": "I_S_CHECK_BLACK.png",
+      "night": "20",
+      "note": "WeeklyPurchase shrine; NEXT_PERIOD detect-only",
+      "detect_only": false
+    },
+    "I_S_BUY_UP": {
+      "file": "I_S_BUY_UP.png",
+      "night": "20",
+      "note": "WeeklyPurchase shrine; NEXT_PERIOD detect-only",
+      "detect_only": false
+    },
+    "I_S_TOKEN_PAY": {
+      "file": "I_S_TOKEN_PAY.png",
+      "night": "20",
+      "note": "WeeklyPurchase shrine; NEXT_PERIOD detect-only",
+      "detect_only": false
+    },
+    "I_S_SOLD_BLACK_STAMP": {
+      "file": "I_S_SOLD_BLACK_STAMP.png",
+      "night": "20",
+      "note": "WeeklyPurchase shrine; NEXT_PERIOD detect-only",
+      "detect_only": false
+    },
+    "I_S_SOLD_BLACK_PRICE": {
+      "file": "I_S_SOLD_BLACK_PRICE.png",
+      "night": "20",
+      "note": "WeeklyPurchase shrine; NEXT_PERIOD detect-only",
+      "detect_only": false
+    },
+    "I_S_NEXT_PERIOD": {
+      "file": "I_S_NEXT_PERIOD.png",
+      "night": "20",
+      "note": "WeeklyPurchase shrine; NEXT_PERIOD detect-only",
+      "detect_only": true
+    },
+    "I_WQ_SEAL": {
+      "file": "I_WQ_SEAL.png",
+      "roi_front": [
+        247,
+        230,
+        40,
+        44
+      ],
+      "roi_back": [
+        80,
+        100,
+        550,
+        450
+      ],
+      "threshold": 0.7,
+      "night": "21d",
+      "note": "LIVE crop courtyard 封 plaque; was OAS exploration stamp",
+      "source": "deoas_night21/tomoe1_p2_main.png",
+      "night22": "widen_roi_multi_skin",
+      "variants": [
+        "I_WQ_SEAL_CHERRY"
+      ]
+    },
+    "I_WQ_DONE": {
+      "file": "I_WQ_DONE.png",
+      "roi_front": [
+        248,
+        183,
+        37,
+        39
+      ],
+      "roi_back": [
+        25,
+        147,
+        652,
+        461
+      ],
+      "threshold": 0.88,
+      "method": "Template matching",
+      "night": "21",
+      "note": "exploration map 封印 done stamp",
+      "source_oas": "tasks/WantedQuests/wq/wq_wq_done.png",
+      "night21b": "raise_thr_gate_exploration"
+    },
+    "I_WQ_GOTO_1": {
+      "file": "I_WQ_GOTO_1.png",
+      "roi_front": [
+        978,
+        234,
+        87,
+        45
+      ],
+      "roi_back": [
+        978,
+        234,
+        87,
+        60
+      ],
+      "threshold": 0.78,
+      "night": "21",
+      "note": "WQ panel 前往 row1",
+      "source_oas": "tasks/WantedQuests/wq/wq_goto_1.png"
+    },
+    "I_WQ_GOTO_2": {
+      "file": "I_WQ_GOTO_2.png",
+      "roi_front": [
+        979,
+        305,
+        88,
+        43
+      ],
+      "roi_back": [
+        979,
+        305,
+        88,
+        58
+      ],
+      "threshold": 0.78,
+      "night": "21",
+      "note": "WQ panel 前往 row2",
+      "source_oas": "tasks/WantedQuests/wq/wq_goto_2.png"
+    },
+    "I_WQ_GOTO_3": {
+      "file": "I_WQ_GOTO_3.png",
+      "roi_front": [
+        979,
+        395,
+        88,
+        32
+      ],
+      "roi_back": [
+        979,
+        373,
+        88,
+        62
+      ],
+      "threshold": 0.78,
+      "night": "21",
+      "note": "WQ panel 前往 row3",
+      "source_oas": "tasks/WantedQuests/wq/wq_goto_3.png"
+    },
+    "I_WQ_GOTO_4": {
+      "file": "I_WQ_GOTO_4.png",
+      "roi_front": [
+        979,
+        447,
+        87,
+        42
+      ],
+      "roi_back": [
+        979,
+        447,
+        87,
+        57
+      ],
+      "threshold": 0.78,
+      "night": "21",
+      "note": "WQ panel 前往 row4",
+      "source_oas": "tasks/WantedQuests/wq/wq_goto_4.png"
+    },
+    "I_WQ_TRACE_ENABLE": {
+      "file": "I_WQ_TRACE_ENABLE.png",
+      "roi_front": [
+        1097,
+        588,
+        101,
+        70
+      ],
+      "roi_back": [
+        1097,
+        588,
+        101,
+        70
+      ],
+      "threshold": 0.78,
+      "night": "21",
+      "note": "WQ panel 追踪 enable — panel identity",
+      "source_oas": "tasks/WantedQuests/wq/wq_trace_enable.png"
+    },
+    "I_WQ_TRACE_DISABLE": {
+      "file": "I_WQ_TRACE_DISABLE.png",
+      "roi_front": [
+        1091,
+        586,
+        108,
+        70
+      ],
+      "roi_back": [
+        1091,
+        586,
+        108,
+        70
+      ],
+      "threshold": 0.78,
+      "night": "21",
+      "note": "WQ panel 追踪 disable — panel identity",
+      "source_oas": "tasks/WantedQuests/wq/wq_trace_disable.png"
+    },
+    "I_WQSE_FIRE": {
+      "file": "I_WQSE_FIRE.png",
+      "roi_front": [
+        1041,
+        556,
+        100,
+        100
+      ],
+      "roi_back": [
+        1016,
+        534,
+        147,
+        138
+      ],
+      "threshold": 0.8,
+      "night": "21",
+      "note": "WQ challenge fire — DETECT ONLY / STOP_ON_BATTLE; never prefer",
+      "detect_only": true,
+      "source_oas": "tasks/WantedQuests/wq/wq_wqse_fire.png"
+    },
+    "I_WQ_BOX": {
+      "file": "I_WQ_BOX.png",
+      "roi_front": [
+        48,
+        187,
+        43,
+        38
+      ],
+      "roi_back": [
+        0,
+        72,
+        118,
+        552
+      ],
+      "threshold": 0.7,
+      "night": "21",
+      "note": "WQ side box / claim cue",
+      "source_oas": "tasks/WantedQuests/wq/wq_wq_box.png"
+    },
+    "I_WQ_SEAL_OAS": {
+      "file": "I_WQ_SEAL_OAS.png",
+      "roi_back": [
+        27,
+        93,
+        693,
+        488
+      ],
+      "threshold": 0.85,
+      "night": "21d",
+      "note": "OAS exploration stamp backup",
+      "detect_only": false
+    },
+    "I_WQ_SEAL_CHERRY": {
+      "file": "I_WQ_SEAL_CHERRY.png",
+      "roi_front": [
+        256,
+        254,
+        48,
+        52
+      ],
+      "roi_back": [
+        80,
+        120,
+        520,
+        420
+      ],
+      "threshold": 0.7,
+      "night": "22",
+      "note": "tomoe2 night-cherry courtyard seal live crop @280,280",
+      "source": "deoas_night22/yard_ready.png"
+    },
+    "I_GUILD_TO_WISH": {
+      "file": "I_GUILD_TO_WISH.png",
+      "threshold": 0.72,
+      "roi_back": [
+        900,
+        80,
+        360,
+        600
+      ],
+      "night": "23/nov8",
+      "note": "guild page → 祈愿"
+    },
+    "I_DT_CHECK_GUILD_WISH": {
+      "file": "I_DT_CHECK_GUILD_WISH.png",
+      "threshold": 0.72,
+      "roi_back": [
+        40,
+        40,
+        1200,
+        200
+      ],
+      "night": "23/nov8",
+      "note": "guild wish page check"
+    },
+    "I_DT_GW_DONATE": {
+      "file": "I_DT_GW_DONATE.png",
+      "threshold": 0.72,
+      "roi_back": [
+        700,
+        400,
+        500,
+        280
+      ],
+      "night": "23/nov8"
+    },
+    "I_DT_GW_DONATE_RED": {
+      "file": "I_DT_GW_DONATE_RED.png",
+      "threshold": 0.7,
+      "roi_back": [
+        700,
+        400,
+        500,
+        280
+      ],
+      "night": "23/nov8"
+    },
+    "I_DT_GW_GIVE": {
+      "file": "I_DT_GW_GIVE.png",
+      "threshold": 0.72,
+      "roi_back": [
+        700,
+        400,
+        500,
+        280
+      ],
+      "night": "23/nov8"
+    },
+    "I_DT_GW_CONFIRM": {
+      "file": "I_DT_GW_CONFIRM.png",
+      "threshold": 0.72,
+      "roi_back": [
+        400,
+        300,
+        500,
+        300
+      ],
+      "night": "23/nov8"
+    },
+    "I_DT_GW_FULL": {
+      "file": "I_DT_GW_FULL.png",
+      "threshold": 0.7,
+      "roi_back": [
+        200,
+        200,
+        900,
+        400
+      ],
+      "night": "23/nov8",
+      "detect_only": true,
+      "note": "already full / done cue"
+    },
+    "I_DT_GW_INSUFFICIENT": {
+      "file": "I_DT_GW_INSUFFICIENT.png",
+      "threshold": 0.7,
+      "roi_back": [
+        200,
+        200,
+        900,
+        400
+      ],
+      "night": "23/nov8",
+      "detect_only": true
+    },
+    "I_DT_GW_THANKS": {
+      "file": "I_DT_GW_THANKS.png",
+      "threshold": 0.7,
+      "roi_back": [
+        200,
+        150,
+        900,
+        450
+      ],
+      "night": "23/nov8"
+    },
+    "I_DT_GW_THANKED": {
+      "file": "I_DT_GW_THANKED.png",
+      "threshold": 0.7,
+      "roi_back": [
+        200,
+        150,
+        900,
+        450
+      ],
+      "night": "23/nov8",
+      "detect_only": true
+    },
+    "I_DT_GW_ONE_COLLECT": {
+      "file": "I_DT_GW_ONE_COLLECT.png",
+      "threshold": 0.7,
+      "roi_back": [
+        700,
+        400,
+        500,
+        280
+      ],
+      "night": "23/nov8"
+    },
+    "I_DT_GW_DONATE_RECORD": {
+      "file": "I_DT_GW_DONATE_RECORD.png",
+      "threshold": 0.7,
+      "roi_back": [
+        40,
+        40,
+        400,
+        200
+      ],
+      "night": "23/nov8"
+    },
+    "I_MAIN_GOTO_COLLECTION": {
+      "roi_front": [
+        70,
+        590,
+        36,
+        41
+      ],
+      "roi_back": [
+        70,
+        590,
+        120,
+        100
+      ],
+      "threshold": 0.7,
+      "method": "Template matching",
+      "file": "I_MAIN_GOTO_COLLECTION.png",
+      "source_oas": "tasks\\GameUi\\page\\page_main_goto_collection.png",
+      "description": "庭院前往图鉴",
+      "nov8m_wt": true
+    },
+    "I_CHECK_COLLECTION": {
+      "roi_front": [
+        380,
+        620,
+        100,
+        100
+      ],
+      "roi_back": [
+        371,
+        608,
+        880,
+        112
+      ],
+      "threshold": 0.8,
+      "method": "Template matching",
+      "file": "I_CHECK_COLLECTION.png",
+      "source_oas": "tasks\\GameUi\\page\\page_check_collection.png",
+      "description": "图鉴页",
+      "nov8m_wt": true
+    },
+    "I_WT_SHARE": {
+      "roi_front": [
+        331,
+        282,
+        60,
+        53
+      ],
+      "roi_back": [
+        133,
+        243,
+        270,
+        120
+      ],
+      "threshold": 0.8,
+      "method": "Template matching",
+      "file": "I_WT_SHARE.png",
+      "source_oas": "tasks\\WeeklyTrifles\\collect\\collect_wt_share.png",
+      "description": "图鉴分享",
+      "nov8m_wt": true
+    },
+    "I_WT_COLLECT": {
+      "roi_front": [
+        1170,
+        606,
+        78,
+        83
+      ],
+      "roi_back": [
+        1170,
+        606,
+        78,
+        83
+      ],
+      "threshold": 0.8,
+      "method": "Template matching",
+      "file": "I_WT_COLLECT.png",
+      "source_oas": "tasks\\WeeklyTrifles\\collect\\collect_wt_collect.png",
+      "description": "式神收录入口",
+      "nov8m_wt": true
+    },
+    "I_WT_COLLECT_WECHAT": {
+      "roi_front": [
+        280,
+        600,
+        440,
+        100
+      ],
+      "roi_back": [
+        280,
+        600,
+        440,
+        100
+      ],
+      "threshold": 0.8,
+      "method": "Template matching",
+      "file": "I_WT_COLLECT_WECHAT.png",
+      "source_oas": "tasks\\WeeklyTrifles\\collect\\collect_wt_collect_wechat.png",
+      "description": "收录分享微信",
+      "nov8m_wt": true
+    },
+    "I_WT_QR_CODE": {
+      "roi_front": [
+        473,
+        161,
+        336,
+        96
+      ],
+      "roi_back": [
+        404,
+        112,
+        483,
+        168
+      ],
+      "threshold": 0.65,
+      "method": "Template matching",
+      "file": "I_WT_QR_CODE.png",
+      "source_oas": "tasks\\WeeklyTrifles\\collect\\collect_wt_qr_code.png",
+      "description": "分享二维码锚点",
+      "nov8m_wt": true
+    },
+    "I_BOSS_FIRE": {
+      "roi_front": [
+        1062,
+        549,
+        100,
+        100
+      ],
+      "roi_back": [
+        1052,
+        539,
+        120,
+        120
+      ],
+      "threshold": 0.8,
+      "method": "Template matching",
+      "file": "I_BOSS_FIRE.png",
+      "source_oas": "F:\\tomoe-ai\\oas_embedded\\tasks\\DemonEncounter\\boss\\boss_boss_fire.png",
+      "nov8o_demon": true
+    },
+    "I_BOSS_CONFIRM": {
+      "roi_front": [
+        671,
+        400,
+        175,
+        61
+      ],
+      "roi_back": [
+        671,
+        400,
+        175,
+        61
+      ],
+      "threshold": 0.8,
+      "method": "Template matching",
+      "file": "I_BOSS_CONFIRM.png",
+      "source_oas": "F:\\tomoe-ai\\oas_embedded\\tasks\\DemonEncounter\\boss\\boss_boss_confirm.png",
+      "nov8o_demon": true
+    },
+    "I_BOSS_SELECTED": {
+      "roi_front": [
+        543,
+        339,
+        37,
+        41
+      ],
+      "roi_back": [
+        543,
+        339,
+        37,
+        41
+      ],
+      "threshold": 0.8,
+      "method": "Template matching",
+      "file": "I_BOSS_SELECTED.png",
+      "source_oas": "F:\\tomoe-ai\\oas_embedded\\tasks\\DemonEncounter\\boss\\boss_boss_selected.png",
+      "nov8o_demon": true
+    },
+    "I_BOSS_NO_SELECT": {
+      "roi_front": [
+        544,
+        337,
+        37,
+        43
+      ],
+      "roi_back": [
+        544,
+        337,
+        37,
+        43
+      ],
+      "threshold": 0.8,
+      "method": "Template matching",
+      "file": "I_BOSS_NO_SELECT.png",
+      "source_oas": "F:\\tomoe-ai\\oas_embedded\\tasks\\DemonEncounter\\boss\\boss_boss_no_select.png",
+      "nov8o_demon": true
+    },
+    "I_BOSS_GATHER": {
+      "roi_front": [
+        801,
+        589,
+        100,
+        100
+      ],
+      "roi_back": [
+        801,
+        589,
+        100,
+        100
+      ],
+      "threshold": 0.8,
+      "method": "Template matching",
+      "file": "I_BOSS_GATHER.png",
+      "source_oas": "F:\\tomoe-ai\\oas_embedded\\tasks\\DemonEncounter\\boss\\boss_boss_gather.png",
+      "nov8o_demon": true
+    },
+    "I_BOSS_KILLED": {
+      "roi_front": [
+        654,
+        596,
+        35,
+        68
+      ],
+      "roi_back": [
+        614,
+        537,
+        123,
+        176
+      ],
+      "threshold": 0.8,
+      "method": "Template matching",
+      "file": "I_BOSS_KILLED.png",
+      "source_oas": "F:\\tomoe-ai\\oas_embedded\\tasks\\DemonEncounter\\boss\\boss_boss_killed.png",
+      "nov8o_demon": true
+    },
+    "I_BEST_BOSS_FIRE": {
+      "roi_front": [
+        1087,
+        562,
+        100,
+        36
+      ],
+      "roi_back": [
+        1087,
+        562,
+        100,
+        36
+      ],
+      "threshold": 0.8,
+      "method": "Template matching",
+      "file": "I_BEST_BOSS_FIRE.png",
+      "source_oas": "F:\\tomoe-ai\\oas_embedded\\tasks\\DemonEncounter\\boss\\boss_best_boss_fire.png",
+      "nov8o_demon": true
+    },
+    "I_BOSS_WAIT": {
+      "roi_front": [
+        490,
+        50,
+        350,
+        150
+      ],
+      "roi_back": [
+        490,
+        50,
+        350,
+        150
+      ],
+      "threshold": 0.8,
+      "method": "Template matching",
+      "file": "I_BOSS_WAIT.png",
+      "source_oas": "F:\\tomoe-ai\\oas_embedded\\tasks\\DemonEncounter\\boss\\boss_boss_wait.png",
+      "nov8o_demon": true
+    },
+    "I_BOSS_DONE_CHECK": {
+      "roi_front": [
+        0,
+        450,
+        100,
+        130
+      ],
+      "roi_back": [
+        0,
+        450,
+        100,
+        130
+      ],
+      "threshold": 0.8,
+      "method": "Template matching",
+      "file": "I_BOSS_DONE_CHECK.png",
+      "source_oas": "F:\\tomoe-ai\\oas_embedded\\tasks\\DemonEncounter\\boss\\boss_boss_done_check.png",
+      "nov8o_demon": true
+    },
+    "I_DE_BOSS": {
+      "roi_front": [
+        1001,
+        645,
+        45,
+        45
+      ],
+      "roi_back": [
+        1001,
+        645,
+        45,
+        45
+      ],
+      "threshold": 0.8,
+      "method": "Template matching",
+      "file": "I_DE_BOSS.png",
+      "source_oas": "F:\\tomoe-ai\\oas_embedded\\tasks\\DemonEncounter\\demon\\demon_de_boss.png",
+      "nov8o_demon": true
+    },
+    "I_DE_BOSS_BEST": {
+      "roi_front": [
+        900,
+        644,
+        45,
+        50
+      ],
+      "roi_back": [
+        900,
+        644,
+        45,
+        50
+      ],
+      "threshold": 0.8,
+      "method": "Template matching",
+      "file": "I_DE_BOSS_BEST.png",
+      "source_oas": "F:\\tomoe-ai\\oas_embedded\\tasks\\DemonEncounter\\demon\\demon_de_boss_best.png",
+      "nov8o_demon": true
+    },
+    "I_DE_SMALL_FIRE": {
+      "roi_front": [
+        1064,
+        549,
+        100,
+        100
+      ],
+      "roi_back": [
+        1064,
+        549,
+        100,
+        100
+      ],
+      "threshold": 0.8,
+      "method": "Template matching",
+      "file": "I_DE_SMALL_FIRE.png",
+      "source_oas": "F:\\tomoe-ai\\oas_embedded\\tasks\\DemonEncounter\\demon\\demon_de_small_fire.png",
+      "nov8o_demon": true
+    },
+    "I_DE_FIND_BOSS": {
+      "roi_front": [
+        1210,
+        425,
+        29,
+        36
+      ],
+      "roi_back": [
+        1182,
+        279,
+        93,
+        266
+      ],
+      "threshold": 0.7,
+      "method": "Template matching",
+      "file": "I_DE_FIND_BOSS.png",
+      "source_oas": "F:\\tomoe-ai\\oas_embedded\\tasks\\DemonEncounter\\demon\\demon_de_find_boss.png",
+      "nov8o_demon": true
+    },
+    "I_DE_FIND": {
+      "roi_front": [
+        0,
+        0,
+        1280,
+        720
+      ],
+      "roi_back": [
+        0,
+        0,
+        1280,
+        720
+      ],
+      "threshold": 0.7,
+      "method": "Template matching",
+      "file": "I_DE_FIND.png",
+      "source_oas": "F:\\tomoe-ai\\oas_embedded\\tasks\\DemonEncounter\\demon\\demon_de_find.png"
+    },
+    "I_DE_MAP_NODE": {
+      "roi_front": [
+        0,
+        0,
+        1280,
+        720
+      ],
+      "roi_back": [
+        0,
+        0,
+        1280,
+        720
+      ],
+      "threshold": 0.7,
+      "method": "Template matching",
+      "file": "I_DE_MAP_NODE.png",
+      "source_oas": "F:\\tomoe-ai\\oas_embedded\\tasks\\DemonEncounter\\demon\\demon_de_map_node.png"
+    },
+    "I_DE_ASSEMBLE": {
+      "roi_front": [
+        0,
+        0,
+        1280,
+        720
+      ],
+      "roi_back": [
+        0,
+        0,
+        1280,
+        720
+      ],
+      "threshold": 0.7,
+      "method": "Template matching",
+      "file": "I_DE_ASSEMBLE.png",
+      "source_oas": "F:\\tomoe-ai\\oas_embedded\\tasks\\DemonEncounter\\demon\\demon_de_assemble.png"
+    },
+    "I_DE_ASSEMBLE_CHALLENGE": {
+      "roi_front": [
+        0,
+        0,
+        1280,
+        720
+      ],
+      "roi_back": [
+        0,
+        0,
+        1280,
+        720
+      ],
+      "threshold": 0.7,
+      "method": "Template matching",
+      "file": "I_DE_ASSEMBLE_CHALLENGE.png",
+      "source_oas": "F:\\tomoe-ai\\oas_embedded\\tasks\\DemonEncounter\\demon\\demon_de_assemble_challenge.png"
+    },
+    "I_DE_LOCATION": {
+      "roi_front": [
+        0,
+        0,
+        1280,
+        720
+      ],
+      "roi_back": [
+        0,
+        0,
+        1280,
+        720
+      ],
+      "threshold": 0.7,
+      "method": "Template matching",
+      "file": "I_DE_LOCATION.png",
+      "source_oas": "F:\\tomoe-ai\\oas_embedded\\tasks\\DemonEncounter\\demon\\demon_de_location.png"
+    },
+    "I_DE_TO_REAL": {
+      "roi_front": [
+        0,
+        0,
+        1280,
+        720
+      ],
+      "roi_back": [
+        0,
+        0,
+        1280,
+        720
+      ],
+      "threshold": 0.7,
+      "method": "Template matching",
+      "file": "I_DE_TO_REAL.png",
+      "source_oas": "F:\\tomoe-ai\\oas_embedded\\tasks\\DemonEncounter\\demon\\demon_de_to_real_world.png"
+    },
+    "I_NW": {
+      "roi_front": [
+        1060,
+        602,
+        100,
+        100
+      ],
+      "roi_back": [
+        1060,
+        602,
+        100,
+        100
+      ],
+      "threshold": 0.8,
+      "method": "Template matching",
+      "file": "I_NW.png",
+      "source_oas": "F:\\tomoe-ai\\oas_embedded\\tasks\\Hunt\\netherworld\\netherworld_nw.png",
+      "note": "阴界之门"
+    },
+    "I_NW_CHALLAGE": {
+      "roi_front": [
+        306,
+        590,
+        171,
+        63
+      ],
+      "roi_back": [
+        306,
+        590,
+        171,
+        63
+      ],
+      "threshold": 0.8,
+      "method": "Template matching",
+      "file": "I_NW_CHALLAGE.png",
+      "source_oas": "F:\\tomoe-ai\\oas_embedded\\tasks\\Hunt\\netherworld\\netherworld_nw_challage.png",
+      "note": "detail bottom-left golden 挑战"
+    },
+    "I_NW_DONE": {
+      "roi_front": [
+        308,
+        600,
+        156,
+        41
+      ],
+      "roi_back": [
+        308,
+        600,
+        156,
+        41
+      ],
+      "threshold": 0.9,
+      "method": "Template matching",
+      "file": "I_NW_DONE.png",
+      "source_oas": "F:\\tomoe-ai\\oas_embedded\\tasks\\Hunt\\netherworld\\netherworld_nw_done.png",
+      "note": "今日已挑战"
+    },
+    "I_NW_START_Q": {
+      "roi_front": [
+        500,
+        315,
+        285,
+        34
+      ],
+      "roi_back": [
+        490,
+        305,
+        305,
+        54
+      ],
+      "threshold": 0.9,
+      "method": "Template matching",
+      "file": "I_NW_START_Q.png",
+      "source_oas": "F:\\tomoe-ai\\oas_embedded\\tasks\\Hunt\\netherworld\\netherworld_start_question.png",
+      "note": "是否要从N轮开始挑战"
+    },
+    "I_NW_START_CONFIRM": {
+      "roi_front": [
+        664,
+        406,
+        181,
+        67
+      ],
+      "roi_back": [
+        654,
+        396,
+        201,
+        87
+      ],
+      "threshold": 0.9,
+      "method": "Template matching",
+      "file": "I_NW_START_CONFIRM.png",
+      "source_oas": "F:\\tomoe-ai\\oas_embedded\\tasks\\Hunt\\netherworld\\netherworld_start_confirm.png",
+      "note": "right golden 确定"
+    },
+    "I_KIRIN_CHALLAGE": {
+      "roi_front": [
+        1134,
+        597,
+        90,
+        54
+      ],
+      "roi_back": [
+        1134,
+        597,
+        90,
+        54
+      ],
+      "threshold": 0.8,
+      "method": "Template matching",
+      "file": "I_KIRIN_CHALLAGE.png",
+      "source_oas": "F:\\tomoe-ai\\oas_embedded\\tasks\\Hunt\\kirin\\kirin_kirin_challage.png",
+      "note": "麒麟挑战"
+    },
+    "I_KIRIN_GATHER": {
+      "roi_front": [
+        28,
+        480,
+        75,
+        64
+      ],
+      "roi_back": [
+        28,
+        480,
+        75,
+        64
+      ],
+      "threshold": 0.8,
+      "method": "Template matching",
+      "file": "I_KIRIN_GATHER.png",
+      "source_oas": "F:\\tomoe-ai\\oas_embedded\\tasks\\Hunt\\kirin\\kirin_kirin_gather.png",
+      "note": "麒麟集合"
+    },
+    "I_KIRIN_END": {
+      "roi_front": [
+        1126,
+        601,
+        104,
+        44
+      ],
+      "roi_back": [
+        1126,
+        601,
+        104,
+        44
+      ],
+      "threshold": 0.8,
+      "method": "Template matching",
+      "file": "I_KIRIN_END.png",
+      "source_oas": "F:\\tomoe-ai\\oas_embedded\\tasks\\Hunt\\kirin\\kirin_kirin_end.png",
+      "note": "麒麟已挑战"
+    },
+    "I_HUNT_SHRINE": {
+      "roi_front": [
+        870,
+        624,
+        65,
+        61
+      ],
+      "roi_back": [
+        870,
+        624,
+        65,
+        61
+      ],
+      "threshold": 0.8,
+      "method": "Template matching",
+      "file": "I_HUNT_SHRINE.png",
+      "source_oas": "F:\\tomoe-ai\\oas_embedded\\tasks\\Hunt\\hunt\\hunt_hunt_shrine.png",
+      "note": "神社"
+    },
+    "I_HUNT_HUNT": {
+      "roi_front": [
+        157,
+        414,
+        215,
+        166
+      ],
+      "roi_back": [
+        157,
+        414,
+        215,
+        166
+      ],
+      "threshold": 0.8,
+      "method": "Template matching",
+      "file": "I_HUNT_HUNT.png",
+      "source_oas": "F:\\tomoe-ai\\oas_embedded\\tasks\\Hunt\\hunt\\hunt_hunt_hunt.png",
+      "note": "狩猎战入口"
+    },
+    "I_AB_CLOSE_RED": {
+      "file": "I_AB_CLOSE_RED.png",
+      "roi_front": [
+        1194,
+        24,
+        38,
+        37
+      ],
+      "roi_back": [
+        1194,
+        24,
+        38,
+        37
+      ],
+      "threshold": 0.8,
+      "method": "Template matching",
+      "night": "t87u_ab",
+      "note": "OAS AreaBoss red close (panel leave / ExitMatcher); NOT battle-exit 确定"
+    },
+    "I_AB_FIRE": {
+      "file": "I_AB_FIRE.png",
+      "roi_front": [
+        1109,
+        490,
+        100,
+        73
+      ],
+      "roi_back": [
+        1075,
+        463,
+        150,
+        158
+      ],
+      "threshold": 0.8,
+      "method": "Template matching",
+      "night": "t87u_ab"
+    },
+    "I_AB_FILTER": {
+      "file": "I_AB_FILTER.png",
+      "roi_front": [
+        1116,
+        33,
+        35,
+        31
+      ],
+      "roi_back": [
+        1076,
+        19,
+        98,
+        78
+      ],
+      "threshold": 0.8,
+      "method": "Template matching",
+      "night": "t87u_ab"
+    },
+    "I_AB_FILTER_OPENED": {
+      "file": "I_AB_FILTER_OPENED.png",
+      "roi_front": [
+        840,
+        110,
+        130,
+        70
+      ],
+      "roi_back": [
+        840,
+        110,
+        130,
+        70
+      ],
+      "threshold": 0.8,
+      "method": "Template matching",
+      "night": "t87u_ab"
+    },
+    "I_AB_BATTLE_1": {
+      "file": "I_AB_BATTLE_1.png",
+      "roi_front": [
+        1083,
+        235,
+        65,
+        54
+      ],
+      "roi_back": [
+        1083,
+        235,
+        65,
+        54
+      ],
+      "threshold": 0.8,
+      "method": "Template matching",
+      "night": "t87u_ab"
+    },
+    "I_AB_BATTLE_2": {
+      "file": "I_AB_BATTLE_2.png",
+      "roi_front": [
+        1086,
+        390,
+        56,
+        53
+      ],
+      "roi_back": [
+        1086,
+        390,
+        56,
+        53
+      ],
+      "threshold": 0.8,
+      "method": "Template matching",
+      "night": "t87u_ab"
+    },
+    "I_AB_BATTLE_3": {
+      "file": "I_AB_BATTLE_3.png",
+      "roi_front": [
+        1083,
+        545,
+        66,
+        53
+      ],
+      "roi_back": [
+        1083,
+        545,
+        66,
+        53
+      ],
+      "threshold": 0.8,
+      "method": "Template matching",
+      "night": "t87u_ab"
+    },
+    "I_AREA_BOSS": {
+      "file": "I_AREA_BOSS.png",
+      "roi_front": [
+        639,
+        636,
+        65,
+        68
+      ],
+      "roi_back": [
+        606,
+        619,
+        145,
+        100
+      ],
+      "threshold": 0.8,
+      "method": "Template matching",
+      "night": "t87u_ab"
+    },
+    "I_CHECK_AREA_BOSS": {
+      "file": "I_CHECK_AREA_BOSS.png",
+      "roi_front": [
+        40,
+        360,
+        80,
+        90
+      ],
+      "roi_back": [
+        0,
+        300,
+        220,
+        250
+      ],
+      "threshold": 0.7,
+      "method": "Template matching",
+      "night": "t87u_ab",
+      "note": "AB lobby left check; live tomoe1 center~77,405"
+    },
+    "I_WQC_FIRE": {
+      "file": "I_WQC_FIRE.png",
+      "threshold": 0.7,
+      "roi_back": [
+        1058,
+        550,
+        147,
+        139
+      ],
+      "roi_front": [
+        1088,
+        582,
+        85,
+        49
+      ],
+      "source": "OAS WantedQuests/chanllenge",
+      "note": "t87u-wq3 challenge fire"
+    },
+    "I_WQC_UNLOCK": {
+      "file": "I_WQC_UNLOCK.png",
+      "threshold": 0.8,
+      "roi_back": [
+        1073,
+        500,
+        44,
+        48
+      ],
+      "roi_front": [
+        1086,
+        510,
+        21,
+        26
+      ],
+      "source": "OAS WantedQuests/chanllenge",
+      "note": "t87u-wq3 unlock"
+    },
+    "I_WQC_LOCK": {
+      "file": "I_WQC_LOCK.png",
+      "threshold": 0.8,
+      "roi_back": [
+        1073,
+        500,
+        44,
+        48
+      ],
+      "roi_front": [
+        1086,
+        510,
+        21,
+        26
+      ],
+      "source": "OAS WantedQuests/chanllenge",
+      "note": "t87u-wq3 lock"
+    },
+    "I_WQ_LIGHT_TEST": {
+      "file": "I_WQ_LIGHT_TEST.png",
+      "threshold": 0.6,
+      "roi_back": [
+        97,
+        99,
+        1157,
+        492
+      ],
+      "source": "OAS Exploration/highlight",
+      "note": "t87u-wq4 WQ TEMPLATE_GIF stand-in"
+    },
+    "I_WQ_LIGHT_1": {
+      "file": "I_WQ_LIGHT_1.png",
+      "threshold": 0.6,
+      "roi_back": [
+        97,
+        99,
+        1157,
+        492
+      ],
+      "source": "OAS Exploration/highlight",
+      "note": "t87u-wq4 WQ TEMPLATE_GIF stand-in"
+    },
+    "I_WQ_LIGHT_2": {
+      "file": "I_WQ_LIGHT_2.png",
+      "threshold": 0.6,
+      "roi_back": [
+        97,
+        99,
+        1157,
+        492
+      ],
+      "source": "OAS Exploration/highlight",
+      "note": "t87u-wq4 WQ TEMPLATE_GIF stand-in"
+    },
+    "I_WQ_WANTED_BLADES": {
+      "file": "I_WQ_WANTED_BLADES.png",
+      "threshold": 0.7,
+      "roi_back": [
+        0,
+        80,
+        1280,
+        560
+      ],
+      "source": "OAS highlight wanted_blades",
+      "note": "t87u-wq4"
+    },
+    "I_E_AUTO_ROTATE_ON": {
+      "file": "I_E_AUTO_ROTATE_ON.png",
+      "threshold": 0.9,
+      "roi_back": [
+        104,
+        649,
+        153,
+        44
+      ],
+      "source": "OAS Exploration",
+      "note": "t87u-wq5 auto rotate ON"
+    },
+    "I_E_AUTO_ROTATE_OFF": {
+      "file": "I_E_AUTO_ROTATE_OFF.png",
+      "threshold": 0.85,
+      "roi_back": [
+        108,
+        650,
+        150,
+        46
+      ],
+      "source": "OAS Exploration",
+      "note": "t87u-wq5 auto rotate OFF"
+    },
+    "I_CM_SHRINE": {
+      "file": "I_CM_SHRINE.png",
+      "roi_front": [
+        875,
+        628,
+        55,
+        60
+      ],
+      "roi_back": [
+        853,
+        604,
+        100,
+        100
+      ],
+      "threshold": 0.78,
+      "method": "Template matching",
+      "source_oas": "tasks/CollectiveMissions/cm/cm_cm_shrine.png",
+      "note": "t87u-gap 神社"
+    },
+    "I_CM_CM": {
+      "file": "I_CM_CM.png",
+      "roi_front": [
+        157,
+        169,
+        210,
+        161
+      ],
+      "roi_back": [
+        137,
+        131,
+        246,
+        235
+      ],
+      "threshold": 0.78,
+      "method": "Template matching",
+      "source_oas": "tasks/CollectiveMissions/cm/cm_cm_cm.png",
+      "note": "t87u-gap 集体任务"
+    },
+    "I_CM_PRESENT": {
+      "file": "I_CM_PRESENT.png",
+      "roi_front": [
+        559,
+        594,
+        160,
+        66
+      ],
+      "roi_back": [
+        559,
+        594,
+        160,
+        66
+      ],
+      "threshold": 0.78,
+      "method": "Template matching",
+      "source_oas": "tasks/CollectiveMissions/cm/cm_cm_present.png",
+      "note": "t87u-gap 提交"
+    },
+    "I_CM_RECORDS": {
+      "file": "I_CM_RECORDS.png",
+      "roi_front": [
+        1032,
+        617,
+        54,
+        63
+      ],
+      "roi_back": [
+        960,
+        562,
+        193,
+        138
+      ],
+      "threshold": 0.78,
+      "method": "Template matching",
+      "source_oas": "tasks/CollectiveMissions/cm/cm_cm_records.png",
+      "note": "t87u-gap 判断是否到达"
+    },
+    "I_CM_SWITCH": {
+      "file": "I_CM_SWITCH.png",
+      "roi_front": [
+        414,
+        478,
+        43,
+        58
+      ],
+      "roi_back": [
+        310,
+        453,
+        282,
+        114
+      ],
+      "threshold": 0.78,
+      "method": "Template matching",
+      "source_oas": "tasks/CollectiveMissions/cm/cm_cm_switch.png",
+      "note": "t87u-gap description"
+    },
+    "I_CM_GET_REWARD": {
+      "file": "I_CM_GET_REWARD.png",
+      "roi_front": [
+        921,
+        466,
+        108,
+        48
+      ],
+      "roi_back": [
+        522,
+        448,
+        547,
+        94
+      ],
+      "threshold": 0.78,
+      "method": "Template matching",
+      "source_oas": "tasks/CollectiveMissions/cm/cm_cm_get_reward.png",
+      "note": "t87u-gap 领取奖励"
+    },
+    "I_CM_CLOSE": {
+      "file": "I_CM_CLOSE.png",
+      "roi_front": [
+        1147,
+        100,
+        43,
+        43
+      ],
+      "roi_back": [
+        1118,
+        74,
+        100,
+        100
+      ],
+      "threshold": 0.78,
+      "method": "Template matching",
+      "source_oas": "tasks/CollectiveMissions/cm/cm_cm_close.png",
+      "note": "t87u-gap 集体任务关闭按钮"
+    },
+    "I_CM_FEED_SUBMIT": {
+      "file": "I_CM_FEED_SUBMIT.png",
+      "threshold": 0.75,
+      "roi_back": [
+        650,
+        300,
+        250,
+        150
+      ],
+      "note": "t87u-gap feed submit"
+    },
+    "I_CM_MATTER": {
+      "file": "I_CM_MATTER.png",
+      "roi_front": [
+        860,
+        396,
+        36,
+        37
+      ],
+      "roi_back": [
+        843,
+        119,
+        66,
+        459
+      ],
+      "threshold": 0.78,
+      "method": "Template matching",
+      "source_oas": "tasks/CollectiveMissions/cm/cm_cm_matter.png",
+      "note": "t87u-gap"
+    },
+    "I_CM_ADD_1": {
+      "file": "I_CM_ADD_1.png",
+      "roi_front": [
+        904,
+        142,
+        48,
+        48
+      ],
+      "roi_back": [
+        904,
+        142,
+        48,
+        48
+      ],
+      "threshold": 0.78,
+      "method": "Template matching",
+      "source_oas": "tasks/CollectiveMissions/cm/cm_cm_add_1.png",
+      "note": "t87u-gap"
+    },
+    "I_CM_ADD_2": {
+      "file": "I_CM_ADD_2.png",
+      "roi_front": [
+        903,
+        262,
+        52,
+        53
+      ],
+      "roi_back": [
+        903,
+        262,
+        52,
+        53
+      ],
+      "threshold": 0.78,
+      "method": "Template matching",
+      "source_oas": "tasks/CollectiveMissions/cm/cm_cm_add_2.png",
+      "note": "t87u-gap"
+    },
+    "I_CM_ADD_3": {
+      "file": "I_CM_ADD_3.png",
+      "roi_front": [
+        904,
+        389,
+        48,
+        45
+      ],
+      "roi_back": [
+        904,
+        389,
+        48,
+        45
+      ],
+      "threshold": 0.78,
+      "method": "Template matching",
+      "source_oas": "tasks/CollectiveMissions/cm/cm_cm_add_3.png",
+      "note": "t87u-gap"
+    },
+    "I_CM_ADD_4": {
+      "file": "I_CM_ADD_4.png",
+      "roi_front": [
+        904,
+        510,
+        47,
+        47
+      ],
+      "roi_back": [
+        904,
+        510,
+        47,
+        47
+      ],
+      "threshold": 0.78,
+      "method": "Template matching",
+      "source_oas": "tasks/CollectiveMissions/cm/cm_cm_add_4.png",
+      "note": "t87u-gap"
+    },
+    "I_CM_REWARDS": {
+      "file": "I_CM_REWARDS.png",
+      "roi_front": [
+        567,
+        463,
+        145,
+        60
+      ],
+      "roi_back": [
+        200,
+        458,
+        914,
+        88
+      ],
+      "threshold": 0.78,
+      "method": "Template matching",
+      "source_oas": "tasks/CollectiveMissions/cm/cm_cm_rewards.png",
+      "note": "t87u-gap"
+    },
+    "I_RYOU_TOPPA": {
+      "file": "I_RYOU_TOPPA.png",
+      "threshold": 0.6,
+      "method": "Template matching",
+      "source_oas": "tasks/RyouToppa/res/res_ryou_toppa.png",
+      "note": "寮突页签",
+      "t96u_ryou": true,
+      "roi_front": [
+        1191,
+        352,
+        78,
+        116
+      ],
+      "roi_back": [
+        1161,
+        323,
+        118,
+        193
+      ]
+    },
+    "I_TOPPA_RECORD": {
+      "file": "I_TOPPA_RECORD.png",
+      "threshold": 0.8,
+      "method": "Template matching",
+      "source_oas": "tasks/RyouToppa/dev/res_toppa_record.png",
+      "note": "左下攻破记录 — 寮突破地图页检查",
+      "t96u_ryou": true,
+      "roi_front": [
+        66,
+        628,
+        64,
+        39
+      ],
+      "roi_back": [
+        66,
+        628,
+        64,
+        39
+      ]
+    },
+    "I_START_TOPPA_BUTTON": {
+      "file": "I_START_TOPPA_BUTTON.png",
+      "threshold": 0.8,
+      "method": "Template matching",
+      "source_oas": "tasks/RyouToppa/res/res_start_toppa_button.png",
+      "note": "开始寮突按钮",
+      "t96u_ryou": true,
+      "roi_front": [
+        832,
+        279,
+        130,
+        43
+      ],
+      "roi_back": [
+        1,
+        1,
+        1055,
+        718
+      ]
+    },
+    "I_SELECT_RYOU_BUTTON": {
+      "file": "I_SELECT_RYOU_BUTTON.png",
+      "threshold": 0.8,
+      "method": "Template matching",
+      "source_oas": "tasks/RyouToppa/res/res_select_ryou_button.png",
+      "note": "选择阴阳寮",
+      "t96u_ryou": true,
+      "roi_front": [
+        560,
+        577,
+        156,
+        46
+      ],
+      "roi_back": [
+        560,
+        577,
+        156,
+        46
+      ]
+    },
+    "I_NO_SELECT_RYOU": {
+      "file": "I_NO_SELECT_RYOU.png",
+      "threshold": 0.8,
+      "method": "Template matching",
+      "source_oas": "tasks/RyouToppa/res/res_no_select_ryou.png",
+      "note": "未选择阴阳寮",
+      "t96u_ryou": true,
+      "roi_front": [
+        554,
+        180,
+        100,
+        167
+      ],
+      "roi_back": [
+        554,
+        180,
+        100,
+        167
+      ]
+    },
+    "I_FIRE": {
+      "file": "I_FIRE.png",
+      "threshold": 0.8,
+      "method": "Template matching",
+      "source_oas": "tasks/RealmRaid/res/res_fire.png",
+      "note": "进攻",
+      "t96u_ryou": true,
+      "roi_front": [
+        982,
+        494,
+        136,
+        63
+      ],
+      "roi_back": [
+        140,
+        129,
+        1024,
+        584
+      ]
+    },
+    "I_FIRE_AGAIN": {
+      "file": "I_FIRE_AGAIN.png",
+      "threshold": 0.8,
+      "method": "Template matching",
+      "source_oas": "tasks/RealmRaid/res/res_fire_again.png",
+      "note": "再次进攻",
+      "t96u_ryou": true
+    },
+    "I_REALM_RAID": {
+      "file": "I_REALM_RAID.png",
+      "threshold": 0.8,
+      "method": "Template matching",
+      "source_oas": "tasks/RealmRaid/res/res_realm_raid.png",
+      "note": "探索-结界突破入口图",
+      "t96u_ryou": true,
+      "roi_front": [
+        246,
+        628,
+        63,
+        64
+      ],
+      "roi_back": [
+        246,
+        628,
+        63,
+        64
+      ]
+    },
+    "I_TOPPA_LOCK_TEAM": {
+      "file": "I_TOPPA_LOCK_TEAM.png",
+      "threshold": 0.8,
+      "method": "Template matching",
+      "source_oas": "tasks/RyouToppa/dev/dev_toppa_lock_team.png",
+      "note": "锁定队伍",
+      "t96u_ryou": true,
+      "roi_front": [
+        203,
+        602,
+        26,
+        32
+      ],
+      "roi_back": [
+        203,
+        602,
+        26,
+        32
+      ]
+    },
+    "I_TOPPA_UNLOCK_TEAM": {
+      "file": "I_TOPPA_UNLOCK_TEAM.png",
+      "threshold": 0.8,
+      "method": "Template matching",
+      "source_oas": "tasks/RyouToppa/dev/dev_toppa_unlock_team.png",
+      "note": "未锁队伍",
+      "t96u_ryou": true,
+      "roi_front": [
+        202,
+        603,
+        25,
+        31
+      ],
+      "roi_back": [
+        202,
+        603,
+        25,
+        31
+      ]
+    },
+    "I_AREA_1_FINISHED": {
+      "file": "I_RYOU_FINISHED_1.png",
+      "threshold": 0.8,
+      "method": "Template matching",
+      "source_oas": "tasks/RyouToppa/dev/finished_1.png",
+      "note": "区域1已攻破",
+      "t96u_ryou": true,
+      "roi_front": [
+        658,
+        141,
+        93,
+        91
+      ],
+      "roi_back": [
+        421,
+        127,
+        325,
+        134
+      ]
+    },
+    "I_AREA_1_FINISHED_NEW": {
+      "file": "I_RYOU_FINISHED_2.png",
+      "threshold": 0.8,
+      "method": "Template matching",
+      "source_oas": "tasks/RyouToppa/dev/finished_2.png",
+      "note": "区域1已攻破新",
+      "t96u_ryou": true,
+      "roi_front": [
+        658,
+        141,
+        93,
+        91
+      ],
+      "roi_back": [
+        421,
+        127,
+        325,
+        134
+      ]
+    },
+    "I_AREA_1_IS_FAILURE": {
+      "file": "I_RYOU_LOSER_1.png",
+      "threshold": 0.8,
+      "method": "Template matching",
+      "source_oas": "tasks/RyouToppa/dev/loser_sign_1.png",
+      "note": "区域1攻略失败",
+      "t96u_ryou": true,
+      "roi_front": [
+        673,
+        146,
+        63,
+        32
+      ],
+      "roi_back": [
+        421,
+        127,
+        325,
+        134
+      ]
+    },
+    "I_AREA_1_IS_FAILURE_NEW": {
+      "file": "I_RYOU_LOSER_2.png",
+      "threshold": 0.8,
+      "method": "Template matching",
+      "source_oas": "tasks/RyouToppa/dev/loser_sign_2.png",
+      "note": "区域1攻略失败新",
+      "t96u_ryou": true,
+      "roi_front": [
+        673,
+        146,
+        63,
+        32
+      ],
+      "roi_back": [
+        421,
+        127,
+        325,
+        134
+      ]
+    },
+    "I_AREA_2_FINISHED": {
+      "file": "I_RYOU_FINISHED_1.png",
+      "threshold": 0.8,
+      "method": "Template matching",
+      "source_oas": "tasks/RyouToppa/dev/finished_1.png",
+      "note": "区域2已攻破",
+      "t96u_ryou": true,
+      "roi_front": [
+        983,
+        137,
+        100,
+        100
+      ],
+      "roi_back": [
+        757,
+        125,
+        327,
+        140
+      ]
+    },
+    "I_AREA_2_FINISHED_NEW": {
+      "file": "I_RYOU_FINISHED_2.png",
+      "threshold": 0.8,
+      "method": "Template matching",
+      "source_oas": "tasks/RyouToppa/dev/finished_2.png",
+      "note": "区域2已攻破新",
+      "t96u_ryou": true,
+      "roi_front": [
+        983,
+        137,
+        100,
+        100
+      ],
+      "roi_back": [
+        757,
+        125,
+        327,
+        140
+      ]
+    },
+    "I_AREA_2_IS_FAILURE": {
+      "file": "I_RYOU_LOSER_1.png",
+      "threshold": 0.8,
+      "method": "Template matching",
+      "source_oas": "tasks/RyouToppa/dev/loser_sign_1.png",
+      "note": "区域2攻略失败",
+      "t96u_ryou": true,
+      "roi_front": [
+        1011,
+        146,
+        63,
+        30
+      ],
+      "roi_back": [
+        757,
+        125,
+        327,
+        140
+      ]
+    },
+    "I_AREA_2_IS_FAILURE_NEW": {
+      "file": "I_RYOU_LOSER_2.png",
+      "threshold": 0.8,
+      "method": "Template matching",
+      "source_oas": "tasks/RyouToppa/dev/loser_sign_2.png",
+      "note": "区域2攻略失败新",
+      "t96u_ryou": true,
+      "roi_front": [
+        1011,
+        146,
+        63,
+        30
+      ],
+      "roi_back": [
+        757,
+        125,
+        327,
+        140
+      ]
+    },
+    "I_AREA_3_FINISHED": {
+      "file": "I_RYOU_FINISHED_1.png",
+      "threshold": 0.8,
+      "method": "Template matching",
+      "source_oas": "tasks/RyouToppa/dev/finished_1.png",
+      "note": "区域3已攻破",
+      "t96u_ryou": true,
+      "roi_front": [
+        681,
+        312,
+        47,
+        37
+      ],
+      "roi_back": [
+        419,
+        254,
+        327,
+        144
+      ]
+    },
+    "I_AREA_3_FINISHED_NEW": {
+      "file": "I_RYOU_FINISHED_2.png",
+      "threshold": 0.8,
+      "method": "Template matching",
+      "source_oas": "tasks/RyouToppa/dev/finished_2.png",
+      "note": "区域3已攻破新",
+      "t96u_ryou": true,
+      "roi_front": [
+        681,
+        312,
+        47,
+        37
+      ],
+      "roi_back": [
+        419,
+        254,
+        327,
+        144
+      ]
+    },
+    "I_AREA_3_IS_FAILURE": {
+      "file": "I_RYOU_LOSER_1.png",
+      "threshold": 0.8,
+      "method": "Template matching",
+      "source_oas": "tasks/RyouToppa/dev/loser_sign_1.png",
+      "note": "区域3攻略失败",
+      "t96u_ryou": true,
+      "roi_front": [
+        665,
+        283,
+        73,
+        40
+      ],
+      "roi_back": [
+        419,
+        254,
+        327,
+        144
+      ]
+    },
+    "I_AREA_3_IS_FAILURE_NEW": {
+      "file": "I_RYOU_LOSER_2.png",
+      "threshold": 0.8,
+      "method": "Template matching",
+      "source_oas": "tasks/RyouToppa/dev/loser_sign_2.png",
+      "note": "区域3攻略失败新",
+      "t96u_ryou": true,
+      "roi_front": [
+        665,
+        283,
+        73,
+        40
+      ],
+      "roi_back": [
+        419,
+        254,
+        327,
+        144
+      ]
+    },
+    "I_AREA_4_FINISHED": {
+      "file": "I_RYOU_FINISHED_1.png",
+      "threshold": 0.8,
+      "method": "Template matching",
+      "source_oas": "tasks/RyouToppa/dev/finished_1.png",
+      "note": "区域4已攻破",
+      "t96u_ryou": true,
+      "roi_front": [
+        996,
+        271,
+        100,
+        100
+      ],
+      "roi_back": [
+        756,
+        260,
+        325,
+        139
+      ]
+    },
+    "I_AREA_4_FINISHED_NEW": {
+      "file": "I_RYOU_FINISHED_2.png",
+      "threshold": 0.8,
+      "method": "Template matching",
+      "source_oas": "tasks/RyouToppa/dev/finished_2.png",
+      "note": "区域4已攻破新",
+      "t96u_ryou": true,
+      "roi_front": [
+        996,
+        271,
+        100,
+        100
+      ],
+      "roi_back": [
+        756,
+        260,
+        325,
+        139
+      ]
+    },
+    "I_AREA_4_IS_FAILURE": {
+      "file": "I_RYOU_LOSER_1.png",
+      "threshold": 0.8,
+      "method": "Template matching",
+      "source_oas": "tasks/RyouToppa/dev/loser_sign_1.png",
+      "note": "区域4攻略失败",
+      "t96u_ryou": true,
+      "roi_front": [
+        1000,
+        283,
+        72,
+        38
+      ],
+      "roi_back": [
+        756,
+        260,
+        325,
+        139
+      ]
+    },
+    "I_AREA_4_IS_FAILURE_NEW": {
+      "file": "I_RYOU_LOSER_2.png",
+      "threshold": 0.8,
+      "method": "Template matching",
+      "source_oas": "tasks/RyouToppa/dev/loser_sign_2.png",
+      "note": "区域4攻略失败新",
+      "t96u_ryou": true,
+      "roi_front": [
+        1000,
+        283,
+        72,
+        38
+      ],
+      "roi_back": [
+        756,
+        260,
+        325,
+        139
+      ]
+    },
+    "I_AREA_5_FINISHED": {
+      "file": "I_RYOU_FINISHED_1.png",
+      "threshold": 0.8,
+      "method": "Template matching",
+      "source_oas": "tasks/RyouToppa/dev/finished_1.png",
+      "note": "区域5已攻破",
+      "t96u_ryou": true,
+      "roi_front": [
+        647,
+        404,
+        100,
+        100
+      ],
+      "roi_back": [
+        418,
+        392,
+        328,
+        142
+      ]
+    },
+    "I_AREA_5_FINISHED_NEW": {
+      "file": "I_RYOU_FINISHED_2.png",
+      "threshold": 0.8,
+      "method": "Template matching",
+      "source_oas": "tasks/RyouToppa/dev/finished_2.png",
+      "note": "区域5已攻破新",
+      "t96u_ryou": true,
+      "roi_front": [
+        647,
+        404,
+        100,
+        100
+      ],
+      "roi_back": [
+        418,
+        392,
+        328,
+        142
+      ]
+    },
+    "I_AREA_5_IS_FAILURE": {
+      "file": "I_RYOU_LOSER_1.png",
+      "threshold": 0.8,
+      "method": "Template matching",
+      "source_oas": "tasks/RyouToppa/dev/loser_sign_1.png",
+      "note": "区域5攻略失败",
+      "t96u_ryou": true,
+      "roi_front": [
+        669,
+        419,
+        65,
+        29
+      ],
+      "roi_back": [
+        418,
+        392,
+        328,
+        142
+      ]
+    },
+    "I_AREA_5_IS_FAILURE_NEW": {
+      "file": "I_RYOU_LOSER_2.png",
+      "threshold": 0.8,
+      "method": "Template matching",
+      "source_oas": "tasks/RyouToppa/dev/loser_sign_2.png",
+      "note": "区域5攻略失败新",
+      "t96u_ryou": true,
+      "roi_front": [
+        669,
+        419,
+        65,
+        29
+      ],
+      "roi_back": [
+        418,
+        392,
+        328,
+        142
+      ]
+    },
+    "I_AREA_6_FINISHED": {
+      "file": "I_RYOU_FINISHED_1.png",
+      "threshold": 0.8,
+      "method": "Template matching",
+      "source_oas": "tasks/RyouToppa/dev/finished_1.png",
+      "note": "区域6已攻破",
+      "t96u_ryou": true,
+      "roi_front": [
+        1015,
+        448,
+        56,
+        35
+      ],
+      "roi_back": [
+        755,
+        395,
+        328,
+        141
+      ]
+    },
+    "I_AREA_6_FINISHED_NEW": {
+      "file": "I_RYOU_FINISHED_2.png",
+      "threshold": 0.8,
+      "method": "Template matching",
+      "source_oas": "tasks/RyouToppa/dev/finished_2.png",
+      "note": "区域6已攻破新",
+      "t96u_ryou": true,
+      "roi_front": [
+        1015,
+        448,
+        56,
+        35
+      ],
+      "roi_back": [
+        755,
+        395,
+        328,
+        141
+      ]
+    },
+    "I_AREA_6_IS_FAILURE": {
+      "file": "I_RYOU_LOSER_1.png",
+      "threshold": 0.8,
+      "method": "Template matching",
+      "source_oas": "tasks/RyouToppa/dev/loser_sign_1.png",
+      "note": "区域6攻略失败",
+      "t96u_ryou": true,
+      "roi_front": [
+        988,
+        416,
+        84,
+        37
+      ],
+      "roi_back": [
+        755,
+        395,
+        328,
+        141
+      ]
+    },
+    "I_AREA_6_IS_FAILURE_NEW": {
+      "file": "I_RYOU_LOSER_2.png",
+      "threshold": 0.8,
+      "method": "Template matching",
+      "source_oas": "tasks/RyouToppa/dev/loser_sign_2.png",
+      "note": "区域6攻略失败新",
+      "t96u_ryou": true,
+      "roi_front": [
+        988,
+        416,
+        84,
+        37
+      ],
+      "roi_back": [
+        755,
+        395,
+        328,
+        141
+      ]
+    },
+    "I_AREA_7_FINISHED": {
+      "file": "I_RYOU_FINISHED_1.png",
+      "threshold": 0.8,
+      "method": "Template matching",
+      "source_oas": "tasks/RyouToppa/dev/finished_1.png",
+      "note": "区域7已攻破",
+      "t96u_ryou": true,
+      "roi_front": [
+        643,
+        543,
+        100,
+        100
+      ],
+      "roi_back": [
+        420,
+        530,
+        326,
+        127
+      ]
+    },
+    "I_AREA_7_FINISHED_NEW": {
+      "file": "I_RYOU_FINISHED_2.png",
+      "threshold": 0.8,
+      "method": "Template matching",
+      "source_oas": "tasks/RyouToppa/dev/finished_2.png",
+      "note": "区域7已攻破新",
+      "t96u_ryou": true,
+      "roi_front": [
+        643,
+        543,
+        100,
+        100
+      ],
+      "roi_back": [
+        420,
+        530,
+        326,
+        127
+      ]
+    },
+    "I_AREA_7_IS_FAILURE": {
+      "file": "I_RYOU_LOSER_1.png",
+      "threshold": 0.8,
+      "method": "Template matching",
+      "source_oas": "tasks/RyouToppa/dev/loser_sign_1.png",
+      "note": "区域7攻略失败",
+      "t96u_ryou": true,
+      "roi_front": [
+        672,
+        556,
+        61,
+        37
+      ],
+      "roi_back": [
+        420,
+        530,
+        326,
+        127
+      ]
+    },
+    "I_AREA_7_IS_FAILURE_NEW": {
+      "file": "I_RYOU_LOSER_2.png",
+      "threshold": 0.8,
+      "method": "Template matching",
+      "source_oas": "tasks/RyouToppa/dev/loser_sign_2.png",
+      "note": "区域7攻略失败新",
+      "t96u_ryou": true,
+      "roi_front": [
+        672,
+        556,
+        61,
+        37
+      ],
+      "roi_back": [
+        420,
+        530,
+        326,
+        127
+      ]
+    },
+    "I_AREA_8_FINISHED": {
+      "file": "I_RYOU_FINISHED_1.png",
+      "threshold": 0.8,
+      "method": "Template matching",
+      "source_oas": "tasks/RyouToppa/dev/finished_1.png",
+      "note": "区域8已攻破",
+      "t96u_ryou": true,
+      "roi_front": [
+        983,
+        541,
+        100,
+        100
+      ],
+      "roi_back": [
+        756,
+        530,
+        327,
+        124
+      ]
+    },
+    "I_AREA_8_FINISHED_NEW": {
+      "file": "I_RYOU_FINISHED_2.png",
+      "threshold": 0.8,
+      "method": "Template matching",
+      "source_oas": "tasks/RyouToppa/dev/finished_2.png",
+      "note": "区域8已攻破新",
+      "t96u_ryou": true,
+      "roi_front": [
+        983,
+        541,
+        100,
+        100
+      ],
+      "roi_back": [
+        756,
+        530,
+        327,
+        124
+      ]
+    },
+    "I_AREA_8_IS_FAILURE": {
+      "file": "I_RYOU_LOSER_1.png",
+      "threshold": 0.8,
+      "method": "Template matching",
+      "source_oas": "tasks/RyouToppa/dev/loser_sign_1.png",
+      "note": "区域8攻略失败",
+      "t96u_ryou": true,
+      "roi_front": [
+        1004,
+        556,
+        64,
+        29
+      ],
+      "roi_back": [
+        756,
+        530,
+        327,
+        124
+      ]
+    },
+    "I_AREA_8_IS_FAILURE_NEW": {
+      "file": "I_RYOU_LOSER_2.png",
+      "threshold": 0.8,
+      "method": "Template matching",
+      "source_oas": "tasks/RyouToppa/dev/loser_sign_2.png",
+      "note": "区域8攻略失败新",
+      "t96u_ryou": true,
+      "roi_front": [
+        1004,
+        556,
+        64,
+        29
+      ],
+      "roi_back": [
+        756,
+        530,
+        327,
+        124
+      ]
+    },
+    "I_FRESH": {
+      "file": "I_FRESH.png",
+      "threshold": 0.8,
+      "roi_front": [
+        957,
+        564,
+        182,
+        66
+      ],
+      "roi_back": [
+        957,
+        564,
+        182,
+        66
+      ]
+    },
+    "I_FRESH_ENSURE": {
+      "file": "I_FRESH_ENSURE.png",
+      "threshold": 0.8,
+      "roi_front": [
+        672,
+        403,
+        173,
+        59
+      ],
+      "roi_back": [
+        672,
+        403,
+        173,
+        59
+      ]
+    },
+    "I_RR_THREE": {
+      "file": "I_RR_THREE.png",
+      "threshold": 0.8,
+      "roi_front": [
+        346,
+        584,
+        42,
+        44
+      ],
+      "roi_back": [
+        346,
+        584,
+        42,
+        44
+      ]
+    },
+    "I_SOUL_RAID": {
+      "file": "I_SOUL_RAID.png",
+      "threshold": 0.8,
+      "roi_front": [
+        577,
+        502,
+        100,
+        100
+      ],
+      "roi_back": [
+        577,
+        502,
+        100,
+        100
+      ]
+    },
+    "I_RR_PERSON": {
+      "file": "I_RR_PERSON.png",
+      "threshold": 0.8,
+      "roi_front": [
+        1203,
+        236,
+        56,
+        100
+      ],
+      "roi_back": [
+        1203,
+        236,
+        56,
+        155
+      ]
+    },
+    "I_MEDAL_0": {
+      "file": "I_MEDAL_0.png",
+      "threshold": 0.8,
+      "roi_front": [
+        536,
+        336,
+        176,
+        51
+      ],
+      "roi_back": [
+        231,
+        200,
+        898,
+        336
+      ]
+    },
+    "I_MEDAL_1": {
+      "file": "I_MEDAL_1.png",
+      "threshold": 0.8,
+      "roi_front": [
+        570,
+        206,
+        199,
+        52
+      ],
+      "roi_back": [
+        237,
+        198,
+        892,
+        336
+      ]
+    },
+    "I_MEDAL_2": {
+      "file": "I_MEDAL_2.png",
+      "threshold": 0.8,
+      "roi_front": [
+        572,
+        478,
+        198,
+        48
+      ],
+      "roi_back": [
+        217,
+        193,
+        923,
+        354
+      ]
+    },
+    "I_MEDAL_3": {
+      "file": "I_MEDAL_3.png",
+      "threshold": 0.8,
+      "roi_front": [
+        240,
+        210,
+        193,
+        41
+      ],
+      "roi_back": [
+        229,
+        189,
+        894,
+        345
+      ]
+    },
+    "I_MEDAL_4": {
+      "file": "I_MEDAL_4.png",
+      "threshold": 0.8,
+      "roi_front": [
+        241,
+        483,
+        193,
+        46
+      ],
+      "roi_back": [
+        228,
+        178,
+        899,
+        362
+      ]
+    },
+    "I_MEDAL_5": {
+      "file": "I_MEDAL_5.png",
+      "threshold": 0.8,
+      "roi_front": [
+        238,
+        205,
+        212,
+        53
+      ],
+      "roi_back": [
+        216,
+        187,
+        919,
+        364
+      ]
+    },
+    "I_RAID_CONFIRM_Q": {
+      "file": "I_RAID_CONFIRM_Q.png",
+      "threshold": 0.9,
+      "roi_front": [
+        550,
+        265,
+        183,
+        34
+      ],
+      "roi_back": [
+        520,
+        250,
+        260,
+        60
+      ]
+    },
+    "I_RAID_CONFIRM_ENSURE": {
+      "file": "I_RAID_CONFIRM_ENSURE.png",
+      "threshold": 0.9,
+      "roi_front": [
+        658,
+        401,
+        192,
+        84
+      ],
+      "roi_back": [
+        630,
+        385,
+        230,
+        105
+      ]
+    },
+    "I_SHOW_AGAIN": {
+      "file": "I_SHOW_AGAIN.png",
+      "threshold": 0.8,
+      "roi_front": [
+        539,
+        344,
+        32,
+        36
+      ],
+      "roi_back": [
+        397,
+        218,
+        485,
+        275
+      ]
+    },
+    "I_G_ACCEPT": {
+      "roi_front": [
+        844,
+        472,
+        54,
+        48
+      ],
+      "roi_back": [
+        795,
+        365,
+        130,
+        180
+      ],
+      "threshold": 0.78,
+      "method": "Template matching",
+      "file": "I_G_ACCEPT.png",
+      "source_oas": "tasks/GlobalGame/gg/gg_g_accept.png",
+      "description": "协助悬赏封印-接受(2026 UI校准)"
+    },
+    "I_G_REJECT": {
+      "roi_front": [
+        844,
+        562,
+        54,
+        50
+      ],
+      "roi_back": [
+        800,
+        475,
+        125,
+        160
+      ],
+      "threshold": 0.78,
+      "method": "Template matching",
+      "file": "I_G_REJECT.png",
+      "source_oas": "tasks/GlobalGame/gg/gg_g_reject.png",
+      "description": "协助悬赏封印-拒绝(2026 UI校准)"
+    },
+    "I_G_IGNORE": {
+      "roi_front": [
+        799,
+        79,
+        26,
+        26
+      ],
+      "roi_back": [
+        755,
+        60,
+        85,
+        95
+      ],
+      "threshold": 0.78,
+      "method": "Template matching",
+      "file": "I_G_IGNORE.png",
+      "source_oas": "tasks/GlobalGame/gg/gg_g_ignore.png",
+      "description": "协助悬赏封印-忽略关闭(2026 UI校准)"
+    },
+    "I_G_WANTED_TITLE": {
+      "roi_front": [
+        520,
+        44,
+        240,
+        48
+      ],
+      "roi_back": [
+        495,
+        30,
+        290,
+        80
+      ],
+      "threshold": 0.7,
+      "method": "Template matching",
+      "file": "I_G_WANTED_TITLE.png",
+      "description": "协助悬赏封印顶部标题(2026 UI校准)"
+    },
+    "I_G_JADE": {
+      "roi_front": [
+        671,
+        478,
+        48,
+        52
+      ],
+      "roi_back": [
+        640,
+        450,
+        100,
+        95
+      ],
+      "threshold": 0.78,
+      "method": "Template matching",
+      "file": "I_G_JADE.png",
+      "source_oas": "tasks/GlobalGame/gg/gg_g_jade.png",
+      "description": "协助悬赏封印-勾玉奖励(2026 UI校准)"
+    },
+    "I_G_CAT_FOOD": {
+      "roi_front": [
+        565,
+        463,
+        59,
+        65
+      ],
+      "roi_back": [
+        530,
+        440,
+        230,
+        125
+      ],
+      "threshold": 0.78,
+      "method": "Template matching",
+      "file": "I_G_CAT_FOOD.png",
+      "source_oas": "tasks/GlobalGame/gg/gg_g_cat_food.png",
+      "description": "协助悬赏封印-猫粮奖励"
+    },
+    "I_G_DOG_FOOD": {
+      "roi_front": [
+        565,
+        464,
+        60,
+        63
+      ],
+      "roi_back": [
+        530,
+        440,
+        230,
+        125
+      ],
+      "threshold": 0.78,
+      "method": "Template matching",
+      "file": "I_G_DOG_FOOD.png",
+      "source_oas": "tasks/GlobalGame/gg/gg_g_dog_food.png",
+      "description": "协助悬赏封印-狗粮奖励"
+    }
+  },
+  "swipes": {
+    "S_SWIPE_LEVEL_UP": {
+      "from": [
+        1142,
+        328
+      ],
+      "to": [
+        1143,
+        444
+      ],
+      "duration_ms": 450,
+      "description": "向上滑动章节",
+      "source_oas": "tasks/Exploration/res/swipe.json#swipe_level_up"
+    },
+    "S_SWIPE_LEVEL_DOWN": {
+      "from": [
+        1143,
+        486
+      ],
+      "to": [
+        1143,
+        367
+      ],
+      "duration_ms": 450,
+      "description": "向下滑动章节",
+      "source_oas": "tasks/Exploration/res/swipe.json#swipe_level_down"
+    },
+    "S_SWIPE_BACKGROUND_RIGHT": {
+      "from": [
+        1093,
+        148
+      ],
+      "to": [
+        397,
+        140
+      ],
+      "duration_ms": 500,
+      "description": "探索地图往左滑",
+      "source_oas": "tasks/Exploration/res/swipe.json#swipe_background_right"
+    },
+    "S_SWIPE_BACKGROUND_LEFT": {
+      "from": [
+        420,
+        142
+      ],
+      "to": [
+        1183,
+        146
+      ],
+      "duration_ms": 500,
+      "description": "探索地图往右滑",
+      "source_oas": "tasks/Exploration/res/swipe.json#swipe_background_left"
+    }
+  },
+  "night9": {
+    "chapter_list_roi": [
+      1065,
+      203,
+      124,
+      352
+    ],
+    "swipes": [
+      "S_SWIPE_LEVEL_UP",
+      "S_SWIPE_LEVEL_DOWN",
+      "S_SWIPE_BACKGROUND_RIGHT",
+      "S_SWIPE_BACKGROUND_LEFT"
+    ],
+    "ts": "20261102-000325"
+  },
+  "night12": {
+    "ts": "20261102-003729",
+    "challenge_asset": "I_E_CHALLENGE_START",
+    "fixes": [
+      "loading splash not page_main abort",
+      "NORMAL/BOSS soul-stack reject",
+      "CHALLENGE_START prefer on page_exploration"
+    ]
+  },
+  "night13": {
+    "ts": "20261102-005318",
+    "copied": [
+      "I_ENTER_COURTYARD_AFFAIRS",
+      "I_CHECK_COURTYARD_AFFAIRS",
+      "I_ONE_COMPLETE",
+      "I_ENTER_DAILY",
+      "I_CHECK_IN_DAILY",
+      "I_HARVEST_MAIL",
+      "I_HARVEST_MAIL_COPY",
+      "I_HARVEST_MAIL_ALL",
+      "I_READ_ALL_MAIL",
+      "I_HARVEST_MAIL_CONFIRM",
+      "I_UI_CONFIRM_YES",
+      "I_DT_HARVEST_MAIL_COPY2",
+      "I_L_COLLECT",
+      "I_ONE_CLICK_BLESS",
+      "I_STORE_DAILY",
+      "I_U_EMPTY_CARD",
+      "I_U_CONFIRM_SMALL",
+      "I_U_ADD_1",
+      "I_UTILIZE_ADD",
+      "I_U_ENTER_REALM",
+      "I_AUTO_FILL"
+    ],
+    "focus": [
+      "DailyTrifles prefer/OCR",
+      "KU PLACE sketch"
+    ]
+  },
+  "night14_chat": true,
+  "nov8k_mail_roi": {
+    "roi_back": [
+      1127,
+      0,
+      61,
+      56
+    ],
+    "safe_roi": [
+      1148,
+      33,
+      12,
+      12
+    ],
+    "openers_roi_only": [
+      "I_HARVEST_MAIL",
+      "I_DT_HARVEST_MAIL_COPY2",
+      "I_HARVEST_MAIL_COPY"
+    ],
+    "auth": "t85u"
+  },
+  "nov8m_wt_share_collect": {
+    "auth": "t85u",
+    "assets": [
+      "I_MAIN_GOTO_COLLECTION",
+      "I_CHECK_COLLECTION",
+      "I_WT_SHARE",
+      "I_WT_COLLECT",
+      "I_WT_COLLECT_WECHAT",
+      "I_WT_QR_CODE"
+    ]
+  },
+  "nov8o_demon": {
+    "auth": "t86u",
+    "note": "prepare-first STOP"
+  },
+  "nov8p_hunt_nether": {
+    "auth": "t86u",
+    "note": "NW_CHALLAGE + START_Q confirm≠exit cancel"
+  },
+  "nov8r_areaboss": {
+    "note": "I_AB_CLOSE_RED OAS ROI; leave≠battle-exit confirm",
+    "added": [
+      "I_AB_CLOSE_RED",
+      "I_AB_FIRE",
+      "I_AB_FILTER",
+      "I_AB_FILTER_OPENED",
+      "I_AB_BATTLE_1",
+      "I_AB_BATTLE_2",
+      "I_AB_BATTLE_3",
+      "I_AREA_BOSS",
+      "I_CHECK_AREA_BOSS"
+    ]
+  },
+  "ryou_toppa_clicks": {
+    "note": "OAS RuleClick ROIs from tasks/RyouToppa/dev/click.json; not templates.",
+    "source_oas": "tasks/RyouToppa/dev/click.json",
+    "areas": {
+      "area_1": [
+        533,
+        162,
+        177,
+        74
+      ],
+      "area_2": [
+        863,
+        164,
+        181,
+        71
+      ],
+      "area_3": [
+        532,
+        292,
+        181,
+        87
+      ],
+      "area_4": [
+        863,
+        301,
+        171,
+        62
+      ],
+      "area_5": [
+        540,
+        432,
+        169,
+        68
+      ],
+      "area_6": [
+        876,
+        432,
+        165,
+        74
+      ],
+      "area_7": [
+        538,
+        557,
+        149,
+        71
+      ],
+      "area_8": [
+        876,
+        562,
+        150,
+        67
+      ],
+      "safe_area": [
+        182,
+        213,
+        160,
+        229
+      ]
+    }
+  },
+  "realm_raid_nov10j": {
+    "note": "Official OAS RealmRaid templates/ROIs registered for continuous 结界突破",
+    "partitions": {
+      "p1": [
+        233,
+        147,
+        229,
+        120
+      ],
+      "p2": [
+        566,
+        148,
+        237,
+        115
+      ],
+      "p3": [
+        900,
+        147,
+        222,
+        116
+      ],
+      "p4": [
+        236,
+        283,
+        229,
+        124
+      ],
+      "p5": [
+        564,
+        280,
+        237,
+        120
+      ],
+      "p6": [
+        900,
+        282,
+        222,
+        120
+      ],
+      "p7": [
+        233,
+        416,
+        236,
+        121
+      ],
+      "p8": [
+        567,
+        413,
+        230,
+        124
+      ],
+      "p9": [
+        900,
+        418,
+        222,
+        116
+      ]
+    }
+  }
+}

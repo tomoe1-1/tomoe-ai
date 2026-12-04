@@ -1,0 +1,607 @@
+{
+  "conf_threshold": 0.7,
+  "criteria": {
+    "READY": {
+      "precision_min": 0.99,
+      "coverage_min": 0.5
+    },
+    "PARTIAL": {
+      "precision_min": 0.95,
+      "coverage_min": 0.3
+    }
+  },
+  "min_episodes": 5,
+  "max_ece": 0.15,
+  "overall": {
+    "n": 1279,
+    "top1": 0.8014,
+    "macro_top1": 0.8178,
+    "precision_at_conf": 0.9148,
+    "coverage_at_conf": 0.7889,
+    "ece": 0.0509,
+    "unknown_labels": 94
+  },
+  "certified": 5,
+  "eligible": 1,
+  "tasks": {
+    "AbyssShadows": {
+      "name": "狭间暗域",
+      "verdict": "THIN",
+      "n": 8,
+      "episodes": 2,
+      "top1": 1.0,
+      "precision": 1.0,
+      "coverage": 0.75,
+      "precision_wilson_low": 0.6097,
+      "safe_n": 6
+    },
+    "ActivityShikigami": {
+      "name": "当期爬塔",
+      "verdict": "NO_DATA",
+      "n": 0,
+      "episodes": 0,
+      "top1": null,
+      "precision": null,
+      "coverage": null
+    },
+    "AreaBoss": {
+      "name": "地域鬼王",
+      "verdict": "READY",
+      "n": 50,
+      "episodes": 2,
+      "top1": 0.96,
+      "precision": 1.0,
+      "coverage": 0.8,
+      "precision_wilson_low": 0.9124,
+      "safe_n": 40
+    },
+    "AutoCheckinBigGod": {
+      "name": "大神签到",
+      "verdict": "NO_DATA",
+      "n": 0,
+      "episodes": 0,
+      "top1": null,
+      "precision": null,
+      "coverage": null
+    },
+    "BondlingFairyland": {
+      "name": "契灵之境",
+      "verdict": "NO_DATA",
+      "n": 0,
+      "episodes": 0,
+      "top1": null,
+      "precision": null,
+      "coverage": null
+    },
+    "Chess": {
+      "name": "百鬼棋局",
+      "verdict": "NEEDS_WORK",
+      "n": 259,
+      "episodes": 2,
+      "top1": 0.5174,
+      "precision": 0.7239,
+      "coverage": 0.6293,
+      "precision_wilson_low": 0.6507,
+      "safe_n": 163
+    },
+    "CollectiveMissions": {
+      "name": "集体任务",
+      "verdict": "NO_DATA",
+      "n": 0,
+      "episodes": 0,
+      "top1": null,
+      "precision": null,
+      "coverage": null
+    },
+    "DailyTrifles": {
+      "name": "每日琐事",
+      "verdict": "NO_DATA",
+      "n": 0,
+      "episodes": 0,
+      "top1": null,
+      "precision": null,
+      "coverage": null
+    },
+    "Delegation": {
+      "name": "式神委派",
+      "verdict": "THIN",
+      "n": 15,
+      "episodes": 2,
+      "top1": 0.6,
+      "precision": 1.0,
+      "coverage": 0.4,
+      "precision_wilson_low": 0.6097,
+      "safe_n": 6
+    },
+    "DemonEncounter": {
+      "name": "逢魔之时",
+      "verdict": "READY",
+      "n": 41,
+      "episodes": 1,
+      "top1": 0.8049,
+      "precision": 1.0,
+      "coverage": 0.6341,
+      "precision_wilson_low": 0.8713,
+      "safe_n": 26
+    },
+    "DemonRetreat": {
+      "name": "首领退治",
+      "verdict": "NO_DATA",
+      "n": 0,
+      "episodes": 0,
+      "top1": null,
+      "precision": null,
+      "coverage": null
+    },
+    "Dokan": {
+      "name": "道馆",
+      "verdict": "NO_DATA",
+      "n": 0,
+      "episodes": 0,
+      "top1": null,
+      "precision": null,
+      "coverage": null
+    },
+    "DraftDuel": {
+      "name": "协同对弈",
+      "verdict": "THIN",
+      "n": 23,
+      "episodes": 1,
+      "top1": 0.6087,
+      "precision": 0.7778,
+      "coverage": 0.3913,
+      "precision_wilson_low": 0.4526,
+      "safe_n": 9
+    },
+    "Duel": {
+      "name": "斗技",
+      "verdict": "NO_DATA",
+      "n": 0,
+      "episodes": 0,
+      "top1": null,
+      "precision": null,
+      "coverage": null
+    },
+    "DyeTrials": {
+      "name": "灵染试炼",
+      "verdict": "NO_DATA",
+      "n": 0,
+      "episodes": 0,
+      "top1": null,
+      "precision": null,
+      "coverage": null
+    },
+    "EternitySea": {
+      "name": "永生之海",
+      "verdict": "NO_DATA",
+      "n": 0,
+      "episodes": 0,
+      "top1": null,
+      "precision": null,
+      "coverage": null
+    },
+    "EvoZone": {
+      "name": "觉醒副本",
+      "verdict": "NO_DATA",
+      "n": 0,
+      "episodes": 0,
+      "top1": null,
+      "precision": null,
+      "coverage": null
+    },
+    "ExperienceYoukai": {
+      "name": "经验妖怪",
+      "verdict": "NO_DATA",
+      "n": 0,
+      "episodes": 0,
+      "top1": null,
+      "precision": null,
+      "coverage": null
+    },
+    "Exploration": {
+      "name": "探索",
+      "verdict": "NO_DATA",
+      "n": 0,
+      "episodes": 0,
+      "top1": null,
+      "precision": null,
+      "coverage": null
+    },
+    "FallenSun": {
+      "name": "日轮之陨",
+      "verdict": "NO_DATA",
+      "n": 0,
+      "episodes": 0,
+      "top1": null,
+      "precision": null,
+      "coverage": null
+    },
+    "FindJade": {
+      "name": "寻找协作任务",
+      "verdict": "NO_DATA",
+      "n": 0,
+      "episodes": 0,
+      "top1": null,
+      "precision": null,
+      "coverage": null
+    },
+    "FloatParade": {
+      "name": "花车巡游",
+      "verdict": "NO_DATA",
+      "n": 0,
+      "episodes": 0,
+      "top1": null,
+      "precision": null,
+      "coverage": null
+    },
+    "FrogBoss": {
+      "name": "对弈竞猜",
+      "verdict": "NO_DATA",
+      "n": 0,
+      "episodes": 0,
+      "top1": null,
+      "precision": null,
+      "coverage": null
+    },
+    "GlobalGame": {
+      "name": "全局配置",
+      "verdict": "NO_DATA",
+      "n": 0,
+      "episodes": 0,
+      "top1": null,
+      "precision": null,
+      "coverage": null
+    },
+    "GoldYoukai": {
+      "name": "金币妖怪",
+      "verdict": "THIN",
+      "n": 15,
+      "episodes": 1,
+      "top1": 0.9333,
+      "precision": 1.0,
+      "coverage": 0.7333,
+      "precision_wilson_low": 0.7412,
+      "safe_n": 11
+    },
+    "GoryouRealm": {
+      "name": "御灵之境",
+      "verdict": "NO_DATA",
+      "n": 0,
+      "episodes": 0,
+      "top1": null,
+      "precision": null,
+      "coverage": null
+    },
+    "GuguArtStudio": {
+      "name": "呱呱画室",
+      "verdict": "NO_DATA",
+      "n": 0,
+      "episodes": 0,
+      "top1": null,
+      "precision": null,
+      "coverage": null
+    },
+    "GuildActivityMonitor": {
+      "name": "寮活动监控",
+      "verdict": "NO_DATA",
+      "n": 0,
+      "episodes": 0,
+      "top1": null,
+      "precision": null,
+      "coverage": null
+    },
+    "GuildBanquet": {
+      "name": "寮宴会",
+      "verdict": "NO_DATA",
+      "n": 0,
+      "episodes": 0,
+      "top1": null,
+      "precision": null,
+      "coverage": null
+    },
+    "HeroTest": {
+      "name": "英杰试炼",
+      "verdict": "NO_DATA",
+      "n": 0,
+      "episodes": 0,
+      "top1": null,
+      "precision": null,
+      "coverage": null
+    },
+    "Hunt": {
+      "name": "狩猎战",
+      "verdict": "THIN",
+      "n": 13,
+      "episodes": 2,
+      "top1": 0.9231,
+      "precision": 1.0,
+      "coverage": 0.4615,
+      "precision_wilson_low": 0.6097,
+      "safe_n": 6
+    },
+    "Hyakkiyakou": {
+      "name": "百鬼夜行",
+      "verdict": "NO_DATA",
+      "n": 0,
+      "episodes": 0,
+      "top1": null,
+      "precision": null,
+      "coverage": null
+    },
+    "KekkaiActivation": {
+      "name": "结界挂卡",
+      "verdict": "READY",
+      "n": 33,
+      "episodes": 2,
+      "top1": 0.9091,
+      "precision": 1.0,
+      "coverage": 0.6364,
+      "precision_wilson_low": 0.8454,
+      "safe_n": 21
+    },
+    "KekkaiUtilize": {
+      "name": "结界蹭卡",
+      "verdict": "READY",
+      "n": 36,
+      "episodes": 2,
+      "top1": 0.8611,
+      "precision": 1.0,
+      "coverage": 0.7222,
+      "precision_wilson_low": 0.8713,
+      "safe_n": 26
+    },
+    "KittyShop": {
+      "name": "猫咪铺子",
+      "verdict": "NO_DATA",
+      "n": 0,
+      "episodes": 0,
+      "top1": null,
+      "precision": null,
+      "coverage": null
+    },
+    "LBS": {
+      "name": "LBS鬼王",
+      "verdict": "NO_DATA",
+      "n": 0,
+      "episodes": 0,
+      "top1": null,
+      "precision": null,
+      "coverage": null
+    },
+    "MartialArts": {
+      "name": "武道大会",
+      "verdict": "NO_DATA",
+      "n": 0,
+      "episodes": 0,
+      "top1": null,
+      "precision": null,
+      "coverage": null
+    },
+    "MemoryScrolls": {
+      "name": "绘卷",
+      "verdict": "NO_DATA",
+      "n": 0,
+      "episodes": 0,
+      "top1": null,
+      "precision": null,
+      "coverage": null
+    },
+    "MetaDemon": {
+      "name": "超鬼王",
+      "verdict": "NO_DATA",
+      "n": 0,
+      "episodes": 0,
+      "top1": null,
+      "precision": null,
+      "coverage": null
+    },
+    "MomentActivity": {
+      "name": "拾此一瞬",
+      "verdict": "NO_DATA",
+      "n": 0,
+      "episodes": 0,
+      "top1": null,
+      "precision": null,
+      "coverage": null
+    },
+    "Moonlight": {
+      "name": "月华流光",
+      "verdict": "NO_DATA",
+      "n": 0,
+      "episodes": 0,
+      "top1": null,
+      "precision": null,
+      "coverage": null
+    },
+    "MysteryShop": {
+      "name": "神秘商店",
+      "verdict": "NO_DATA",
+      "n": 0,
+      "episodes": 0,
+      "top1": null,
+      "precision": null,
+      "coverage": null
+    },
+    "Nian": {
+      "name": "年兽",
+      "verdict": "THIN",
+      "n": 19,
+      "episodes": 2,
+      "top1": 0.8947,
+      "precision": 0.9333,
+      "coverage": 0.7895,
+      "precision_wilson_low": 0.7018,
+      "safe_n": 15
+    },
+    "Orochi": {
+      "name": "八岐大蛇",
+      "verdict": "NO_DATA",
+      "n": 0,
+      "episodes": 0,
+      "top1": null,
+      "precision": null,
+      "coverage": null
+    },
+    "OrochiMoans": {
+      "name": "御魂悲鸣",
+      "verdict": "NO_DATA",
+      "n": 0,
+      "episodes": 0,
+      "top1": null,
+      "precision": null,
+      "coverage": null
+    },
+    "OtherWorldTwilight": {
+      "name": "彼世逢魔",
+      "verdict": "NO_DATA",
+      "n": 0,
+      "episodes": 0,
+      "top1": null,
+      "precision": null,
+      "coverage": null
+    },
+    "Pets": {
+      "name": "小猫咪",
+      "verdict": "THIN",
+      "n": 14,
+      "episodes": 2,
+      "top1": 0.7857,
+      "precision": 1.0,
+      "coverage": 0.5714,
+      "precision_wilson_low": 0.6756,
+      "safe_n": 8
+    },
+    "Quiz": {
+      "name": "智力竞赛",
+      "verdict": "NO_DATA",
+      "n": 0,
+      "episodes": 0,
+      "top1": null,
+      "precision": null,
+      "coverage": null
+    },
+    "RealmRaid": {
+      "name": "个人突破",
+      "verdict": "NEEDS_WORK",
+      "n": 221,
+      "episodes": 2,
+      "top1": 0.7828,
+      "precision": 0.9222,
+      "coverage": 0.8145,
+      "precision_wilson_low": 0.8737,
+      "safe_n": 180
+    },
+    "RyouToppa": {
+      "name": "寮突破",
+      "verdict": "PARTIAL",
+      "n": 417,
+      "episodes": 13,
+      "top1": 0.9544,
+      "precision": 0.9634,
+      "coverage": 0.9832,
+      "precision_wilson_low": 0.9405,
+      "safe_n": 410
+    },
+    "Secret": {
+      "name": "秘闻副本",
+      "verdict": "NO_DATA",
+      "n": 0,
+      "episodes": 0,
+      "top1": null,
+      "precision": null,
+      "coverage": null
+    },
+    "SixRealms": {
+      "name": "六道之门",
+      "verdict": "NO_DATA",
+      "n": 0,
+      "episodes": 0,
+      "top1": null,
+      "precision": null,
+      "coverage": null
+    },
+    "Sougenbi": {
+      "name": "业原火",
+      "verdict": "THIN",
+      "n": 11,
+      "episodes": 1,
+      "top1": 0.7273,
+      "precision": 0.8571,
+      "coverage": 0.6364,
+      "precision_wilson_low": 0.4869,
+      "safe_n": 7
+    },
+    "SoulsTidy": {
+      "name": "御魂整理",
+      "verdict": "THIN",
+      "n": 14,
+      "episodes": 1,
+      "top1": 0.7857,
+      "precision": 0.8571,
+      "coverage": 0.5,
+      "precision_wilson_low": 0.4869,
+      "safe_n": 7
+    },
+    "Tako": {
+      "name": "石距",
+      "verdict": "NO_DATA",
+      "n": 0,
+      "episodes": 0,
+      "top1": null,
+      "precision": null,
+      "coverage": null
+    },
+    "TalismanPass": {
+      "name": "花合战",
+      "verdict": "THIN",
+      "n": 14,
+      "episodes": 2,
+      "top1": 0.8571,
+      "precision": 0.8571,
+      "coverage": 1.0,
+      "precision_wilson_low": 0.6006,
+      "safe_n": 14
+    },
+    "TrueOrochi": {
+      "name": "真八岐大蛇",
+      "verdict": "NO_DATA",
+      "n": 0,
+      "episodes": 0,
+      "top1": null,
+      "precision": null,
+      "coverage": null
+    },
+    "WantedQuests": {
+      "name": "悬赏封印",
+      "verdict": "NEEDS_WORK",
+      "n": 76,
+      "episodes": 5,
+      "top1": 0.8158,
+      "precision": 0.9074,
+      "coverage": 0.7105,
+      "precision_wilson_low": 0.8009,
+      "safe_n": 54
+    },
+    "WeeklyPurchase": {
+      "name": "每周购买",
+      "verdict": "NO_DATA",
+      "n": 0,
+      "episodes": 0,
+      "top1": null,
+      "precision": null,
+      "coverage": null
+    },
+    "WeeklyTrifles": {
+      "name": "每周琐事",
+      "verdict": "NO_DATA",
+      "n": 0,
+      "episodes": 0,
+      "top1": null,
+      "precision": null,
+      "coverage": null
+    }
+  },
+  "generated_at": "2026-10-25T22:42:34",
+  "experiment": "run-cycle0330-20261025-221816",
+  "role": "test"
+}

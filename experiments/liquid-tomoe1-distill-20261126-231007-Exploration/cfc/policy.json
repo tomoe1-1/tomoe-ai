@@ -1,0 +1,203 @@
+{
+  "format_version": 1,
+  "mode": "shadow_only",
+  "execute": false,
+  "kind": "cfc",
+  "hidden": 96,
+  "feature_dim": 50,
+  "n_labels": 12,
+  "featurizer": {
+    "vocabs": {
+      "task": [
+        "__none__",
+        "Exploration"
+      ],
+      "page": [
+        "__none__",
+        "page_main",
+        "page_exploration",
+        "page_battle_prepare",
+        "page_reward",
+        "page_battle_result"
+      ],
+      "context": [
+        "__none__",
+        "Exploration|page_main",
+        "Exploration|page_exploration",
+        "Exploration|page_battle_prepare",
+        "Exploration|page_reward",
+        "Exploration|page_battle_result"
+      ],
+      "nav_goal": [
+        "__none__"
+      ],
+      "prev_target": [
+        "__none__",
+        "PAGE_MAIN_GOTO_EXPLORATION",
+        "RES_E_EXPLORATION_OPEN",
+        "RES_E_EXPLORATION_CLICK",
+        "HIGHLIGHT_LIGHT1",
+        "GB_PREPARE_HIGHLIGHT",
+        "SETTLEMENT_RESULT_CONTINUE",
+        "PAGE_EXPLORATION_GOTO_AWAKE_ZONE",
+        "PAGE_EXPLORATION_GOTO_SOUL_ZONE",
+        "PAGE_EXPLORATION_GOTO_REALM_RAID"
+      ],
+      "label": [
+        "__none__",
+        "click:PAGE_MAIN_GOTO_EXPLORATION",
+        "click:RES_E_EXPLORATION_OPEN",
+        "click:RES_E_EXPLORATION_CLICK",
+        "click:HIGHLIGHT_LIGHT1",
+        "click:GB_PREPARE_HIGHLIGHT",
+        "click:SETTLEMENT_RESULT_CONTINUE",
+        "click:UI_UI_BACK_BLUE",
+        "click:PAGE_EXPLORATION_GOTO_AWAKE_ZONE",
+        "click:PAGE_EXPLORATION_GOTO_SOUL_ZONE",
+        "click:PAGE_EXPLORATION_GOTO_REALM_RAID",
+        "click:I_UI_BACK_YELLOW"
+      ],
+      "battle_bucket": [
+        "__none__",
+        "b0",
+        "b1",
+        "b2",
+        "b3",
+        "b4",
+        "b5",
+        "b6",
+        "b7",
+        "b8",
+        "b9",
+        "b10",
+        "b11",
+        "b12"
+      ]
+    },
+    "alias_map": {
+      "MAIN17_MAIN_GOTO_EXPLORATION_17": "PAGE_MAIN_GOTO_EXPLORATION"
+    },
+    "drop": [
+      "chip_round",
+      "has_chip",
+      "has_ocr",
+      "nav_goal",
+      "ocr_miss_in_page",
+      "ocr_value"
+    ]
+  },
+  "time_config": {
+    "min_delta_s": 0.01,
+    "max_delta_s": 60.0,
+    "first_delta_s": 1.0,
+    "reset_gap_s": 300.0,
+    "scale_s": 1.0
+  },
+  "temperature": 0.9229203318202797,
+  "weights_sha256": "3a3d95f43ca204bdf66c527d73f7d9401924f7c3f763a074a4046ba892991cf2",
+  "data": {
+    "tasks": [
+      "Exploration"
+    ],
+    "snapshot_path": "F:\\tomoe-ai\\datasets\\tomoe1-distill-20261126-231007",
+    "instances": [
+      "2026-11-21_tomoe1distill.txt",
+      "2026-11-22_tomoe1distill.txt",
+      "2026-11-23_tomoe1distill.txt",
+      "2026-11-24_tomoe1distill.txt",
+      "2026-11-25_tomoe1distill.txt",
+      "2026-11-26_tomoe1distill.txt"
+    ],
+    "snapshot_id": "tomoe1-distill-20261126-231007",
+    "snapshot_content_sha256": "edc8e97023d424abd81c9b6766cbe3ba062418f95952295d30f540b4e7fc72aa",
+    "days": {
+      "train": [
+        "2026-11-21",
+        "2026-11-22",
+        "2026-11-23",
+        "2026-11-24"
+      ],
+      "val": [
+        "2026-11-25"
+      ],
+      "test": [
+        "2026-11-26"
+      ]
+    },
+    "episodes": {
+      "train": [
+        "2026-11-21_tomoe1distill.txt|Exploration|2026-11-21T09:29:59.218000",
+        "2026-11-21_tomoe1distill.txt|Exploration|2026-11-21T09:30:34.266000",
+        "2026-11-21_tomoe1distill.txt|Exploration|2026-11-21T09:31:04.068000",
+        "2026-11-21_tomoe1distill.txt|Exploration|2026-11-21T09:31:32.874000",
+        "2026-11-21_tomoe1distill.txt|Exploration|2026-11-21T09:32:02.400000",
+        "2026-11-21_tomoe1distill.txt|Exploration|2026-11-21T09:32:45.289000",
+        "2026-11-22_tomoe1distill.txt|Exploration|2026-11-22T09:29:12.031000",
+        "2026-11-22_tomoe1distill.txt|Exploration|2026-11-22T09:29:46.682000",
+        "2026-11-22_tomoe1distill.txt|Exploration|2026-11-22T09:30:18.517000",
+        "2026-11-22_tomoe1distill.txt|Exploration|2026-11-22T09:30:41.181000",
+        "2026-11-22_tomoe1distill.txt|Exploration|2026-11-22T09:31:04.744000",
+        "2026-11-22_tomoe1distill.txt|Exploration|2026-11-22T09:31:41.826000",
+        "2026-11-23_tomoe1distill.txt|Exploration|2026-11-23T09:29:30.215000",
+        "2026-11-23_tomoe1distill.txt|Exploration|2026-11-23T09:30:11.195000",
+        "2026-11-23_tomoe1distill.txt|Exploration|2026-11-23T09:30:39.114000",
+        "2026-11-23_tomoe1distill.txt|Exploration|2026-11-23T09:30:52.930000",
+        "2026-11-23_tomoe1distill.txt|Exploration|2026-11-23T09:31:31.884000",
+        "2026-11-23_tomoe1distill.txt|Exploration|2026-11-23T09:32:13.047000",
+        "2026-11-24_tomoe1distill.txt|Exploration|2026-11-24T09:29:56.562000",
+        "2026-11-24_tomoe1distill.txt|Exploration|2026-11-24T09:30:37.681000",
+        "2026-11-24_tomoe1distill.txt|Exploration|2026-11-24T09:31:13.197000",
+        "2026-11-24_tomoe1distill.txt|Exploration|2026-11-24T09:31:29.035000",
+        "2026-11-24_tomoe1distill.txt|Exploration|2026-11-24T09:32:04.584000",
+        "2026-11-24_tomoe1distill.txt|Exploration|2026-11-24T09:32:49.712000"
+      ],
+      "val": [
+        "2026-11-25_tomoe1distill.txt|Exploration|2026-11-25T09:39:03.718000",
+        "2026-11-25_tomoe1distill.txt|Exploration|2026-11-25T09:39:43.823000",
+        "2026-11-25_tomoe1distill.txt|Exploration|2026-11-25T09:40:15.916000",
+        "2026-11-25_tomoe1distill.txt|Exploration|2026-11-25T09:40:39.454000",
+        "2026-11-25_tomoe1distill.txt|Exploration|2026-11-25T09:41:09.505000",
+        "2026-11-25_tomoe1distill.txt|Exploration|2026-11-25T09:41:41.039000",
+        "2026-11-25_tomoe1distill.txt|Exploration|2026-11-25T09:42:17.450000",
+        "2026-11-25_tomoe1distill.txt|Exploration|2026-11-25T09:42:40.646000"
+      ],
+      "test": [
+        "2026-11-26_tomoe1distill.txt|Exploration|2026-11-26T10:57:11.958000",
+        "2026-11-26_tomoe1distill.txt|Exploration|2026-11-26T10:57:46.281000",
+        "2026-11-26_tomoe1distill.txt|Exploration|2026-11-26T10:58:17.550000",
+        "2026-11-26_tomoe1distill.txt|Exploration|2026-11-26T10:58:44.252000",
+        "2026-11-26_tomoe1distill.txt|Exploration|2026-11-26T10:59:20.589000",
+        "2026-11-26_tomoe1distill.txt|Exploration|2026-11-26T11:00:03.886000",
+        "2026-11-26_tomoe1distill.txt|Exploration|2026-11-26T11:00:44.188000",
+        "2026-11-26_tomoe1distill.txt|Exploration|2026-11-26T11:00:57.369000",
+        "2026-11-26_tomoe1distill.txt|Exploration|2026-11-26T11:01:20.787000",
+        "2026-11-26_tomoe1distill.txt|Exploration|2026-11-26T11:01:49.844000",
+        "2026-11-26_tomoe1distill.txt|Exploration|2026-11-26T11:02:25.547000",
+        "2026-11-26_tomoe1distill.txt|Exploration|2026-11-26T11:02:41.856000",
+        "2026-11-26_tomoe1distill.txt|Exploration|2026-11-26T11:03:16.451000",
+        "2026-11-26_tomoe1distill.txt|Exploration|2026-11-26T11:03:52.338000",
+        "2026-11-26_tomoe1distill.txt|Exploration|2026-11-26T11:04:21.916000",
+        "2026-11-26_tomoe1distill.txt|Exploration|2026-11-26T11:04:39.455000",
+        "2026-11-26_tomoe1distill.txt|Exploration|2026-11-26T11:05:16.100000",
+        "2026-11-26_tomoe1distill.txt|Exploration|2026-11-26T11:05:49.522000",
+        "2026-11-26_tomoe1distill.txt|Exploration|2026-11-26T11:06:26.685000",
+        "2026-11-26_tomoe1distill.txt|Exploration|2026-11-26T11:06:51.790000",
+        "2026-11-26_tomoe1distill.txt|Exploration|2026-11-26T11:07:24.034000",
+        "2026-11-26_tomoe1distill.txt|Exploration|2026-11-26T11:07:53.068000",
+        "2026-11-26_tomoe1distill.txt|Exploration|2026-11-26T11:08:18.804000",
+        "2026-11-26_tomoe1distill.txt|Exploration|2026-11-26T11:08:31.724000"
+      ]
+    },
+    "code_sha256": "b3f417222e41698bda7d480f5968e5b17088f17e8346f6f9a3f4d683c72f914d",
+    "seed": 0,
+    "training_identity": "13bb28be06ebd1aba1d422ac464338172db04999ef93fa98f32d9e1041bf433f",
+    "training_identity_version": 2,
+    "best_epoch": 11,
+    "confidence": 0.85,
+    "cadence": "one pre-action observation per actual controller decision"
+  },
+  "arch": "v3",
+  "dropout": 0.15,
+  "cfc_mode": "no_gate",
+  "backbone_layers": 2
+}

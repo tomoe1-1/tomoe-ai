@@ -1,0 +1,40 @@
+{
+ "value_test": {
+  "accuracy": 0.3559322033898305,
+  "brier": 0.5671925286541345,
+  "mean_pred_win": 0.9274893230483731,
+  "mean_pred_loss": 0.9276316208581027
+ },
+ "value_train": {
+  "accuracy": 0.9438961038961039,
+  "brier": 0.04692047952111291,
+  "mean_pred_win": 0.927728482909197,
+  "mean_pred_loss": 0.1901077643880601
+ },
+ "policy_test": {
+  "top1": 0.8461538461538461,
+  "per_class": {
+   "buy": 0.8364,
+   "refresh": 0.125,
+   "level_up": 1.0,
+   "deploy": 1.0,
+   "bean": 0.6667
+  },
+  "macro": 0.72562
+ },
+ "policy_train": {
+  "top1": 0.8929133858267716,
+  "per_class": {
+   "buy": 0.8791,
+   "refresh": 0.6795,
+   "level_up": 0.9829,
+   "deploy": 0.9024,
+   "equip_soul": 1.0,
+   "bean": 1.0
+  },
+  "macro": 0.9073166666666667
+ },
+ "degenerate": false,
+ "policy_source": "all_fallback",
+ "policy_n": 564
+}

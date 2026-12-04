@@ -1,0 +1,223 @@
+{
+  "format_version": 1,
+  "mode": "shadow_only",
+  "execute": false,
+  "kind": "cfc",
+  "hidden": 128,
+  "feature_dim": 53,
+  "n_labels": 13,
+  "featurizer": {
+    "vocabs": {
+      "task": [
+        "__none__",
+        "Nian"
+      ],
+      "page": [
+        "__none__",
+        "page_main",
+        "page_team",
+        "page_battle_prepare",
+        "page_battle_result",
+        "page_reward"
+      ],
+      "context": [
+        "__none__",
+        "Nian|page_main",
+        "Nian|page_team",
+        "Nian|page_battle_prepare",
+        "Nian|page_battle_result",
+        "Nian|page_reward"
+      ],
+      "nav_goal": [
+        "__none__",
+        "page_team",
+        "PAGE_TEAM",
+        "page_main"
+      ],
+      "prev_target": [
+        "__none__",
+        "PAGE_MAIN_GOTO_TEAM",
+        "Click",
+        "GR_GR_AUTO_MATCH",
+        "clic_safe",
+        "GB_PREPARE_HIGHLIGHT",
+        "SETTLEMENT_RESULT_CONTINUE",
+        "GB_BUFF_1",
+        "NIAN_N_WAITING",
+        "GI_BACK_YELLOW"
+      ],
+      "label": [
+        "__none__",
+        "click:PAGE_MAIN_GOTO_TEAM",
+        "click:Click",
+        "click:GR_GR_AUTO_MATCH",
+        "click:clic_safe",
+        "click:GB_PREPARE_HIGHLIGHT",
+        "click:SETTLEMENT_RESULT_CONTINUE",
+        "click:GB_BUFF_1",
+        "swipe:None",
+        "click:UI_UI_BACK_YELLOW",
+        "click:NIAN_N_WAITING",
+        "click:UI_UI_CONFIRM_V2",
+        "click:GI_BACK_YELLOW"
+      ],
+      "battle_bucket": [
+        "__none__",
+        "b0",
+        "b1",
+        "b2",
+        "b3",
+        "b4",
+        "b5",
+        "b6",
+        "b7",
+        "b8",
+        "b9",
+        "b10",
+        "b11",
+        "b12"
+      ]
+    },
+    "alias_map": {
+      "MAIN17_MAIN_GOTO_TEAM_17": "PAGE_MAIN_GOTO_TEAM"
+    },
+    "drop": [
+      "chip_round",
+      "has_chip",
+      "has_ocr",
+      "nav_goal",
+      "ocr_miss_in_page",
+      "ocr_value"
+    ]
+  },
+  "time_config": {
+    "min_delta_s": 0.01,
+    "max_delta_s": 60.0,
+    "first_delta_s": 1.0,
+    "reset_gap_s": 300.0,
+    "scale_s": 1.0
+  },
+  "temperature": 0.9000000000000004,
+  "weights_sha256": "d43b182dc513b53fe4e6c65f3153a5b43361847cc317110ace9007b2ecdce31d",
+  "data": {
+    "tasks": [
+      "Nian"
+    ],
+    "snapshot_path": "F:\\tomoe-ai\\datasets\\snap-2026-11-27-4d35c566",
+    "instances": [
+      "tomoe2"
+    ],
+    "snapshot_id": "snap-2026-11-27-4d35c566",
+    "snapshot_content_sha256": "4d35c56600fb774382af02f330c33dcacca004839bd5c707878890fa03d499ac",
+    "days": {
+      "train": [
+        "2026-10-20",
+        "2026-10-21",
+        "2026-10-22",
+        "2026-10-24",
+        "2026-10-25",
+        "2026-10-30",
+        "2026-11-03",
+        "2026-11-04",
+        "2026-11-05",
+        "2026-11-06",
+        "2026-11-07",
+        "2026-11-08",
+        "2026-11-09",
+        "2026-11-10",
+        "2026-11-11"
+      ],
+      "val": [
+        "2026-11-12",
+        "2026-11-13",
+        "2026-11-15",
+        "2026-11-16",
+        "2026-11-17"
+      ],
+      "test": [
+        "2026-11-19",
+        "2026-11-20",
+        "2026-11-21",
+        "2026-11-22",
+        "2026-11-23",
+        "2026-11-24",
+        "2026-11-25",
+        "2026-11-26",
+        "2026-11-27"
+      ]
+    },
+    "episodes": {
+      "train": [
+        "2026-10-20_tomoe2.txt|Nian|2026-10-20T12:18:45.748000",
+        "2026-10-21_tomoe2.txt|Nian|2026-10-21T04:06:03.541000",
+        "2026-10-21_tomoe2.txt|Nian|2026-10-21T19:24:09.088000",
+        "2026-10-22_tomoe2.txt|Nian|2026-10-22T00:54:27.833000",
+        "2026-10-22_tomoe2.txt|Nian|2026-10-22T09:56:53.092000",
+        "2026-10-22_tomoe2.txt|Nian|2026-10-22T16:24:54.692000",
+        "2026-10-24_tomoe2.txt|Nian|2026-10-24T19:23:08.294000",
+        "2026-10-25_tomoe2.txt|Nian|2026-10-25T19:24:04.540000",
+        "2026-10-30_tomoe2.txt|Nian|2026-10-30T13:37:38.682000",
+        "2026-11-03_tomoe2.txt|Nian|2026-11-03T14:05:04.297000",
+        "2026-11-04_tomoe2.txt|Nian|2026-11-04T14:05:06.670000",
+        "2026-11-05_tomoe2.txt|Nian|2026-11-05T22:57:31.185000",
+        "2026-11-06_tomoe2.txt|Nian|2026-11-06T00:11:53.251000",
+        "2026-11-07_tomoe2.txt|Nian|2026-11-07T00:11:57.072000",
+        "2026-11-08_tomoe2.txt|Nian|2026-11-08T00:11:59.829000",
+        "2026-11-09_tomoe2.txt|Nian|2026-11-09T12:05:25.522000",
+        "2026-11-10_tomoe2.txt|Nian|2026-11-10T12:05:27.243000",
+        "2026-11-11_tomoe2.txt|Nian|2026-11-11T12:16:21.989000"
+      ],
+      "val": [
+        "2026-11-12_tomoe2.txt|Nian|2026-11-12T12:39:44.429000",
+        "2026-11-13_tomoe2.txt|Nian|2026-11-13T12:42:19.771000",
+        "2026-11-15_tomoe2.txt|Nian|2026-11-15T13:13:34.618000",
+        "2026-11-16_tomoe2.txt|Nian|2026-11-16T13:14:30.657000",
+        "2026-11-17_tomoe2.txt|Nian|2026-11-17T13:14:36.203000"
+      ],
+      "test": [
+        "2026-11-19_tomoe2.txt|Nian|2026-11-19T13:42:03.657000",
+        "2026-11-20_tomoe2.txt|Nian|2026-11-20T13:42:15.260000",
+        "2026-11-21_tomoe2.txt|Nian|2026-11-21T14:17:50.383000",
+        "2026-11-22_tomoe2.txt|Nian|2026-11-22T16:20:18.331000",
+        "2026-11-23_tomoe2.txt|Nian|2026-11-23T22:21:44.389000",
+        "2026-11-24_tomoe2.txt|Nian|2026-11-24T22:23:18.762000",
+        "2026-11-25_tomoe2.txt|Nian|2026-11-25T22:23:32.413000",
+        "2026-11-26_tomoe2.txt|Nian|2026-11-26T23:09:02.624000",
+        "2026-11-27_tomoe2.txt|Nian|2026-11-27T09:17:32.214000"
+      ]
+    },
+    "code_sha256": "b3f417222e41698bda7d480f5968e5b17088f17e8346f6f9a3f4d683c72f914d",
+    "seed": 6,
+    "training_identity": "fa912e7fbcbf0b604ce40b2b400415206b5e48b39899dd9dfb4cd85e71ac110d",
+    "training_identity_version": 2,
+    "best_epoch": 5,
+    "confidence": 0.85,
+    "cadence": "one pre-action observation per actual controller decision"
+  },
+  "arch": "v3_ens",
+  "cfc_mode": "ensemble",
+  "ensemble_members": [
+    {
+      "kind": "cfc",
+      "hidden": 96,
+      "arch": "v3",
+      "dropout": 0.22,
+      "cfc_mode": "no_gate",
+      "backbone_layers": 2,
+      "temperature": 0.9000000000000029,
+      "weight": 0.5,
+      "source_run": "liquid-opt-r18-20261127-094029-v3_nogate_cal-s6-Nian"
+    },
+    {
+      "kind": "cfc",
+      "hidden": 128,
+      "arch": "v3",
+      "dropout": 0.15,
+      "cfc_mode": "no_gate",
+      "backbone_layers": 2,
+      "temperature": 0.9000000000000005,
+      "weight": 0.5,
+      "source_run": "liquid-opt-r18-20261127-094029-v3_nogate_deep-s6-Nian"
+    }
+  ]
+}

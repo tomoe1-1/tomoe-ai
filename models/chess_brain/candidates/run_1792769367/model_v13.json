@@ -1,0 +1,103 @@
+{
+ "value_test": {
+  "accuracy": 0.661025641025641,
+  "brier": 0.2833748488391974,
+  "mean_pred_win": 0.1482079163547721,
+  "mean_pred_loss": 0.19399289204216402
+ },
+ "value_train": {
+  "accuracy": 0.7198086887206058,
+  "brier": 0.17877434609868895,
+  "mean_pred_win": 0.5096512050751848,
+  "mean_pred_loss": 0.29829804264437143
+ },
+ "policy_test": {
+  "top1": 0.8,
+  "per_class": {
+   "buy": 1.0,
+   "level_up": 0.7402
+  },
+  "macro": 0.8701
+ },
+ "policy_train": {
+  "top1": 0.9972972972972973,
+  "per_class": {
+   "buy": 1.0,
+   "refresh": 1.0,
+   "level_up": 1.0,
+   "deploy": 0.975,
+   "equip_soul": 1.0,
+   "bean": 1.0
+  },
+  "macro": 0.9958333333333332
+ },
+ "degenerate": false,
+ "policy_source": "confirmed",
+ "policy_n": 295,
+ "lineups": [
+  "arakawa",
+  "changshi",
+  "dajiangshan",
+  "haiguo",
+  "hanfrost",
+  "huixiang",
+  "huyao",
+  "liudao",
+  "liuhuo",
+  "mingfu",
+  "pinganjing",
+  "qijiaoshan",
+  "yinian"
+ ],
+ "policy": {
+  "enabled": true
+ },
+ "split": {
+  "protocol": "bounded_games_v1",
+  "train_game_ids": [
+   "chess-0f92239a90507ef494c91bbf",
+   "chess-0f9837dd5933dc055bdf3d58",
+   "chess-155ba69576c760e8851eacd9",
+   "chess-16f5b7b46eb3f0dfaa89ce16",
+   "chess-31366db9e48a80705672e0dd",
+   "chess-3a18356694cb4e02f4ef6052",
+   "chess-3f0a6a29b82b960cbf2a3e0b",
+   "chess-425a01c85e845a9ffb768c23",
+   "chess-48fce650941472900f556e7d",
+   "chess-4bdc6d4dff5ea0d469d9cbbe",
+   "chess-502ed39923b589cb06fd1203",
+   "chess-5377465a40bfc724ed460318",
+   "chess-57b982274d38d5cc4bcb9aa7",
+   "chess-694ec8805a9efe7998966b2a",
+   "chess-8883852b8640851fdc536478",
+   "chess-9513eeff899126d00a91cce2",
+   "chess-9bd2f543c02674f29f09d1bb",
+   "chess-a299ba06a11d1700e0d02805",
+   "chess-a31212b5f5a34926c15cd7f3",
+   "chess-ac8b2f0408fb8e98bd711e08",
+   "chess-af6fc0a1f59b68aa1f8b43ab",
+   "chess-bb2e7249590ce9e447a01786",
+   "chess-ce300c3056292235c9775e96",
+   "chess-cf3e3d0ef9caeecf699f49f1",
+   "chess-d2ccda7654b2a6388e08b1f8",
+   "chess-e486d1a57594dd7aaf78f9c1",
+   "chess-e9443c7c2d60cada7d2420c4",
+   "chess-eea1b0bb832aa8fc565405bc",
+   "chess-f546d37ce108b7e46f3166c8"
+  ],
+  "test_game_ids": [
+   "chess-11c18aa0b2efc3b49ffc6684",
+   "chess-1deb79bac7da2e0eac0cdec6",
+   "chess-41488a2ab10e68cb83fa4789",
+   "chess-415225a93d928ed7390aa62f",
+   "chess-4dc7d2a2cbf9d5057c866232",
+   "chess-5d9a47c7e7b1f1150a0c8d94",
+   "chess-92452afe37b7a4e6f639aad2",
+   "chess-a45db09b4fec78e8557305d6",
+   "chess-d73ac61c26dd662f46e0a0ec",
+   "chess-e0ca7fc7ea0c21d01aaab333",
+   "chess-f2a330f23f7872776f5e74b0",
+   "chess-fea8832207ae2b17e8f49817"
+  ]
+ }
+}

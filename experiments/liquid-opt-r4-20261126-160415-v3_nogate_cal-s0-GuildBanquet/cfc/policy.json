@@ -1,0 +1,152 @@
+{
+  "format_version": 1,
+  "mode": "shadow_only",
+  "execute": false,
+  "kind": "cfc",
+  "hidden": 96,
+  "feature_dim": 50,
+  "n_labels": 4,
+  "featurizer": {
+    "vocabs": {
+      "task": [
+        "__none__",
+        "GuildBanquet"
+      ],
+      "page": [
+        "__none__",
+        "page_main",
+        "page_guild",
+        "page_hunt_kirin",
+        "page_town",
+        "page_abyss",
+        "page_shirin"
+      ],
+      "context": [
+        "__none__",
+        "GuildBanquet|page_main",
+        "GuildBanquet|page_guild",
+        "GuildBanquet|page_hunt_kirin",
+        "GuildBanquet|page_town",
+        "GuildBanquet|page_abyss",
+        "GuildBanquet|page_shirin"
+      ],
+      "nav_goal": [
+        "__none__",
+        "page_guild",
+        "page_main",
+        "page_town",
+        "page_shirin"
+      ],
+      "prev_target": [
+        "__none__",
+        "PAGE_MAIN_GOTO_GUILD",
+        "UI_UI_BACK_YELLOW",
+        "PAGE_TOWN_GOTO_MAIN"
+      ],
+      "label": [
+        "__none__",
+        "click:PAGE_MAIN_GOTO_GUILD",
+        "click:UI_UI_BACK_YELLOW",
+        "click:PAGE_TOWN_GOTO_MAIN"
+      ],
+      "battle_bucket": [
+        "__none__",
+        "b0",
+        "b1",
+        "b2",
+        "b3",
+        "b4",
+        "b5",
+        "b6",
+        "b7",
+        "b8",
+        "b9",
+        "b10",
+        "b11",
+        "b12"
+      ]
+    },
+    "alias_map": {
+      "MAIN17_MAIN_GOTO_GUILD_17": "PAGE_MAIN_GOTO_GUILD"
+    },
+    "drop": [
+      "chip_round",
+      "has_chip",
+      "has_ocr",
+      "nav_goal",
+      "ocr_miss_in_page",
+      "ocr_value"
+    ]
+  },
+  "time_config": {
+    "min_delta_s": 0.01,
+    "max_delta_s": 60.0,
+    "first_delta_s": 1.0,
+    "reset_gap_s": 300.0,
+    "scale_s": 1.0
+  },
+  "temperature": 0.9964352616664973,
+  "weights_sha256": "20ce25f7bf9aa0b352cb79a687eab555d948211e66e886d8028ca1d6de2980af",
+  "data": {
+    "tasks": [
+      "GuildBanquet"
+    ],
+    "snapshot_path": "F:\\tomoe-ai\\datasets\\snap-2026-11-26-34c74a44",
+    "instances": [
+      "tomoe2"
+    ],
+    "snapshot_id": "snap-2026-11-26-34c74a44",
+    "snapshot_content_sha256": "34c74a4416bdc7155d4078640ffbde40117714577d6557eb45547838e90528e5",
+    "days": {
+      "train": [
+        "2026-10-21",
+        "2026-10-24",
+        "2026-10-28",
+        "2026-10-31",
+        "2026-11-04"
+      ],
+      "val": [
+        "2026-11-07"
+      ],
+      "test": [
+        "2026-11-11",
+        "2026-11-14",
+        "2026-11-18",
+        "2026-11-21",
+        "2026-11-25"
+      ]
+    },
+    "episodes": {
+      "train": [
+        "2026-10-21_tomoe2.txt|GuildBanquet|2026-10-21T04:16:45.265000",
+        "2026-10-21_tomoe2.txt|GuildBanquet|2026-10-21T19:34:56.560000",
+        "2026-10-21_tomoe2.txt|GuildBanquet|2026-10-21T20:02:25.705000",
+        "2026-10-24_tomoe2.txt|GuildBanquet|2026-10-24T21:31:15.030000",
+        "2026-10-28_tomoe2.txt|GuildBanquet|2026-10-28T22:29:12.310000",
+        "2026-10-31_tomoe2.txt|GuildBanquet|2026-10-31T20:00:10.025000",
+        "2026-11-04_tomoe2.txt|GuildBanquet|2026-11-04T20:00:03.471000"
+      ],
+      "val": [
+        "2026-11-07_tomoe2.txt|GuildBanquet|2026-11-07T21:31:05.004000"
+      ],
+      "test": [
+        "2026-11-11_tomoe2.txt|GuildBanquet|2026-11-11T20:05:36.779000",
+        "2026-11-14_tomoe2.txt|GuildBanquet|2026-11-14T20:00:55.744000",
+        "2026-11-18_tomoe2.txt|GuildBanquet|2026-11-18T20:00:54.230000",
+        "2026-11-21_tomoe2.txt|GuildBanquet|2026-11-21T20:00:01.999000",
+        "2026-11-25_tomoe2.txt|GuildBanquet|2026-11-25T20:04:38.242000"
+      ]
+    },
+    "code_sha256": "8e2d8635b686ac2282f893978387145b837786f53718e16f0fb5c0280242b45f",
+    "seed": 0,
+    "training_identity": "1deac45f2efa2cb91607f16df65fd2f15e5d8cd444e0178e569869798f6cc3e2",
+    "training_identity_version": 2,
+    "best_epoch": 6,
+    "confidence": 0.85,
+    "cadence": "one pre-action observation per actual controller decision"
+  },
+  "arch": "v3",
+  "dropout": 0.22,
+  "cfc_mode": "no_gate",
+  "backbone_layers": 2
+}

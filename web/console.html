@@ -1,0 +1,889 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>Tomoe AI 控制台</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  :root {
+    --bg: #14161a; --panel: #1c2027; --panel2: #232833; --line: #2e3644;
+    --txt: #d7dde8; --dim: #8a94a6; --acc: #5b8def;
+    --ready: #3fb27f; --partial: #d9a441; --warn: #d96841; --thin: #7a8494; --nod: #4a5261;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { background: var(--bg); color: var(--txt); font: 14px/1.5 "Segoe UI", "Microsoft YaHei", sans-serif; height: 100vh; display: flex; flex-direction: column; }
+  header { display: flex; align-items: center; gap: 14px; padding: 10px 16px; background: var(--panel); border-bottom: 1px solid var(--line); flex-wrap: wrap; }
+  header h1 { font-size: 16px; font-weight: 600; }
+  .badge { display: inline-block; padding: 1px 8px; border-radius: 10px; font-size: 12px; font-weight: 600; color: #fff; }
+  .b-READY { background: var(--ready); } .b-PARTIAL { background: var(--partial); color: #1c2027; }
+  .b-NEEDS_WORK { background: var(--warn); } .b-THIN { background: var(--thin); }
+  .b-NO_DATA { background: var(--nod); } .b-UNKNOWN { background: var(--nod); }
+  #svc { font-size: 12px; color: var(--dim); }
+  #svc.ok { color: var(--ready); }
+  main { flex: 1; display: flex; min-height: 0; }
+  #left { width: 340px; border-right: 1px solid var(--line); overflow-y: auto; background: var(--panel); }
+  #right { flex: 1; overflow-y: auto; padding: 16px; }
+  .group { border-bottom: 1px solid var(--line); }
+  .group-head { display: flex; align-items: center; gap: 9px; padding: 11px 12px; cursor: pointer; user-select: none; background: var(--panel); }
+  .group-head:hover { background: var(--panel2); }
+  .group-head .chev { display: inline-block; width: 12px; color: var(--dim); font-size: 11px; transition: transform .15s; }
+  .group.open .group-head .chev { transform: rotate(90deg); }
+  .group-head .gname { flex: 1; font-weight: 600; }
+  .group-head .gcount { color: var(--dim); font-size: 12px; font-variant-numeric: tabular-nums; }
+  .group-body { display: none; }
+  .group.open .group-body { display: block; }
+  .group-body .row { padding-left: 28px; background: #191d24; }
+  .row { display: flex; align-items: center; gap: 8px; padding: 7px 12px; cursor: pointer; border-bottom: 1px solid var(--line); }
+  .row:hover { background: var(--panel2); }
+  .row.sel { background: var(--panel2); border-left: 3px solid var(--acc); }
+  .row .name { flex: 1; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .row .n { color: var(--dim); font-size: 12px; }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 14px 16px; margin-bottom: 14px; }
+  .card h2 { font-size: 14px; margin-bottom: 10px; color: var(--txt); }
+  .kv { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px 16px; font-size: 13px; }
+  .kv b { color: var(--dim); font-weight: 500; display: block; font-size: 12px; }
+  button { background: var(--panel2); color: var(--txt); border: 1px solid var(--line); border-radius: 6px; padding: 6px 14px; cursor: pointer; font-size: 13px; }
+  button:hover { border-color: var(--acc); }
+  button.primary { background: var(--acc); border-color: var(--acc); color: #fff; font-weight: 600; }
+  button.danger { border-color: var(--warn); color: var(--warn); }
+  button:disabled { opacity: .45; cursor: not-allowed; }
+  select { background: var(--panel2); color: var(--txt); border: 1px solid var(--line); border-radius: 6px; padding: 6px 8px; font-size: 13px; }
+  label { font-size: 13px; color: var(--dim); user-select: none; }
+  .controls { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+  #stream { font-family: Consolas, monospace; font-size: 12px; background: #101318; border: 1px solid var(--line); border-radius: 6px; padding: 10px; height: 300px; overflow-y: auto; white-space: pre-wrap; }
+  #stream .act { color: #9ec7ff; } #stream .err { color: var(--warn); } #stream .ok { color: var(--ready); } #stream .dim { color: var(--dim); }
+  #toast { position: fixed; top: 54px; right: 16px; display: flex; flex-direction: column; gap: 8px; z-index: 9; }
+  .toast { background: var(--panel2); border: 1px solid var(--warn); color: var(--txt); border-radius: 8px; padding: 10px 14px; max-width: 420px; box-shadow: 0 4px 18px #000a; font-size: 13px; }
+  .toast.ok { border-color: var(--ready); }
+  .hidden { display: none !important; }
+  .bar { height: 6px; background: var(--panel2); border-radius: 3px; overflow: hidden; min-width: 90px; }
+  .bar > i { display: block; height: 100%; background: var(--acc); }
+  .b-RUNNING { background: var(--ready); }
+  .b-WAITING { background: #3d6fa8; }
+  .b-STARTING { background: var(--partial); color: #1c2027; }
+  .b-DELAYED { background: var(--warn); }
+  .b-STOPPED { background: var(--nod); }
+  .train-card { border-left: 3px solid var(--acc); }
+  .train-head { display: flex; align-items: center; gap: 10px; margin-bottom: 12px; flex-wrap: wrap; }
+  .train-head h2 { margin: 0; }
+  .train-head .spacer { flex: 1; }
+  .tr-dim { color: var(--dim); font-size: 12px; }
+  .tr-warn { color: var(--partial); }
+  .train-grid { display: grid; grid-template-columns: minmax(180px, .9fr) minmax(260px, 1.25fr) minmax(300px, 1.45fr); gap: 18px; }
+  .tr-block { min-width: 0; }
+  .tr-cycle { font-size: 26px; font-weight: 700; line-height: 1.1; font-variant-numeric: tabular-nums; }
+  .tr-cycle small { font-size: 12px; color: var(--dim); font-weight: 500; margin-left: 5px; }
+  .tr-run { font-family: Consolas, monospace; font-size: 11px; color: var(--dim); margin-top: 5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .tr-sub { font-size: 11px; color: var(--dim); margin-top: 3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .tr-phase-row { display: flex; justify-content: space-between; gap: 10px; font-size: 13px; margin-bottom: 7px; }
+  .tr-strong { font-weight: 600; }
+  .tr-bar { height: 8px; margin-bottom: 8px; }
+  .tr-bar > i { background: linear-gradient(90deg, var(--acc), #7fb0ff); transition: width .4s; }
+  .train-card[data-state="waiting"] .tr-bar > i { background: #4d6b91; }
+  .train-card[data-state="stopped"] .tr-bar > i { background: var(--nod); }
+  .train-card[data-state="delayed"] .tr-bar > i { background: var(--warn); }
+  .tr-note { font-size: 11px; color: var(--partial); margin-top: 4px; min-height: 16px; }
+  .tr-metrics-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 7px; font-size: 12px; color: var(--dim); }
+  .tr-metrics { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px 10px; }
+  .tr-metrics b { display: block; font-size: 11px; color: var(--dim); font-weight: 500; white-space: nowrap; }
+  .tr-metrics span { font-size: 14px; font-variant-numeric: tabular-nums; }
+  .tr-last { display: flex; flex-wrap: wrap; gap: 5px 14px; padding-top: 10px; margin-top: 10px; border-top: 1px solid var(--line); font-size: 12px; color: var(--dim); }
+  .tr-last b { color: var(--txt); font-weight: 600; }
+  .tr-recent { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; padding-top: 8px; margin-top: 8px; border-top: 1px solid var(--line); }
+  .tr-recent-label { font-size: 11px; color: var(--dim); margin-right: 2px; }
+  .tr-chip { display: inline-flex; align-items: center; gap: 5px; background: var(--panel2); border: 1px solid var(--line); border-radius: 10px; padding: 2px 8px; font-size: 11px; color: var(--dim); white-space: nowrap; }
+  .tr-chip b { color: var(--txt); }
+  .tr-chip .ok { color: var(--ready); }
+  .tr-chip .keep { color: var(--partial); }
+  .oas-grp { border: 1px solid var(--line); border-radius: 8px; margin-bottom: 10px; background: #191d24; overflow: hidden; }
+  .oas-grp.soul { border-color: #6b5a2e; }
+  .oas-grp-head { display: flex; align-items: center; gap: 8px; padding: 9px 12px; cursor: pointer; background: var(--panel2); user-select: none; }
+  .oas-grp-head .tag { font-size: 11px; padding: 1px 7px; border-radius: 8px; background: #2c3445; color: var(--acc); }
+  .oas-grp.soul .oas-grp-head .tag { background: #3e351e; color: var(--partial); }
+  .oas-grp-body { padding: 8px 12px; display: none; }
+  .oas-grp.open .oas-grp-body { display: block; }
+  .oas-arg { display: grid; grid-template-columns: minmax(180px, 1fr) minmax(220px, 1.1fr); gap: 12px; align-items: center; padding: 8px 0; border-bottom: 1px solid #262c38; }
+  .oas-arg:last-child { border-bottom: none; }
+  .oas-arg .lbl { font-weight: 500; font-size: 13px; color: var(--txt); }
+  .oas-arg .desc { font-size: 11px; color: var(--dim); margin-top: 2px; }
+  .oas-arg input[type="text"], .oas-arg input[type="number"], .oas-arg textarea, .oas-arg select { width: 100%; background: var(--panel2); color: var(--txt); border: 1px solid var(--line); border-radius: 6px; padding: 6px 8px; font-size: 12.5px; }
+  .oas-arg textarea { min-height: 54px; resize: vertical; }
+  .oas-multi { display: flex; flex-wrap: wrap; gap: 6px; }
+  .oas-multi label { display: inline-flex; align-items: center; gap: 4px; background: var(--panel2); border: 1px solid var(--line); border-radius: 6px; padding: 3px 8px; font-size: 12px; color: var(--txt); cursor: pointer; }
+  .row .meta { font-size: 11px; color: var(--partial); white-space: nowrap; }
+  @media (max-width: 1100px) {
+    .train-grid { grid-template-columns: 1fr 1fr; }
+    .train-grid .tr-block:last-child { grid-column: 1 / -1; }
+  }
+  @media (max-width: 760px) {
+    .train-grid { grid-template-columns: 1fr; }
+    .train-grid .tr-block:last-child { grid-column: auto; }
+  }
+</style>
+</head>
+<body>
+<header>
+  <h1>Tomoe AI 控制台</h1>
+  <span id="svc">连接中…</span>
+  <span id="modelinfo" style="font-size:12px;color:var(--dim)"></span>
+  <span style="flex:1"></span>
+  <span id="gatecounts"></span>
+  <button id="btn-gate">重训门禁</button>
+</header>
+<main>
+  <div id="left"></div>
+  <div id="right">
+    <div class="card train-card" id="train-card" data-state="starting">
+      <div class="train-head">
+        <h2>训练飞轮 · CfC 动作策略</h2>
+        <span id="tr-state" class="badge b-THIN">加载中</span>
+        <span class="spacer"></span>
+        <span id="tr-alive" class="tr-dim">正在读取训练状态…</span>
+      </div>
+      <div class="train-grid">
+        <div class="tr-block">
+          <div class="tr-cycle"><span id="tr-cycle">—</span><small>cycle</small></div>
+          <div class="tr-run" id="tr-run">—</div>
+          <div class="tr-sub" id="tr-snapshot"></div>
+        </div>
+        <div class="tr-block">
+          <div class="tr-phase-row"><span id="tr-phase" class="tr-strong">—</span><span id="tr-elapsed" class="tr-dim">—</span></div>
+          <div class="bar tr-bar"><i id="tr-bar"></i></div>
+          <div class="tr-phase-row tr-dim"><span id="tr-next">—</span><span id="tr-eta">—</span></div>
+          <div class="tr-note" id="tr-note"></div>
+        </div>
+        <div class="tr-block">
+          <div class="tr-metrics-head"><span>上一轮结果</span><span id="tr-decision"></span></div>
+          <div class="tr-metrics" id="tr-metrics"></div>
+        </div>
+      </div>
+      <div class="tr-last" id="tr-last"></div>
+      <div class="tr-recent" id="tr-recent"></div>
+    </div>
+    <div class="card" id="contrib-card" style="border-left:3px solid var(--ready)">
+      <div class="train-head">
+        <h2>协同进化与版本更新</h2>
+        <span id="c-ver" class="badge b-WAITING">v1.0.0</span>
+        <span id="c-sync-badge" class="badge b-NO_DATA">贡献未开启</span>
+        <span class="spacer"></span>
+        <span id="c-client" class="tr-dim"></span>
+      </div>
+      <div style="display:flex;flex-direction:column;gap:8px;font-size:13px">
+        <label style="color:var(--txt);cursor:pointer"><input type="checkbox" id="c-enabled"> <b>允许贡献脱敏训练数据与本地模型迭代至官方仓库（默认关闭，仅勾选后上传）</b></label>
+        <div class="controls" style="padding-left:20px">
+          <label style="cursor:pointer"><input type="checkbox" id="c-data" checked> 上传脱敏操作轨迹</label>
+          <label style="cursor:pointer"><input type="checkbox" id="c-models" checked> 上传本地迭代模型权重</label>
+          <label style="cursor:pointer"><input type="checkbox" id="c-auto" checked> 训练后自动同步</label>
+        </div>
+        <div class="controls">
+          <input id="c-hub" placeholder="仓库中转与更新服务地址（例如 https://your-hub:22290）" style="flex:1;min-width:260px;background:var(--panel2);color:var(--txt);border:1px solid var(--line);border-radius:6px;padding:6px 10px;font-size:12px">
+          <button id="btn-c-save">保存勾选设置</button>
+          <button id="btn-c-preview">预览待上传</button>
+          <button class="primary" id="btn-c-sync">立即同步贡献</button>
+          <button id="btn-u-check">检查最新更新</button>
+          <button class="primary hidden" id="btn-u-apply">拉取并应用更新</button>
+          <button class="danger hidden" id="btn-u-rollback">回滚上一版</button>
+        </div>
+        <div id="c-msg" style="font-size:12px;color:var(--dim)">隐私声明：绝不上传账号密码、API 密钥、本机绝对路径或未脱敏截图。</div>
+      </div>
+    </div>
+    <div id="empty" class="hidden" style="color:var(--dim);padding:40px;text-align:center">← 从左侧选择一个任务</div>
+    <div id="detail" class="hidden">
+      <div class="card">
+        <h2><span id="d-name"></span> <span id="d-verdict"></span></h2>
+        <div class="kv" id="d-kv"></div>
+      </div>
+      <div class="card">
+        <h2>操作</h2>
+        <div class="controls">
+          <select id="d-mode">
+            <option value="model">model（AI 驱动）</option>
+            <option value="rule">rule（规则托管）</option>
+          </select>
+          <select id="d-config">
+            <option value="tomoe1">tomoe1</option>
+            <option value="tomoe2">tomoe2</option>
+          </select>
+          <label><input type="checkbox" id="d-exp"> 实验模式（未认证任务需勾选）</label>
+          <button class="primary" id="btn-run">启动</button>
+          <button class="danger" id="btn-stop">停止</button>
+          <button id="btn-dry">离线干跑</button>
+        </div>
+        <div id="d-msg" style="margin-top:8px;font-size:12px;color:var(--dim)"></div>
+      </div>
+      <div class="card" id="oas-cfg-card">
+        <div class="train-head" style="margin-bottom:8px">
+          <h2>任务内配置（打哪个本 / 换御魂 / 战斗设置）</h2>
+          <span id="oas-cfg-prof" class="badge b-WAITING">tomoe1</span>
+          <span class="spacer"></span>
+          <button id="btn-oas-reset">恢复默认</button>
+          <button class="primary" id="btn-oas-save" disabled>保存配置</button>
+        </div>
+        <div id="oas-cfg-msg" style="font-size:12px;color:var(--dim);margin-bottom:8px"></div>
+        <div id="oas-cfg-body"></div>
+      </div>
+      <div class="card hidden" id="run-card">
+        <h2>运行实况 <span id="run-state" class="badge b-THIN"></span></h2>
+        <div class="kv" id="run-stats" style="margin-bottom:10px"></div>
+        <div id="stream"></div>
+      </div>
+    </div>
+  </div>
+</main>
+<div id="toast"></div>
+
+<script>
+const $ = s => document.querySelector(s);
+const API = location.origin;
+let tasks = [], groups = [], openGroups = new Set();
+let selected = null, ws = null, pollTimer = null, activeRunId = null;
+let trainStatus = null;
+let oasSummary = {}, oasCfgData = null, oasDirty = {};
+
+function toast(msg, ok) {
+  const t = document.createElement('div');
+  t.className = 'toast' + (ok ? ' ok' : '');
+  t.textContent = msg;
+  $('#toast').appendChild(t);
+  setTimeout(() => t.remove(), ok ? 2600 : 6000);
+}
+async function api(path, opts) {
+  const r = await fetch(API + path, opts);
+  let body = null;
+  try { body = await r.json(); } catch (e) {}
+  if (!r.ok) {
+    const d = body && (body.detail || body.message);
+    const err = new Error(typeof d === 'string' ? d : `HTTP ${r.status}`);
+    err.status = r.status; err.body = body;
+    throw err;
+  }
+  return body;
+}
+const pct = v => v == null ? '—' : (v * 100).toFixed(1) + '%';
+const pad2 = n => String(n).padStart(2, '0');
+const esc = s => String(s ?? '').replace(/[&<>"']/g,
+  c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+function hhmmss(ts) {
+  if (!ts) return '—';
+  const d = new Date(ts * 1000);
+  return `${pad2(d.getHours())}:${pad2(d.getMinutes())}:${pad2(d.getSeconds())}`;
+}
+function dur(sec) {
+  if (sec == null || isNaN(sec)) return '—';
+  sec = Math.max(0, Math.round(sec));
+  if (sec < 60) return `${sec}s`;
+  const m = Math.floor(sec / 60), s = sec % 60;
+  if (m < 60) return `${m}m ${pad2(s)}s`;
+  return `${Math.floor(m / 60)}h ${pad2(m % 60)}m`;
+}
+function decisionBadge(decision) {
+  if (decision === 'promote') return '<span class="badge b-READY">已发布</span>';
+  if (decision === 'would_promote') return '<span class="badge b-PARTIAL">可发布</span>';
+  if (decision === 'keep_current') return '<span class="badge b-PARTIAL">保留当前</span>';
+  return '<span class="badge b-THIN">—</span>';
+}
+function zhTask(label) {
+  if (!label) return label;
+  const i = label.indexOf('|');
+  const head = i >= 0 ? label.slice(0, i) : label;
+  const rest = i >= 0 ? label.slice(i) : '';
+  const t = tasks.find(x => x.task === head);
+  return (t && t.name ? t.name : head) + rest;
+}
+
+async function refreshTrainStatus() {
+  try {
+    trainStatus = await api('/tomoe-ai/train/status');
+    renderTrainStatus();
+  } catch (e) {
+    $('#train-card').dataset.state = 'stopped';
+    $('#tr-state').textContent = '状态不可用';
+    $('#tr-state').className = 'badge b-STOPPED';
+    $('#tr-alive').textContent = e.message;
+    $('#tr-alive').className = 'tr-dim tr-warn';
+  }
+}
+function renderTrainStatus() {
+  const s = trainStatus;
+  if (!s) return;
+  const card = $('#train-card');
+  card.dataset.state = s.state || 'waiting';
+  const cls = { running: 'RUNNING', waiting: 'WAITING', starting: 'STARTING',
+                delayed: 'DELAYED', stopped: 'STOPPED' }[s.state] || 'THIN';
+  const badge = $('#tr-state');
+  badge.textContent = s.state_label || s.state || '—';
+  badge.className = 'badge b-' + cls;
+
+  const hb = s.heartbeat_age_seconds;
+  $('#tr-alive').textContent = s.alive
+    ? `pid ${s.pid ?? '—'} · 心跳 ${hb != null ? Math.round(hb) + 's 前' : (s.source === 'log' ? '日志推断' : '—')}`
+    : '训练进程未运行';
+  $('#tr-alive').className = 'tr-dim' + (s.alive ? '' : ' tr-warn');
+
+  $('#tr-cycle').textContent = s.cycle != null ? `#${s.cycle}` : '—';
+  $('#tr-run').textContent = s.run_id || '—';
+  $('#tr-run').title = s.run_id || '';
+  $('#tr-snapshot').textContent = s.snapshot ? `快照 ${s.snapshot}` : '';
+  $('#tr-snapshot').title = s.snapshot || '';
+  $('#tr-phase').textContent = s.phase_label || '—';
+
+  const now = Date.now() / 1000;
+  const interval = s.interval_seconds || 900;
+  const nextIn = s.next_cycle_ts
+    ? Math.max(0, s.next_cycle_ts - now) : (s.next_in_seconds || 0);
+  const elapsed = s.state === 'running' && s.started_ts
+    ? Math.max(0, now - s.started_ts) : 0;
+  let progress = s.progress || 0;
+  if (s.state === 'waiting' && s.next_cycle_ts) {
+    progress = Math.min(1, Math.max(0, 1 - nextIn / interval));
+  }
+  $('#tr-bar').style.width =
+    `${Math.round(Math.min(1, Math.max(0, progress)) * 100)}%`;
+
+  if (s.state === 'running') {
+    $('#tr-elapsed').textContent = `已运行 ${dur(elapsed)}`;
+    $('#tr-next').textContent = s.started_ts ? `开始于 ${hhmmss(s.started_ts)}` : '';
+    $('#tr-eta').textContent = elapsed >= (s.estimated_seconds || 0)
+      ? '即将完成' : `预计还需 ${dur(s.eta_seconds)}`;
+  } else if (s.state === 'waiting' || s.state === 'delayed') {
+    $('#tr-elapsed').textContent = `上一轮 ${dur(s.last_seconds)}`;
+    $('#tr-next').textContent = nextIn > 0
+      ? `距下一轮 ${dur(nextIn)}` : '下一轮即将开始';
+    $('#tr-eta').textContent = s.next_cycle_ts
+      ? `计划 ${hhmmss(s.next_cycle_ts)}` : '';
+  } else if (s.state === 'starting') {
+    $('#tr-elapsed').textContent = '启动中';
+    $('#tr-next').textContent = '等待训练进程…';
+    $('#tr-eta').textContent = '';
+  } else {
+    $('#tr-elapsed').textContent = `上次 ${dur(s.last_seconds)}`;
+    $('#tr-next').textContent = s.finished_ts
+      ? `最后完成 ${hhmmss(s.finished_ts)}` : '';
+    $('#tr-eta').textContent = '';
+  }
+   $('#tr-note').textContent = [s.note, '训练候选仅作影子评估，不自动发布。'].filter(Boolean).join(' ');
+
+  const last = s.last_result || {};
+  $('#tr-decision').innerHTML = decisionBadge(last.decision);
+  $('#tr-metrics').innerHTML = [
+    ['top-1', pct(last.top1)],
+    ['宏平均', pct(last.macro_top1)],
+    ['安全精度', pct(last.precision_at_conf)],
+    ['安全覆盖', pct(last.coverage_at_conf)],
+  ].map(([k, v]) => `<div><b>${k}</b><span>${v}</span></div>`).join('');
+
+  const c = s.current || {};
+  const bits = [];
+  if (c.experiment) {
+    bits.push(`当前模型 <b>v${esc(c.version ?? 2)}</b> · ` +
+      `<span title="${esc(c.experiment)}">${esc(c.experiment)}</span>`);
+  }
+  if (c.top1 != null) {
+    bits.push(`发布 top-1 <b>${pct(c.top1)}</b> · 宏平均 <b>${pct(c.macro_top1)}</b>`);
+  }
+  if (last.certified != null) {
+    bits.push(`认证 <b>${last.certified}</b>/${last.eligible ?? '—'} eligible`);
+  }
+  if (last.seconds != null) {
+    bits.push(`上一轮耗时 <b>${dur(last.seconds)}</b>`);
+  }
+  if (c.promoted_at) {
+    const ts = Date.parse(c.promoted_at) / 1000;
+    if (!isNaN(ts)) bits.push(`发布于 ${hhmmss(ts)}`);
+  }
+  $('#tr-last').innerHTML = bits.length
+    ? bits.map(x => `<span>${x}</span>`).join('')
+    : '<span>尚无训练记录</span>';
+
+  const rows = (s.recent || []).slice(-8).reverse();
+  $('#tr-recent').innerHTML = '<span class="tr-recent-label">最近</span>' +
+    rows.map(r => {
+      const promoted = r.decision === 'promote' || r.promoted;
+      return `<span class="tr-chip" title="${esc(r.run_id || '')}"><b>#${r.cycle}</b>` +
+        `<span class="${promoted ? 'ok' : 'keep'}">${promoted ? '发布' : '保留'}</span>` +
+        `<span>${pct(r.top1)}</span>` +
+        (r.seconds != null ? `<span class="tr-dim">${Math.round(r.seconds)}s</span>` : '') +
+        `</span>`;
+    }).join('');
+}
+async function refreshHealth() {
+  try {
+    const h = await api('/tomoe-ai/health');
+    $('#svc').textContent = `● 服务在线 (${h.service} v${h.version})`;
+    $('#svc').className = 'ok';
+  } catch (e) {
+    $('#svc').textContent = '● 服务离线 — 请先运行 start.ps1';
+    $('#svc').className = '';
+  }
+}
+async function refreshModel() {
+  try {
+    const m = await api('/tomoe-ai/model');
+    const mt = m.metrics || {};
+    $('#modelinfo').textContent =
+      `模型 v${m.version} · ${m.n_labels} 动作 · held-out top-1 ${pct(mt.test_top1)} / top-3 ${pct(mt.test_top3)}` +
+      (mt.macro_top1 != null ? ` · 宏平均 ${pct(mt.macro_top1)}` : '');
+  } catch (e) { /* model info is optional */ }
+}
+async function refreshOasSummary() {
+  const prof = ($('#d-config') && $('#d-config').value) || 'tomoe1';
+  try {
+    const r = await api('/tomoe-ai/oas/task-configs/summary?profile=' + encodeURIComponent(prof));
+    oasSummary = (r && r.tasks) || {};
+    renderList();
+  } catch (e) {}
+}
+async function refreshTasks() {
+  const data = await api('/tomoe-ai/tasks');
+  tasks = data.tasks;
+  groups = data.groups && data.groups.length ? data.groups : [{ key: 'all', name: '全部任务', tasks }];
+  const c = data.counts, order = ['READY','PARTIAL','NEEDS_WORK','THIN','NO_DATA','UNKNOWN'];
+  $('#gatecounts').innerHTML = order.filter(k => c[k]).map(k => `<span class="badge b-${k}">${k} ${c[k]}</span>`).join(' ');
+  renderList();
+  refreshOasSummary();
+}
+function taskRow(t) {
+  const div = document.createElement('div');
+  const zh = t.name || t.task;
+  const sm = oasSummary[t.task];
+  const metaBits = [];
+  if (sm && sm.switch_soul_enabled) metaBits.push('换御魂');
+  if (sm && sm.mode_highlights && sm.mode_highlights.length) metaBits.push(sm.mode_highlights[0]);
+  div.className = 'row' + (selected && selected.task === t.task ? ' sel' : '');
+  div.innerHTML = `<span class="badge b-${t.verdict}">${t.verdict.replace('_',' ')}</span>` +
+    `<span class="name" title="${t.task}">${zh}</span>` +
+    (metaBits.length ? `<span class="meta">${esc(metaBits.join('·'))}</span>` : (t.n ? `<span class="n">n=${t.n}</span>` : ''));
+  div.onclick = () => selectTask(t.task);
+  return div;
+}
+function renderList() {
+  const left = $('#left');
+  left.innerHTML = '';
+  for (const g of groups) {
+    const box = document.createElement('div');
+    box.className = 'group' + (openGroups.has(g.key) ? ' open' : '');
+    const head = document.createElement('div');
+    head.className = 'group-head';
+    head.innerHTML = `<span class="chev">▶</span>` +
+      `<span class="gname">${g.name}</span>` +
+      `<span class="gcount">${g.tasks.length}</span>`;
+    head.onclick = () => {
+      if (openGroups.has(g.key)) openGroups.delete(g.key);
+      else openGroups.add(g.key);
+      box.classList.toggle('open');
+    };
+    const body = document.createElement('div');
+    body.className = 'group-body';
+    for (const t of g.tasks) body.appendChild(taskRow(t));
+    box.appendChild(head);
+    box.appendChild(body);
+    left.appendChild(box);
+  }
+}
+async function selectTask(name) {
+  const t = tasks.find(x => x.task === name);
+  if (!t) return;
+  selected = t;
+  renderList();
+  $('#empty').classList.add('hidden');
+  $('#detail').classList.remove('hidden');
+  $('#d-name').textContent = t.name || t.task;
+  $('#d-name').title = t.task;
+  $('#d-verdict').outerHTML = `<span id="d-verdict" class="badge b-${t.verdict}">${t.verdict}</span>`;
+  const kv = [
+    ['判定', t.verdict], ['held-out 样本', t.n ?? '—'],
+    ['top-1', pct(t.top1)],
+    ['安全区精度', pct(t.precision)], ['安全区覆盖', pct(t.coverage)],
+  ];
+  $('#d-kv').innerHTML = kv.map(([k, v]) => `<div><b>${k}</b>${v}</div>`).join('');
+  const needExp = (t.verdict !== 'READY' && t.verdict !== 'PARTIAL');
+  $('#d-exp').checked = false;
+  $('#d-exp').disabled = !needExp;
+  if (!needExp) $('#d-exp').checked = false;
+  $('#d-msg').textContent = needExp ? '该任务未过认证：model 模式需勾选「实验模式」；建议先用离线干跑验证。' : '';
+  // replay (cached)
+  try {
+    const d = await api('/tomoe-ai/tasks/' + encodeURIComponent(t.task) + '?replay=true');
+    if (d.replay && d.replay.n) {
+      $('#d-kv').innerHTML += `<div><b>离线回放</b>${d.replay.n} 步 · top-1 ${pct(d.replay.top1)} / top-3 ${pct(d.replay.top3)}</div>`;
+    } else if (d.replay && d.replay.tasks) {
+      $('#d-kv').innerHTML += `<div><b>离线回放</b>多 episode 聚合</div>`;
+    } else {
+      $('#d-kv').innerHTML += `<div><b>离线回放</b>无历史数据</div>`;
+    }
+  } catch (e) { /* optional */ }
+  await Promise.all([refreshRuns(), loadOasTaskConfig(t.task)]);
+}
+async function loadOasTaskConfig(taskId) {
+  const prof = ($('#d-config') && $('#d-config').value) || 'tomoe1';
+  $('#oas-cfg-prof').textContent = prof;
+  $('#oas-cfg-msg').textContent = '正在加载任务配置…';
+  $('#oas-cfg-body').innerHTML = '';
+  oasDirty = {};
+  $('#btn-oas-save').disabled = true;
+  try {
+    const data = await api(`/tomoe-ai/tasks/${encodeURIComponent(taskId)}/config?profile=${encodeURIComponent(prof)}`);
+    oasCfgData = data;
+    renderOasTaskConfig();
+  } catch (e) {
+    oasCfgData = null;
+    $('#oas-cfg-msg').textContent = '该任务暂无可编辑参数：' + e.message;
+  }
+}
+function markOasDirty(gkey, aname, val) {
+  if (!oasDirty[gkey]) oasDirty[gkey] = {};
+  oasDirty[gkey][aname] = val;
+  const cnt = Object.values(oasDirty).reduce((a, m) => a + Object.keys(m).length, 0);
+  $('#btn-oas-save').disabled = cnt === 0;
+  $('#btn-oas-save').textContent = cnt > 0 ? `保存配置 (${cnt})` : '保存配置';
+}
+function renderOasTaskConfig() {
+  const body = $('#oas-cfg-body');
+  body.innerHTML = '';
+  if (!oasCfgData || !oasCfgData.groups) return;
+  const grps = oasCfgData.groups.filter(g => g.category !== 'scheduler');
+  $('#oas-cfg-msg').textContent = grps.length
+    ? `实例 ${oasCfgData.profile} · 共 ${grps.length} 组任务参数（含换御魂、副本/层数与战斗设置）`
+    : '该任务仅含调度器参数，无额外副本或换御魂选项。';
+  const catLabel = { mode: '模式/副本', switch_soul: '换御魂', battle: '战斗设置', invite: '组队邀请' };
+  for (const g of grps) {
+    const wrap = document.createElement('div');
+    const autoOpen = g.category === 'mode' || g.category === 'switch_soul' || grps.length <= 3;
+    wrap.className = 'oas-grp' + (g.category === 'switch_soul' ? ' soul' : '') + (autoOpen ? ' open' : '');
+    const head = document.createElement('div');
+    head.className = 'oas-grp-head';
+    head.innerHTML = `<b>${esc(g.title)}</b><span class="tag">${catLabel[g.category] || g.category}</span><span style="flex:1"></span><span style="font-size:11px;color:var(--dim)">${g.args.length} 项</span>`;
+    head.onclick = () => wrap.classList.toggle('open');
+    const gb = document.createElement('div');
+    gb.className = 'oas-grp-body';
+    for (const a of g.args) {
+      const row = document.createElement('div');
+      row.className = 'oas-arg';
+      const left = document.createElement('div');
+      left.innerHTML = `<div class="lbl">${esc(a.label || a.name)}</div>` + (a.description ? `<div class="desc">${esc(a.description)}</div>` : '');
+      const right = document.createElement('div');
+      if (a.type === 'boolean') {
+        const cb = document.createElement('input');
+        cb.type = 'checkbox'; cb.checked = !!a.value;
+        cb.onchange = () => markOasDirty(g.key, a.name, cb.checked);
+        right.appendChild(cb);
+      } else if (a.type === 'enum' && Array.isArray(a.options)) {
+        const sel = document.createElement('select');
+        for (const o of a.options) {
+          const opt = document.createElement('option');
+          opt.value = o.value; opt.textContent = o.label || o.value;
+          if (String(o.value) === String(a.value)) opt.selected = true;
+          sel.appendChild(opt);
+        }
+        sel.onchange = () => markOasDirty(g.key, a.name, sel.value);
+        right.appendChild(sel);
+      } else if (a.type === 'multi_enum' && Array.isArray(a.options)) {
+        const box = document.createElement('div'); box.className = 'oas-multi';
+        const cur = new Set(Array.isArray(a.value) ? a.value.map(String) : []);
+        for (const o of a.options) {
+          const lbl = document.createElement('label');
+          const cb = document.createElement('input'); cb.type = 'checkbox';
+          cb.checked = cur.has(String(o.value));
+          cb.onchange = () => {
+            if (cb.checked) cur.add(String(o.value)); else cur.delete(String(o.value));
+            markOasDirty(g.key, a.name, Array.from(cur));
+          };
+          lbl.appendChild(cb); lbl.appendChild(document.createTextNode(o.label || o.value));
+          box.appendChild(lbl);
+        }
+        right.appendChild(box);
+      } else if (a.type === 'multi_line') {
+        const ta = document.createElement('textarea');
+        ta.value = a.value ?? '';
+        ta.oninput = () => markOasDirty(g.key, a.name, ta.value);
+        right.appendChild(ta);
+      } else if (a.type === 'integer' || a.type === 'number') {
+        const inp = document.createElement('input');
+        inp.type = 'number'; inp.step = a.type === 'integer' ? '1' : 'any';
+        inp.value = a.value ?? 0;
+        inp.oninput = () => {
+          const v = a.type === 'integer' ? parseInt(inp.value, 10) : parseFloat(inp.value);
+          if (!isNaN(v)) markOasDirty(g.key, a.name, v);
+        };
+        right.appendChild(inp);
+      } else {
+        const inp = document.createElement('input');
+        inp.type = 'text'; inp.value = a.value ?? '';
+        inp.oninput = () => markOasDirty(g.key, a.name, inp.value);
+        right.appendChild(inp);
+      }
+      row.appendChild(left); row.appendChild(right);
+      gb.appendChild(row);
+    }
+    wrap.appendChild(head); wrap.appendChild(gb);
+    body.appendChild(wrap);
+  }
+}
+$('#d-config').onchange = () => {
+  refreshOasSummary();
+  if (selected) loadOasTaskConfig(selected.task);
+};
+$('#btn-oas-save').onclick = async () => {
+  if (!selected || !Object.keys(oasDirty).length) return;
+  const prof = $('#d-config').value || 'tomoe1';
+  $('#btn-oas-save').disabled = true;
+  try {
+    const r = await api(`/tomoe-ai/tasks/${encodeURIComponent(selected.task)}/config`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ profile: prof, groups: oasDirty }),
+    });
+    oasCfgData = r; oasDirty = {};
+    $('#btn-oas-save').textContent = '保存配置';
+    renderOasTaskConfig();
+    refreshOasSummary();
+    toast(`已保存 ${(r.updated_fields || []).length} 项任务参数到 ${prof}.json`, true);
+  } catch (e) {
+    $('#btn-oas-save').disabled = false;
+    toast('保存任务参数失败：' + e.message, false);
+  }
+};
+$('#btn-oas-reset').onclick = async () => {
+  if (!selected || !confirm(`确定将 ${selected.name || selected.task} 的任务参数恢复为默认值吗？`)) return;
+  const prof = $('#d-config').value || 'tomoe1';
+  try {
+    const r = await api(`/tomoe-ai/tasks/${encodeURIComponent(selected.task)}/config/reset`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ profile: prof }),
+    });
+    oasCfgData = r; oasDirty = {};
+    $('#btn-oas-save').disabled = true;
+    $('#btn-oas-save').textContent = '保存配置';
+    renderOasTaskConfig();
+    refreshOasSummary();
+    toast('已恢复默认任务参数', true);
+  } catch (e) { toast('恢复默认失败：' + e.message, false); }
+};
+async function refreshRuns() {
+  let runs;
+  try { runs = (await api('/tomoe-ai/runs')).runs; } catch (e) { return; }
+  const mine = selected ? runs.find(r => r.task === selected.task && !['done','stopped','error'].includes(r.state)) : null;
+  if (mine) {
+    activeRunId = mine.run_id;
+    $('#run-card').classList.remove('hidden');
+    $('#run-state').textContent = mine.state;
+    $('#run-state').className = 'badge b-' + (mine.state === 'running' ? 'READY' : 'THIN');
+    renderStats(mine.stats);
+    if (!ws || ws.readyState !== 1) openStream(activeRunId);
+  } else {
+    activeRunId = null;
+    $('#run-card').classList.add('hidden');
+    if (ws) { ws.close(); ws = null; }
+    if (pollTimer) { clearTimeout(pollTimer); pollTimer = null; }
+  }
+}
+function renderStats(s) {
+  s = s || {};
+  $('#run-stats').innerHTML = [
+    ['已执行动作', s.actions ?? 0], ['置信回退', s.backoff ?? 0],
+    ['弃权停机', s.abstain ?? 0], ['不支持的预测', s.unsupported ?? 0],
+    ['反ban随机点', s.random_taps ?? 0], ['结算托管', s.settlement ?? 0],
+  ].map(([k, v]) => `<div><b>${k}</b>${v}</div>`).join('');
+}
+function openStream(runId) {
+  const proto = location.protocol === 'https:' ? 'wss' : 'ws';
+  ws = new WebSocket(`${proto}://${location.host}/tomoe-ai/runs/${runId}/stream`);
+  const box = $('#stream');
+  box.textContent = '';
+  ws.onmessage = ev => {
+    let e; try { e = JSON.parse(ev.data); } catch (err) { return; }
+    if (e.type === 'action') {
+      const line = document.createElement('div');
+      const cls = e.source === 'abstain' || e.tag === 'UNSUPPORTED' ? 'err'
+        : (e.source === 'backoff' ? 'dim' : 'act');
+      line.className = cls;
+      line.textContent = `[${e.i}] ${e.page ?? '?'} → ${zhTask(e.label) ?? '(弃权)'}  conf=${e.conf ?? '?'}  ${e.source}${e.tag ? '  ' + e.tag : ''}`;
+      box.appendChild(line);
+      box.scrollTop = box.scrollHeight;
+    } else {
+      const line = document.createElement('div');
+      line.className = e.type === 'stopped' ? 'err' : 'ok';
+      line.textContent = `— ${e.type}: ${e.reason ?? JSON.stringify(e)}`;
+      box.appendChild(line);
+      box.scrollTop = box.scrollHeight;
+    }
+  };
+  ws.onclose = () => {
+    if (activeRunId && !pollTimer) pollTimer = setTimeout(refreshRuns, 2000);
+  };
+}
+async function startRun() {
+  if (!selected) return;
+  const mode = $('#d-mode').value, config = $('#d-config').value;
+  const exp = $('#d-exp').checked;
+  $('#btn-run').disabled = true;
+  try {
+    const rec = await api('/tomoe-ai/tasks/' + encodeURIComponent(selected.task) + '/run', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ mode, config, allow_experimental: exp, max_actions: 500 }),
+    });
+    toast(`已启动 ${selected.name || selected.task}（${mode}）`, true);
+    $('#run-card').classList.remove('hidden');
+    activeRunId = rec.run_id;
+    renderStats(rec.stats);
+    $('#run-state').textContent = rec.state;
+    openStream(activeRunId);
+    pollTimer = setTimeout(refreshRuns, 3000);
+  } catch (e) {
+    toast(`启动失败：${e.message}`, false);
+  } finally {
+    $('#btn-run').disabled = false;
+  }
+}
+async function stopRun() {
+  if (!selected) return;
+  try {
+    const r = await api('/tomoe-ai/tasks/' + encodeURIComponent(selected.task) + '/stop');
+    toast(r.stopped ? '已停止' : '没有正在运行的任务', r.stopped);
+  } catch (e) { toast(`停止失败：${e.message}`, false); }
+}
+async function dryRun() {
+  if (!selected) return;
+  $('#d-msg').textContent = '离线干跑中（无需设备）…';
+  try {
+    const r = await api('/tomoe-ai/tasks/' + encodeURIComponent(selected.task) + '/dry-run', { method: 'POST' });
+    if (r && r.n) {
+      $('#d-msg').textContent = `干跑完成：${r.n} 步 · top-1 ${pct(r.top1)} · top-3 ${pct(r.top3)}`;
+      toast(`干跑 top-1 ${pct(r.top1)}`, true);
+    } else if (r && r.tasks) {
+      const agg = r.tasks.reduce((a, s) => { a.n += s.n; a.t1 += s.n * s.top1; a.t3 += s.n * s.top3; return a; }, { n: 0, t1: 0, t3: 0 });
+      $('#d-msg').textContent = `干跑完成：${r.tasks.length} 个 episode · ${agg.n} 步 · top-1 ${pct(agg.t1 / (agg.n || 1))} / top-3 ${pct(agg.t3 / (agg.n || 1))}`;
+      toast('干跑完成', true);
+    } else {
+      $('#d-msg').textContent = '无历史数据可回放（该任务暂无历史运行轨迹）';
+    }
+  } catch (e) { $('#d-msg').textContent = `干跑失败：${e.message}`; }
+}
+async function gate() {
+  $('#btn-gate').disabled = true;
+  $('#btn-gate').textContent = '重训中…';
+  try {
+    const r = await api('/tomoe-ai/gate', { method: 'POST' });
+    toast(`门禁任务已提交：${r.job_id}`, true);
+    const poll = async () => {
+      const j = await api('/tomoe-ai/jobs/' + r.job_id);
+      if (j.state === 'done' || j.state === 'error') {
+        $('#btn-gate').disabled = false;
+        $('#btn-gate').textContent = '重训门禁';
+        toast(j.state === 'done' ? '门禁重训完成' : '重训失败：' + (j.error || 'unknown'), j.state === 'done');
+        refreshTasks(); refreshModel();
+        return;
+      }
+      setTimeout(poll, 4000);
+    };
+    setTimeout(poll, 4000);
+  } catch (e) {
+    $('#btn-gate').disabled = false;
+    $('#btn-gate').textContent = '重训门禁';
+    toast(`提交失败：${e.message}`, false);
+  }
+}
+$('#btn-run').onclick = startRun;
+$('#btn-stop').onclick = stopRun;
+$('#btn-dry').onclick = dryRun;
+$('#btn-gate').onclick = gate;
+
+async function refreshContribAndUpdate() {
+  try {
+    const r = await api('/tomoe-ai/contribution/config');
+    const c = r.config || {};
+    const v = r.installed_version || {};
+    const p = r.pending || {};
+    $('#c-enabled').checked = !!c.enabled;
+    $('#c-data').checked = c.share_training_data !== false;
+    $('#c-models').checked = c.share_model_iterations !== false;
+    $('#c-auto').checked = c.auto_sync !== false;
+    if (document.activeElement !== $('#c-hub')) $('#c-hub').value = c.hub_url || '';
+    $('#c-ver').textContent = 'v' + (v.version || '1.0.0');
+    $('#c-client').textContent = '匿名ID ' + (c.client_id || '—') + ' · 待同步 ' + (p.total_files || 0) + ' 个文件';
+    const b = $('#c-sync-badge');
+    b.textContent = c.enabled ? '已勾选贡献' : '贡献未开启';
+    b.className = 'badge ' + (c.enabled ? 'b-READY' : 'b-NO_DATA');
+    const u = await api('/tomoe-ai/update/status');
+    $('#btn-u-rollback').classList.toggle('hidden', !(u.backups && u.backups.length));
+  } catch (e) {}
+}
+async function saveContribConfig() {
+  try {
+    const r = await api('/tomoe-ai/contribution/config', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        enabled: $('#c-enabled').checked,
+        share_training_data: $('#c-data').checked,
+        share_model_iterations: $('#c-models').checked,
+        auto_sync: $('#c-auto').checked,
+        hub_url: $('#c-hub').value.trim(),
+        consent_source: 'web_console',
+      }),
+    });
+    toast(r.message || '设置已保存', true);
+    $('#c-msg').textContent = r.message || '设置已保存';
+    await refreshContribAndUpdate();
+  } catch (e) { toast('保存失败：' + e.message, false); }
+}
+$('#c-enabled').onchange = saveContribConfig;
+$('#btn-c-save').onclick = saveContribConfig;
+$('#btn-c-preview').onclick = async () => {
+  try {
+    const p = await api('/tomoe-ai/contribution/preview');
+    $('#c-msg').textContent = `待上传预览：训练轨迹 ${p.training_data_count} 份 · 本地迭代模型 ${p.model_iteration_count} 份 · 合计 ${p.total_mb} MB（${p.enabled ? '已授权' : '未勾选，不会上传'}）`;
+  } catch (e) { toast('预览失败：' + e.message, false); }
+};
+$('#btn-c-sync').onclick = async () => {
+  try {
+    const r = await api('/tomoe-ai/contribution/sync', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
+    toast(r.message || ('同步完成：' + r.uploaded_files + ' 个文件'), true);
+    $('#c-msg').textContent = `同步状态：${r.status} · 文件 ${r.uploaded_files || 0} 个`;
+    await refreshContribAndUpdate();
+  } catch (e) { toast('同步未执行：' + e.message, false); $('#c-msg').textContent = e.message; }
+};
+$('#btn-u-check').onclick = async () => {
+  try {
+    const r = await api('/tomoe-ai/update/check');
+    if (r.has_update && r.latest) {
+      $('#btn-u-apply').classList.remove('hidden');
+      $('#c-msg').textContent = `发现新版本 v${r.latest.version}（${r.latest.size_mb} MB）：${r.latest.notes || ''}`;
+      toast(`发现新版本 v${r.latest.version}`, true);
+    } else {
+      $('#btn-u-apply').classList.add('hidden');
+      $('#c-msg').textContent = r.message || r.error || ('当前已是最新版本 v' + ((r.installed || {}).version || '1.0.0'));
+      toast($('#c-msg').textContent, !!r.ok);
+    }
+  } catch (e) { toast('检查更新失败：' + e.message, false); }
+};
+$('#btn-u-apply').onclick = async () => {
+  if (!confirm('确认下载并应用最新模型/引擎更新？（自动校验 SHA256 并备份旧版，不会覆盖你的模拟器与密钥配置）')) return;
+  try {
+    const r = await api('/tomoe-ai/update/apply', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ confirm: true }) });
+    $('#c-msg').textContent = `已更新至 v${r.updated_to}（实时生效 ${r.updated_live_count} 项，待重启切换 ${r.staged_restart_count} 项）`;
+    toast($('#c-msg').textContent, true);
+    await refreshContribAndUpdate();
+  } catch (e) { toast('应用更新失败：' + e.message, false); }
+};
+$('#btn-u-rollback').onclick = async () => {
+  if (!confirm('确认回滚至上一备份版本？')) return;
+  try {
+    const r = await api('/tomoe-ai/update/rollback', { method: 'POST' });
+    toast(`已回滚至 ${r.version || r.restored_from}（恢复 ${r.restored_files} 个文件）`, true);
+    await refreshContribAndUpdate();
+  } catch (e) { toast('回滚失败：' + e.message, false); }
+};
+
+(async () => {
+  await refreshHealth();
+  refreshModel();
+  refreshTrainStatus();
+  refreshContribAndUpdate();
+  try { await refreshTasks(); } catch (e) { toast('任务列表加载失败：' + e.message, false); }
+  setInterval(refreshRuns, 5000);
+  setInterval(refreshTrainStatus, 4000);
+  setInterval(() => { if (trainStatus) renderTrainStatus(); }, 1000);
+  setInterval(() => { refreshHealth(); }, 15000);
+})();
+</script>
+</body>
+</html>

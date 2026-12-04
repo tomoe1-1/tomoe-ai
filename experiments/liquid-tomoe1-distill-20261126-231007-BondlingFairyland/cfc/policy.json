@@ -1,0 +1,212 @@
+{
+  "format_version": 1,
+  "mode": "shadow_only",
+  "execute": false,
+  "kind": "cfc",
+  "hidden": 96,
+  "feature_dim": 56,
+  "n_labels": 15,
+  "featurizer": {
+    "vocabs": {
+      "task": [
+        "__none__",
+        "BondlingFairyland"
+      ],
+      "page": [
+        "__none__",
+        "page_main",
+        "page_exploration",
+        "page_bondling_fairyland",
+        "page_battle_prepare",
+        "page_reward",
+        "page_battle_result"
+      ],
+      "context": [
+        "__none__",
+        "BondlingFairyland|page_main",
+        "BondlingFairyland|page_exploration",
+        "BondlingFairyland|page_bondling_fairyland",
+        "BondlingFairyland|page_battle_prepare",
+        "BondlingFairyland|page_reward",
+        "BondlingFairyland|page_battle_result"
+      ],
+      "nav_goal": [
+        "__none__"
+      ],
+      "prev_target": [
+        "__none__",
+        "PAGE_MAIN_GOTO_EXPLORATION",
+        "PAGE_EXPLORATION_GOTO_BONDLING_FAIRYLAND",
+        "BALL_BALL_AREA",
+        "area_2",
+        "stone_1",
+        "BALL_BALL_FIRE",
+        "GB_PREPARE_HIGHLIGHT",
+        "SETTLEMENT_RESULT_CONTINUE",
+        "UI_UI_BACK_YELLOW",
+        "I_MAIN_GOTO_EXPLORATION",
+        "I_EXPLORATION_GOTO_BONDLING_FAIRYLAND",
+        "BF_BF_SEARSH",
+        "I_UI_BACK_YELLOW"
+      ],
+      "label": [
+        "__none__",
+        "click:PAGE_MAIN_GOTO_EXPLORATION",
+        "click:PAGE_EXPLORATION_GOTO_BONDLING_FAIRYLAND",
+        "click:BALL_BALL_AREA",
+        "click:area_2",
+        "click:stone_1",
+        "click:BALL_BALL_FIRE",
+        "click:GB_PREPARE_HIGHLIGHT",
+        "click:SETTLEMENT_RESULT_CONTINUE",
+        "click:UI_UI_BACK_YELLOW",
+        "click:UI_UI_BACK_BLUE",
+        "click:I_MAIN_GOTO_EXPLORATION",
+        "click:I_EXPLORATION_GOTO_BONDLING_FAIRYLAND",
+        "click:BF_BF_SEARSH",
+        "click:I_UI_BACK_YELLOW"
+      ],
+      "battle_bucket": [
+        "__none__",
+        "b0",
+        "b1",
+        "b2",
+        "b3",
+        "b4",
+        "b5",
+        "b6",
+        "b7",
+        "b8",
+        "b9",
+        "b10",
+        "b11",
+        "b12"
+      ]
+    },
+    "alias_map": {
+      "MAIN17_MAIN_GOTO_EXPLORATION_17": "PAGE_MAIN_GOTO_EXPLORATION"
+    },
+    "drop": [
+      "chip_round",
+      "has_chip",
+      "has_ocr",
+      "nav_goal",
+      "ocr_miss_in_page",
+      "ocr_value"
+    ]
+  },
+  "time_config": {
+    "min_delta_s": 0.01,
+    "max_delta_s": 60.0,
+    "first_delta_s": 1.0,
+    "reset_gap_s": 300.0,
+    "scale_s": 1.0
+  },
+  "temperature": 0.9107752258857825,
+  "weights_sha256": "5aa778c134909735edd9b272e3b868307b188f59d7e1d30d4b222cabcc66aec3",
+  "data": {
+    "tasks": [
+      "BondlingFairyland"
+    ],
+    "snapshot_path": "F:\\tomoe-ai\\datasets\\tomoe1-distill-20261126-231007",
+    "instances": [
+      "2026-11-21_tomoe1distill.txt",
+      "2026-11-22_tomoe1distill.txt",
+      "2026-11-23_tomoe1distill.txt",
+      "2026-11-24_tomoe1distill.txt",
+      "2026-11-25_tomoe1distill.txt",
+      "2026-11-26_tomoe1distill.txt"
+    ],
+    "snapshot_id": "tomoe1-distill-20261126-231007",
+    "snapshot_content_sha256": "edc8e97023d424abd81c9b6766cbe3ba062418f95952295d30f540b4e7fc72aa",
+    "days": {
+      "train": [
+        "2026-11-21",
+        "2026-11-22",
+        "2026-11-23",
+        "2026-11-24"
+      ],
+      "val": [
+        "2026-11-25"
+      ],
+      "test": [
+        "2026-11-26"
+      ]
+    },
+    "episodes": {
+      "train": [
+        "2026-11-21_tomoe1distill.txt|BondlingFairyland|2026-11-21T09:00:00",
+        "2026-11-21_tomoe1distill.txt|BondlingFairyland|2026-11-21T09:00:52.129000",
+        "2026-11-21_tomoe1distill.txt|BondlingFairyland|2026-11-21T09:01:29.777000",
+        "2026-11-21_tomoe1distill.txt|BondlingFairyland|2026-11-21T09:01:57.339000",
+        "2026-11-21_tomoe1distill.txt|BondlingFairyland|2026-11-21T09:02:40.952000",
+        "2026-11-21_tomoe1distill.txt|BondlingFairyland|2026-11-21T09:03:11.017000",
+        "2026-11-22_tomoe1distill.txt|BondlingFairyland|2026-11-22T09:00:00",
+        "2026-11-22_tomoe1distill.txt|BondlingFairyland|2026-11-22T09:00:40.740000",
+        "2026-11-22_tomoe1distill.txt|BondlingFairyland|2026-11-22T09:01:21.657000",
+        "2026-11-22_tomoe1distill.txt|BondlingFairyland|2026-11-22T09:01:50.055000",
+        "2026-11-22_tomoe1distill.txt|BondlingFairyland|2026-11-22T09:02:24.405000",
+        "2026-11-22_tomoe1distill.txt|BondlingFairyland|2026-11-22T09:03:02.390000",
+        "2026-11-23_tomoe1distill.txt|BondlingFairyland|2026-11-23T09:00:00",
+        "2026-11-23_tomoe1distill.txt|BondlingFairyland|2026-11-23T09:00:43.728000",
+        "2026-11-23_tomoe1distill.txt|BondlingFairyland|2026-11-23T09:01:13.361000",
+        "2026-11-23_tomoe1distill.txt|BondlingFairyland|2026-11-23T09:01:38.079000",
+        "2026-11-23_tomoe1distill.txt|BondlingFairyland|2026-11-23T09:02:16.115000",
+        "2026-11-23_tomoe1distill.txt|BondlingFairyland|2026-11-23T09:02:38.539000",
+        "2026-11-24_tomoe1distill.txt|BondlingFairyland|2026-11-24T09:00:00",
+        "2026-11-24_tomoe1distill.txt|BondlingFairyland|2026-11-24T09:00:53.023000",
+        "2026-11-24_tomoe1distill.txt|BondlingFairyland|2026-11-24T09:01:27.211000",
+        "2026-11-24_tomoe1distill.txt|BondlingFairyland|2026-11-24T09:02:05.808000",
+        "2026-11-24_tomoe1distill.txt|BondlingFairyland|2026-11-24T09:02:48.150000",
+        "2026-11-24_tomoe1distill.txt|BondlingFairyland|2026-11-24T09:03:20.721000"
+      ],
+      "val": [
+        "2026-11-25_tomoe1distill.txt|BondlingFairyland|2026-11-25T09:00:00",
+        "2026-11-25_tomoe1distill.txt|BondlingFairyland|2026-11-25T09:00:47.672000",
+        "2026-11-25_tomoe1distill.txt|BondlingFairyland|2026-11-25T09:01:23.769000",
+        "2026-11-25_tomoe1distill.txt|BondlingFairyland|2026-11-25T09:01:51.926000",
+        "2026-11-25_tomoe1distill.txt|BondlingFairyland|2026-11-25T09:02:34.135000",
+        "2026-11-25_tomoe1distill.txt|BondlingFairyland|2026-11-25T09:03:02.316000",
+        "2026-11-25_tomoe1distill.txt|BondlingFairyland|2026-11-25T09:03:42.258000",
+        "2026-11-25_tomoe1distill.txt|BondlingFairyland|2026-11-25T09:04:15.217000"
+      ],
+      "test": [
+        "2026-11-26_tomoe1distill.txt|BondlingFairyland|2026-11-26T09:00:00",
+        "2026-11-26_tomoe1distill.txt|BondlingFairyland|2026-11-26T09:00:45.883000",
+        "2026-11-26_tomoe1distill.txt|BondlingFairyland|2026-11-26T09:01:22.690000",
+        "2026-11-26_tomoe1distill.txt|BondlingFairyland|2026-11-26T09:01:43.922000",
+        "2026-11-26_tomoe1distill.txt|BondlingFairyland|2026-11-26T09:02:18.409000",
+        "2026-11-26_tomoe1distill.txt|BondlingFairyland|2026-11-26T09:02:44.570000",
+        "2026-11-26_tomoe1distill.txt|BondlingFairyland|2026-11-26T09:03:31.543000",
+        "2026-11-26_tomoe1distill.txt|BondlingFairyland|2026-11-26T09:03:58.880000",
+        "2026-11-26_tomoe1distill.txt|BondlingFairyland|2026-11-26T09:04:26.143000",
+        "2026-11-26_tomoe1distill.txt|BondlingFairyland|2026-11-26T09:05:08.845000",
+        "2026-11-26_tomoe1distill.txt|BondlingFairyland|2026-11-26T09:05:36.305000",
+        "2026-11-26_tomoe1distill.txt|BondlingFairyland|2026-11-26T09:06:19.965000",
+        "2026-11-26_tomoe1distill.txt|BondlingFairyland|2026-11-26T09:06:49.977000",
+        "2026-11-26_tomoe1distill.txt|BondlingFairyland|2026-11-26T09:07:17.904000",
+        "2026-11-26_tomoe1distill.txt|BondlingFairyland|2026-11-26T09:07:46.260000",
+        "2026-11-26_tomoe1distill.txt|BondlingFairyland|2026-11-26T09:08:24.321000",
+        "2026-11-26_tomoe1distill.txt|BondlingFairyland|2026-11-26T09:09:11.362000",
+        "2026-11-26_tomoe1distill.txt|BondlingFairyland|2026-11-26T09:09:45.451000",
+        "2026-11-26_tomoe1distill.txt|BondlingFairyland|2026-11-26T09:10:19.193000",
+        "2026-11-26_tomoe1distill.txt|BondlingFairyland|2026-11-26T09:10:55.026000",
+        "2026-11-26_tomoe1distill.txt|BondlingFairyland|2026-11-26T09:11:26.693000",
+        "2026-11-26_tomoe1distill.txt|BondlingFairyland|2026-11-26T09:12:10.018000",
+        "2026-11-26_tomoe1distill.txt|BondlingFairyland|2026-11-26T09:12:34.482000",
+        "2026-11-26_tomoe1distill.txt|BondlingFairyland|2026-11-26T09:13:02.811000"
+      ]
+    },
+    "code_sha256": "b3f417222e41698bda7d480f5968e5b17088f17e8346f6f9a3f4d683c72f914d",
+    "seed": 0,
+    "training_identity": "179eecdfe1a446d2b4a174cb1880f647e924d1245ba177d8ba6775df192efd37",
+    "training_identity_version": 2,
+    "best_epoch": 21,
+    "confidence": 0.85,
+    "cadence": "one pre-action observation per actual controller decision"
+  },
+  "arch": "v3",
+  "dropout": 0.15,
+  "cfc_mode": "no_gate",
+  "backbone_layers": 2
+}

@@ -1,0 +1,281 @@
+{
+  "format_version": 1,
+  "mode": "shadow_only",
+  "execute": false,
+  "kind": "cfc",
+  "hidden": 128,
+  "feature_dim": 79,
+  "n_labels": 37,
+  "featurizer": {
+    "vocabs": {
+      "task": [
+        "__none__",
+        "Chess"
+      ],
+      "page": [
+        "__none__",
+        "page_main",
+        "page_town",
+        "page_entertainment",
+        "page_chess"
+      ],
+      "context": [
+        "__none__",
+        "Chess|page_main",
+        "Chess|page_town",
+        "Chess|page_entertainment",
+        "Chess|page_chess",
+        "Chess|__none__"
+      ],
+      "nav_goal": [
+        "__none__",
+        "page_town",
+        "page_entertainment",
+        "page_chess"
+      ],
+      "prev_target": [
+        "__none__",
+        "PAGE_MAIN_GOTO_TOWN",
+        "PAGE_TOWN_GOTO_ENTERTAINMENT",
+        "PAGE_ENTERTAINMENT_GOTO_CHESS",
+        "C_CHESS_START",
+        "CHESS_MARKET_TOGGLE",
+        "shikigami_3",
+        "grigri_option_3",
+        "CHESS_EXPERIENCE_CENTER",
+        "CHESS_HYAKKI_1_6",
+        "shikigami_4",
+        "C_REFRESH",
+        "grigri_option_2",
+        "shikigami_5",
+        "shikigami_1",
+        "CHESS_HYAKKI_1_18",
+        "shikigami_2",
+        "PAGE_CHESS_EXIT_TO_LOBBY",
+        "RANDOM_CLICK",
+        "PAGE_CHESS_RANK_GOTO_LOBBY",
+        "CHESS_HYAKKI_2_12",
+        "C_CANCEL_WAITING",
+        "grigri_option_1",
+        "CHESS_HYAKKI_2_6",
+        "CHESS_HYAKKI_1_12",
+        "CHESS_HYAKKI_1_24",
+        "CHESS_HYAKKI_2_18",
+        "CHESS_HYAKKI_2_24",
+        "PAGE_CHESS_EXIT_TO_LOBBY_2",
+        "GG_G_ACCEPT",
+        "TOWN_FALLBACK_PAGE_TOWN_GOTO_ENTERTAINMENT",
+        "PAGE_CHESS_EXIT",
+        "CHESS_NATIVE_EXIT_CONFIRM",
+        "chess_open_recommended",
+        "chess_close_recommended",
+        "CHESS_EXPERIENCE_BATCH",
+        "CHESS_RANK_PROGRESS_CONTINUE"
+      ],
+      "label": [
+        "__none__",
+        "click:PAGE_MAIN_GOTO_TOWN",
+        "click:PAGE_TOWN_GOTO_ENTERTAINMENT",
+        "click:PAGE_ENTERTAINMENT_GOTO_CHESS",
+        "click:C_CHESS_START",
+        "click:CHESS_MARKET_TOGGLE",
+        "click:shikigami_3",
+        "click:grigri_option_3",
+        "click:CHESS_EXPERIENCE_CENTER",
+        "click:CHESS_HYAKKI_1_6",
+        "click:shikigami_4",
+        "click:C_REFRESH",
+        "click:grigri_option_2",
+        "click:shikigami_5",
+        "click:shikigami_1",
+        "click:CHESS_HYAKKI_1_18",
+        "click:shikigami_2",
+        "click:PAGE_CHESS_EXIT_TO_LOBBY",
+        "click:RANDOM_CLICK",
+        "click:PAGE_CHESS_RANK_GOTO_LOBBY",
+        "click:CHESS_HYAKKI_2_12",
+        "click:C_CANCEL_WAITING",
+        "click:grigri_option_1",
+        "click:CHESS_HYAKKI_2_6",
+        "click:CHESS_HYAKKI_1_12",
+        "click:CHESS_HYAKKI_1_24",
+        "click:CHESS_HYAKKI_2_18",
+        "click:CHESS_HYAKKI_2_24",
+        "click:PAGE_CHESS_EXIT_TO_LOBBY_2",
+        "click:GG_G_ACCEPT",
+        "click:TOWN_FALLBACK_PAGE_TOWN_GOTO_ENTERTAINMENT",
+        "click:PAGE_CHESS_EXIT",
+        "click:CHESS_NATIVE_EXIT_CONFIRM",
+        "click:chess_open_recommended",
+        "click:chess_close_recommended",
+        "click:CHESS_EXPERIENCE_BATCH",
+        "click:CHESS_RANK_PROGRESS_CONTINUE"
+      ],
+      "battle_bucket": [
+        "__none__",
+        "b0",
+        "b1",
+        "b2",
+        "b3",
+        "b4",
+        "b5",
+        "b6",
+        "b7",
+        "b8",
+        "b9",
+        "b10",
+        "b11",
+        "b12"
+      ]
+    },
+    "alias_map": {
+      "MAIN17_MAIN_GOTO_TOWN_17": "PAGE_MAIN_GOTO_TOWN"
+    },
+    "drop": [
+      "chip_round",
+      "has_chip",
+      "has_ocr",
+      "nav_goal",
+      "ocr_miss_in_page",
+      "ocr_value"
+    ]
+  },
+  "time_config": {
+    "min_delta_s": 0.01,
+    "max_delta_s": 60.0,
+    "first_delta_s": 1.0,
+    "reset_gap_s": 300.0,
+    "scale_s": 1.0
+  },
+  "temperature": 0.9647021213888065,
+  "weights_sha256": "439067c8c8f6364e1e0fdb98e6fbde146450af94f7ce34714288f98e38adc6cf",
+  "data": {
+    "tasks": [
+      "Chess"
+    ],
+    "snapshot_path": "F:\\tomoe-ai\\datasets\\snap-2026-11-27-b4b32a45",
+    "instances": [
+      "tomoe2"
+    ],
+    "snapshot_id": "snap-2026-11-27-b4b32a45",
+    "snapshot_content_sha256": "b4b32a458d54d8e0f3494e5033aa4c65f1619bc2ae10257b683f46dba293af8a",
+    "days": {
+      "train": [
+        "2026-10-20",
+        "2026-10-21",
+        "2026-10-22",
+        "2026-10-23",
+        "2026-10-24",
+        "2026-10-25"
+      ],
+      "val": [
+        "2026-10-26"
+      ],
+      "test": [
+        "2026-10-27",
+        "2026-11-26",
+        "2026-11-27"
+      ]
+    },
+    "episodes": {
+      "train": [
+        "2026-10-20_tomoe2.txt|Chess|2026-10-20T03:52:49.050000",
+        "2026-10-20_tomoe2.txt|Chess|2026-10-20T04:57:51.253000",
+        "2026-10-20_tomoe2.txt|Chess|2026-10-20T05:51:38.948000",
+        "2026-10-20_tomoe2.txt|Chess|2026-10-20T06:30:42.710000",
+        "2026-10-20_tomoe2.txt|Chess|2026-10-20T07:11:52.566000",
+        "2026-10-20_tomoe2.txt|Chess|2026-10-20T07:22:55.269000",
+        "2026-10-20_tomoe2.txt|Chess|2026-10-20T07:36:58",
+        "2026-10-20_tomoe2.txt|Chess|2026-10-20T07:43:44.538000",
+        "2026-10-20_tomoe2.txt|Chess|2026-10-20T07:45:31.820000",
+        "2026-10-20_tomoe2.txt|Chess|2026-10-20T07:48:26.866000",
+        "2026-10-20_tomoe2.txt|Chess|2026-10-20T08:48:15.864000",
+        "2026-10-20_tomoe2.txt|Chess|2026-10-20T10:18:49.309000",
+        "2026-10-20_tomoe2.txt|Chess|2026-10-20T11:42:32.478000",
+        "2026-10-20_tomoe2.txt|Chess|2026-10-20T12:35:55.764000",
+        "2026-10-21_tomoe2.txt|Chess|2026-10-21T16:18:17.576000",
+        "2026-10-22_tomoe2.txt|Chess|2026-10-22T02:23:57.906000",
+        "2026-10-22_tomoe2.txt|Chess|2026-10-22T03:22:23.590000",
+        "2026-10-22_tomoe2.txt|Chess|2026-10-22T05:04:06.121000",
+        "2026-10-22_tomoe2.txt|Chess|2026-10-22T06:53:38.122000",
+        "2026-10-22_tomoe2.txt|Chess|2026-10-22T08:54:09.951000",
+        "2026-10-22_tomoe2.txt|Chess|2026-10-22T11:58:34.373000",
+        "2026-10-23_tomoe2.txt|Chess|2026-10-23T09:50:52.967000",
+        "2026-10-23_tomoe2.txt|Chess|2026-10-23T17:30:18.329000",
+        "2026-10-23_tomoe2.txt|Chess|2026-10-23T19:23:04.381000",
+        "2026-10-23_tomoe2.txt|Chess|2026-10-23T21:56:17.474000",
+        "2026-10-24_tomoe2.txt|Chess|2026-10-24T22:00:38.412000",
+        "2026-10-25_tomoe2.txt|Chess|2026-10-25T16:38:07.747000",
+        "2026-10-25_tomoe2.txt|Chess|2026-10-25T21:43:37.405000"
+      ],
+      "val": [
+        "2026-10-26_tomoe2.txt|Chess|2026-10-26T04:04:58.509000",
+        "2026-10-26_tomoe2.txt|Chess|2026-10-26T14:09:38.714000",
+        "2026-10-26_tomoe2.txt|Chess|2026-10-26T16:00:49.048000",
+        "2026-10-26_tomoe2.txt|Chess|2026-10-26T22:06:20.215000"
+      ],
+      "test": [
+        "2026-10-27_tomoe2.txt|Chess|2026-10-27T02:35:19.841000",
+        "2026-10-27_tomoe2.txt|Chess|2026-10-27T12:51:44.775000",
+        "2026-11-26_tomoe2.txt|Chess|2026-11-26T22:15:58.456000",
+        "2026-11-27_tomoe2.txt|Chess|2026-11-27T00:25:22.638000",
+        "2026-11-27_tomoe2.txt|Chess|2026-11-27T01:29:46.591000"
+      ]
+    },
+    "code_sha256": "b3f417222e41698bda7d480f5968e5b17088f17e8346f6f9a3f4d683c72f914d",
+    "seed": 5,
+    "training_identity": "a2939f67473109bcc30955ef63b4d2fa1c10d40c635041a876dd6cce8d7b7f73",
+    "training_identity_version": 2,
+    "best_epoch": 17,
+    "confidence": 0.85,
+    "cadence": "one pre-action observation per actual controller decision"
+  },
+  "arch": "v3_ens",
+  "cfc_mode": "ensemble",
+  "ensemble_members": [
+    {
+      "kind": "cfc",
+      "hidden": 96,
+      "arch": "v3",
+      "dropout": 0.22,
+      "cfc_mode": "default",
+      "backbone_layers": 2,
+      "temperature": 1.0010360050061125,
+      "weight": 0.25,
+      "source_run": "liquid-opt-r13-20261127-035917-v3_default_cal-s5-Chess"
+    },
+    {
+      "kind": "cfc",
+      "hidden": 96,
+      "arch": "v3",
+      "dropout": 0.22,
+      "cfc_mode": "default",
+      "backbone_layers": 2,
+      "temperature": 0.9617229436082628,
+      "weight": 0.25,
+      "source_run": "liquid-opt-r14-20261127-050741-v3_default_cal-s6-Chess"
+    },
+    {
+      "kind": "cfc",
+      "hidden": 128,
+      "arch": "v3",
+      "dropout": 0.15,
+      "cfc_mode": "no_gate",
+      "backbone_layers": 2,
+      "temperature": 0.9798060642681956,
+      "weight": 0.25,
+      "source_run": "liquid-opt-r12-20261127-025107-v3_nogate_deep-s4-Chess"
+    },
+    {
+      "kind": "cfc",
+      "hidden": 128,
+      "arch": "v3",
+      "dropout": 0.15,
+      "cfc_mode": "no_gate",
+      "backbone_layers": 2,
+      "temperature": 1.0939443207310136,
+      "weight": 0.25,
+      "source_run": "liquid-opt-r14-20261127-050741-v3_nogate_deep-s6-Chess"
+    }
+  ]
+}

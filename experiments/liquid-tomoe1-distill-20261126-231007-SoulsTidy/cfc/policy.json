@@ -1,0 +1,195 @@
+{
+  "format_version": 1,
+  "mode": "shadow_only",
+  "execute": false,
+  "kind": "cfc",
+  "hidden": 96,
+  "feature_dim": 45,
+  "n_labels": 9,
+  "featurizer": {
+    "vocabs": {
+      "task": [
+        "__none__",
+        "SoulsTidy"
+      ],
+      "page": [
+        "__none__",
+        "page_main",
+        "page_shikigami_records",
+        "page_souls"
+      ],
+      "context": [
+        "__none__",
+        "SoulsTidy|page_main",
+        "SoulsTidy|page_shikigami_records",
+        "SoulsTidy|page_souls"
+      ],
+      "nav_goal": [
+        "__none__"
+      ],
+      "prev_target": [
+        "__none__",
+        "PAGE_MAIN_GOTO_SHIKIGAMI_RECORDS",
+        "ST_ST_REPLACE",
+        "ST_ST_TIDY",
+        "UI_UI_BACK_YELLOW",
+        "SIMPLE_ST_GREED",
+        "I_MAIN_GOTO_SHIKIGAMI_RECORDS",
+        "SIMPLE_ST_REPLACE",
+        "SIMPLE_ST_TIDY"
+      ],
+      "label": [
+        "__none__",
+        "click:PAGE_MAIN_GOTO_SHIKIGAMI_RECORDS",
+        "click:ST_ST_REPLACE",
+        "click:ST_ST_TIDY",
+        "click:UI_UI_BACK_YELLOW",
+        "click:SIMPLE_ST_GREED",
+        "click:I_MAIN_GOTO_SHIKIGAMI_RECORDS",
+        "click:SIMPLE_ST_REPLACE",
+        "click:SIMPLE_ST_TIDY"
+      ],
+      "battle_bucket": [
+        "__none__",
+        "b0",
+        "b1",
+        "b2",
+        "b3",
+        "b4",
+        "b5",
+        "b6",
+        "b7",
+        "b8",
+        "b9",
+        "b10",
+        "b11",
+        "b12"
+      ]
+    },
+    "alias_map": {
+      "MAIN17_MAIN_GOTO_SHIKIGAMI_RECORDS_17": "PAGE_MAIN_GOTO_SHIKIGAMI_RECORDS"
+    },
+    "drop": [
+      "chip_round",
+      "has_chip",
+      "has_ocr",
+      "nav_goal",
+      "ocr_miss_in_page",
+      "ocr_value"
+    ]
+  },
+  "time_config": {
+    "min_delta_s": 0.01,
+    "max_delta_s": 60.0,
+    "first_delta_s": 1.0,
+    "reset_gap_s": 300.0,
+    "scale_s": 1.0
+  },
+  "temperature": 0.9453544839321069,
+  "weights_sha256": "80aaa28f4b85d0f8cb8a59dd6459b8956224d777f1791e6dffb52a715e07f3a1",
+  "data": {
+    "tasks": [
+      "SoulsTidy"
+    ],
+    "snapshot_path": "F:\\tomoe-ai\\datasets\\tomoe1-distill-20261126-231007",
+    "instances": [
+      "2026-11-21_tomoe1distill.txt",
+      "2026-11-22_tomoe1distill.txt",
+      "2026-11-23_tomoe1distill.txt",
+      "2026-11-24_tomoe1distill.txt",
+      "2026-11-25_tomoe1distill.txt",
+      "2026-11-26_tomoe1distill.txt"
+    ],
+    "snapshot_id": "tomoe1-distill-20261126-231007",
+    "snapshot_content_sha256": "edc8e97023d424abd81c9b6766cbe3ba062418f95952295d30f540b4e7fc72aa",
+    "days": {
+      "train": [
+        "2026-11-21",
+        "2026-11-22",
+        "2026-11-23",
+        "2026-11-24"
+      ],
+      "val": [
+        "2026-11-25"
+      ],
+      "test": [
+        "2026-11-26"
+      ]
+    },
+    "episodes": {
+      "train": [
+        "2026-11-21_tomoe1distill.txt|SoulsTidy|2026-11-21T10:09:27.946000",
+        "2026-11-21_tomoe1distill.txt|SoulsTidy|2026-11-21T10:09:53.655000",
+        "2026-11-21_tomoe1distill.txt|SoulsTidy|2026-11-21T10:10:16.094000",
+        "2026-11-21_tomoe1distill.txt|SoulsTidy|2026-11-21T10:10:37.268000",
+        "2026-11-21_tomoe1distill.txt|SoulsTidy|2026-11-21T10:11:06.805000",
+        "2026-11-21_tomoe1distill.txt|SoulsTidy|2026-11-21T10:11:39.866000",
+        "2026-11-22_tomoe1distill.txt|SoulsTidy|2026-11-22T10:09:26.996000",
+        "2026-11-22_tomoe1distill.txt|SoulsTidy|2026-11-22T10:10:02.485000",
+        "2026-11-22_tomoe1distill.txt|SoulsTidy|2026-11-22T10:10:26.073000",
+        "2026-11-22_tomoe1distill.txt|SoulsTidy|2026-11-22T10:10:42.216000",
+        "2026-11-22_tomoe1distill.txt|SoulsTidy|2026-11-22T10:11:09.064000",
+        "2026-11-22_tomoe1distill.txt|SoulsTidy|2026-11-22T10:11:36.834000",
+        "2026-11-23_tomoe1distill.txt|SoulsTidy|2026-11-23T10:09:28.191000",
+        "2026-11-23_tomoe1distill.txt|SoulsTidy|2026-11-23T10:10:00.808000",
+        "2026-11-23_tomoe1distill.txt|SoulsTidy|2026-11-23T10:10:35.729000",
+        "2026-11-23_tomoe1distill.txt|SoulsTidy|2026-11-23T10:10:52.812000",
+        "2026-11-23_tomoe1distill.txt|SoulsTidy|2026-11-23T10:11:26.402000",
+        "2026-11-23_tomoe1distill.txt|SoulsTidy|2026-11-23T10:12:00.335000",
+        "2026-11-24_tomoe1distill.txt|SoulsTidy|2026-11-24T10:09:38.230000",
+        "2026-11-24_tomoe1distill.txt|SoulsTidy|2026-11-24T10:10:08.668000",
+        "2026-11-24_tomoe1distill.txt|SoulsTidy|2026-11-24T10:10:36.301000",
+        "2026-11-24_tomoe1distill.txt|SoulsTidy|2026-11-24T10:10:52.260000",
+        "2026-11-24_tomoe1distill.txt|SoulsTidy|2026-11-24T10:11:11.944000",
+        "2026-11-24_tomoe1distill.txt|SoulsTidy|2026-11-24T10:11:39.784000"
+      ],
+      "val": [
+        "2026-11-25_tomoe1distill.txt|SoulsTidy|2026-11-25T10:33:31.197000",
+        "2026-11-25_tomoe1distill.txt|SoulsTidy|2026-11-25T10:34:06.019000",
+        "2026-11-25_tomoe1distill.txt|SoulsTidy|2026-11-25T10:34:39.579000",
+        "2026-11-25_tomoe1distill.txt|SoulsTidy|2026-11-25T10:34:55.145000",
+        "2026-11-25_tomoe1distill.txt|SoulsTidy|2026-11-25T10:35:26.797000",
+        "2026-11-25_tomoe1distill.txt|SoulsTidy|2026-11-25T10:35:48.877000",
+        "2026-11-25_tomoe1distill.txt|SoulsTidy|2026-11-25T10:36:20.194000",
+        "2026-11-25_tomoe1distill.txt|SoulsTidy|2026-11-25T10:36:49.288000"
+      ],
+      "test": [
+        "2026-11-26_tomoe1distill.txt|SoulsTidy|2026-11-26T13:35:33.729000",
+        "2026-11-26_tomoe1distill.txt|SoulsTidy|2026-11-26T13:36:09.088000",
+        "2026-11-26_tomoe1distill.txt|SoulsTidy|2026-11-26T13:36:33.187000",
+        "2026-11-26_tomoe1distill.txt|SoulsTidy|2026-11-26T13:36:49.235000",
+        "2026-11-26_tomoe1distill.txt|SoulsTidy|2026-11-26T13:37:24.526000",
+        "2026-11-26_tomoe1distill.txt|SoulsTidy|2026-11-26T13:37:46.574000",
+        "2026-11-26_tomoe1distill.txt|SoulsTidy|2026-11-26T13:38:12.481000",
+        "2026-11-26_tomoe1distill.txt|SoulsTidy|2026-11-26T13:38:43.651000",
+        "2026-11-26_tomoe1distill.txt|SoulsTidy|2026-11-26T13:38:58.115000",
+        "2026-11-26_tomoe1distill.txt|SoulsTidy|2026-11-26T13:39:24.674000",
+        "2026-11-26_tomoe1distill.txt|SoulsTidy|2026-11-26T13:39:54.084000",
+        "2026-11-26_tomoe1distill.txt|SoulsTidy|2026-11-26T13:40:29.827000",
+        "2026-11-26_tomoe1distill.txt|SoulsTidy|2026-11-26T13:41:04.192000",
+        "2026-11-26_tomoe1distill.txt|SoulsTidy|2026-11-26T13:41:33.342000",
+        "2026-11-26_tomoe1distill.txt|SoulsTidy|2026-11-26T13:41:55.181000",
+        "2026-11-26_tomoe1distill.txt|SoulsTidy|2026-11-26T13:42:13.329000",
+        "2026-11-26_tomoe1distill.txt|SoulsTidy|2026-11-26T13:42:51.845000",
+        "2026-11-26_tomoe1distill.txt|SoulsTidy|2026-11-26T13:43:17.797000",
+        "2026-11-26_tomoe1distill.txt|SoulsTidy|2026-11-26T13:43:44.182000",
+        "2026-11-26_tomoe1distill.txt|SoulsTidy|2026-11-26T13:44:10.444000",
+        "2026-11-26_tomoe1distill.txt|SoulsTidy|2026-11-26T13:44:42.471000",
+        "2026-11-26_tomoe1distill.txt|SoulsTidy|2026-11-26T13:45:17.888000",
+        "2026-11-26_tomoe1distill.txt|SoulsTidy|2026-11-26T13:45:46.188000",
+        "2026-11-26_tomoe1distill.txt|SoulsTidy|2026-11-26T13:46:04.842000"
+      ]
+    },
+    "code_sha256": "b3f417222e41698bda7d480f5968e5b17088f17e8346f6f9a3f4d683c72f914d",
+    "seed": 0,
+    "training_identity": "84fed2e0d9b1010d444250658c1070e4fcdf60ad8f99b3bc849ebf62a8686e13",
+    "training_identity_version": 2,
+    "best_epoch": 20,
+    "confidence": 0.85,
+    "cadence": "one pre-action observation per actual controller decision"
+  },
+  "arch": "v3",
+  "dropout": 0.15,
+  "cfc_mode": "no_gate",
+  "backbone_layers": 2
+}

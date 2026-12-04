@@ -1,0 +1,352 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Tomoe 对话 · Kilo / OFM</title>
+<style>
+  :root { --bg:#1e1e2e; --panel:#2a2a3c; --accent:#7c6cf0; --text:#e6e6f0; --muted:#9a9ab0; }
+  * { box-sizing:border-box; margin:0; padding:0; }
+  body { font-family:"Segoe UI","Microsoft YaHei",sans-serif; background:var(--bg); color:var(--text); height:100vh; display:flex; flex-direction:column; }
+  header { padding:14px 20px; background:var(--panel); border-bottom:1px solid #3a3a52; display:flex; align-items:center; gap:12px; flex-wrap:wrap; }
+  header h1 { font-size:18px; font-weight:600; }
+  header .sub { color:var(--muted); font-size:12px; }
+  #conn { margin-left:auto; font-size:12px; color:var(--muted); }
+  #conn.ok { color:#6fcf97; }
+  #conn.err { color:#ff6b6b; }
+  #modelSel { background:#232336; color:var(--text); border:1px solid #3a3a52; border-radius:8px; padding:6px 10px; font-size:12px; max-width:320px; }
+  #chat { flex:1; overflow-y:auto; padding:20px; display:flex; flex-direction:column; gap:14px; }
+  .msg { max-width:78%; padding:12px 14px; border-radius:12px; line-height:1.6; white-space:pre-wrap; word-break:break-word; }
+  .msg.user { align-self:flex-end; background:var(--accent); color:#fff; }
+  .msg.assistant { align-self:flex-start; background:var(--panel); border:1px solid #3a3a52; }
+  .msg img { max-width:220px; max-height:220px; border-radius:8px; display:block; margin-bottom:6px; }
+  .msg .meta { font-size:11px; color:var(--muted); margin-top:6px; }
+  .typing { align-self:flex-start; color:var(--muted); font-size:13px; padding:8px 4px; }
+  #bar { padding:14px 20px; background:var(--panel); border-top:1px solid #3a3a52; display:flex; gap:10px; align-items:flex-end; }
+  #thumb { display:none; position:relative; }
+  #thumb img { height:56px; border-radius:8px; display:block; }
+  #thumb .x { position:absolute; top:-8px; right:-8px; background:#ff6b6b; color:#fff; border:none; border-radius:50%; width:18px; height:18px; font-size:11px; cursor:pointer; line-height:18px; }
+  textarea { flex:1; background:#232336; border:1px solid #3a3a52; color:var(--text); border-radius:10px; padding:10px 12px; resize:none; font-size:14px; font-family:inherit; max-height:120px; outline:none; }
+  button { background:var(--accent); color:#fff; border:none; border-radius:10px; padding:10px 18px; font-size:14px; cursor:pointer; }
+  button:disabled { opacity:.5; cursor:not-allowed; }
+  #pick { background:#3a3a52; }
+  #game { background:var(--panel); border-bottom:1px solid #3a3a52; padding:10px 20px; }
+  .game-head { display:flex; align-items:center; gap:10px; margin-bottom:8px; }
+  .game-title { font-size:14px; font-weight:600; }
+  #game button { padding:6px 12px; font-size:12px; }
+  #gStop { background:#e05555; }
+  .game-status { font-size:12px; color:var(--muted); margin-bottom:8px; }
+  .game-tasks { display:grid; grid-template-columns:repeat(auto-fill,minmax(300px,1fr)); gap:10px; max-height:200px; overflow-y:auto; }
+  .g-group { border:1px solid #3a3a52; border-radius:10px; padding:8px 10px; }
+  .g-group-title { font-size:12px; font-weight:600; color:var(--muted); margin-bottom:6px; }
+  .g-task { display:flex; align-items:center; gap:8px; padding:5px 8px; border:1px solid #3a3a52; border-radius:8px; margin-bottom:5px; font-size:13px; }
+  .g-task .g-name { flex:1; }
+  .g-badge { font-size:11px; padding:2px 7px; border-radius:10px; background:#3a3a52; color:var(--text); }
+  .g-model { font-size:10px; padding:2px 6px; border-radius:8px; background:#354863; color:#c9defa; white-space:nowrap; }
+  .g-ready { background:#2f7d4f; }
+  .g-partial { background:#b58900; }
+  .g-needs_work { background:#a03a3a; }
+  .g-thin { background:#6b6bb5; }
+  .g-no_data { background:#44445a; }
+  .g-run { padding:3px 10px; font-size:12px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Tomoe 对话</h1>
+  <span class="sub">Kilo 直连 / OFM · 22300</span>
+  <label class="sub" for="modelSel">模型</label>
+  <select id="modelSel" title="选中后随 /chat 发送 body.model；额度用尽服务端自动顺延"></select>
+  <span id="conn">连接中…</span>
+</header>
+
+<div id="game">
+  <div class="game-head">
+    <span class="game-title">游戏控制</span>
+    <button id="gRefresh">刷新状态</button>
+    <button id="gStop">停止运行</button>
+  </div>
+  <div id="gStatus" class="game-status">最近运行：加载中…</div>
+  <div id="gTasks" class="game-tasks"></div>
+</div>
+
+<div id="chat"></div>
+
+<div id="bar">
+  <button id="pick" title="上传图片">图片</button>
+  <div id="thumb"><img id="thumbImg" alt=""><button class="x" onclick="clearImg()">×</button></div>
+  <textarea id="input" rows="1" placeholder="输入消息，Enter 发送，Shift+Enter 换行"></textarea>
+  <button id="send">发送</button>
+</div>
+
+<input type="file" id="file" accept="image/*" style="display:none">
+
+<script>
+const chatEl = document.getElementById('chat');
+const inputEl = document.getElementById('input');
+const sendEl = document.getElementById('send');
+const connEl = document.getElementById('conn');
+const fileEl = document.getElementById('file');
+const thumbEl = document.getElementById('thumb');
+const modelSel = document.getElementById('modelSel');
+let curImage = null;
+let selectedModel = localStorage.getItem('tomoe_model') || '';
+
+async function health() {
+  try {
+    const r = await fetch('/health');
+    const j = await r.json();
+    const reach = j.upstream_reachable || j.reachable ? '可达' : '不可达';
+    connEl.textContent = (j.status === 'ok' ? '已连接' : '降级') + ' · ' + (j.provider || '?') + ' · ' + (j.model || '(无默认)') + ' · 上游' + reach;
+    connEl.className = j.upstream_reachable || j.reachable ? 'ok' : 'err';
+  } catch (e) {
+    connEl.textContent = '未连接（服务未启动）';
+    connEl.className = 'err';
+  }
+}
+
+async function loadModels() {
+  try {
+    const r = await fetch('/models');
+    const j = await r.json();
+    const ids = j.ids || (j.data || []).map(x => x.id || x).filter(Boolean);
+    const def = j.default || '';
+    modelSel.innerHTML = '';
+    const opt0 = document.createElement('option');
+    opt0.value = '';
+    opt0.textContent = def ? ('默认 · ' + def) : '默认（服务端链）';
+    modelSel.appendChild(opt0);
+    ids.forEach(id => {
+      const o = document.createElement('option');
+      o.value = id;
+      o.textContent = id;
+      modelSel.appendChild(o);
+    });
+    if (selectedModel && ids.includes(selectedModel)) modelSel.value = selectedModel;
+    else if (selectedModel && !ids.includes(selectedModel)) {
+      const o = document.createElement('option');
+      o.value = selectedModel;
+      o.textContent = selectedModel + ' (已选)';
+      modelSel.appendChild(o);
+      modelSel.value = selectedModel;
+    }
+  } catch (e) {
+    modelSel.innerHTML = '<option value="">模型列表加载失败</option>';
+  }
+}
+
+modelSel.addEventListener('change', () => {
+  selectedModel = modelSel.value;
+  if (selectedModel) localStorage.setItem('tomoe_model', selectedModel);
+  else localStorage.removeItem('tomoe_model');
+});
+
+health();
+loadModels();
+setInterval(health, 30000);
+
+function addMsg(role, parts, meta) {
+  const d = document.createElement('div');
+  d.className = 'msg ' + role;
+  parts.forEach(p => {
+    if (p.type === 'text') {
+      const t = document.createElement('div');
+      t.textContent = p.text;
+      d.appendChild(t);
+    } else if (p.type === 'image') {
+      const im = document.createElement('img');
+      im.src = p.dataUrl;
+      d.appendChild(im);
+    }
+  });
+  if (meta) {
+    const m = document.createElement('div');
+    m.className = 'meta';
+    m.textContent = meta;
+    d.appendChild(m);
+  }
+  chatEl.appendChild(d);
+  chatEl.scrollTop = chatEl.scrollHeight;
+}
+
+function showTyping() {
+  const d = document.createElement('div');
+  d.className = 'typing';
+  d.textContent = '模型思考中…';
+  d.id = 'typing';
+  chatEl.appendChild(d);
+  chatEl.scrollTop = chatEl.scrollHeight;
+}
+function hideTyping() { const t = document.getElementById('typing'); if (t) t.remove(); }
+
+fileEl.addEventListener('change', e => {
+  const f = e.target.files[0];
+  if (!f) return;
+  const rd = new FileReader();
+  rd.onload = () => {
+    curImage = { dataUrl: rd.result };
+    document.getElementById('thumbImg').src = rd.result;
+    thumbEl.style.display = 'block';
+  };
+  rd.readAsDataURL(f);
+});
+function clearImg() { curImage = null; thumbEl.style.display = 'none'; fileEl.value = ''; }
+document.getElementById('pick').onclick = () => fileEl.click();
+
+async function send() {
+  const text = inputEl.value.trim();
+  if (!text && !curImage) return;
+  const userParts = [];
+  if (curImage) userParts.push({ type: 'image', dataUrl: curImage.dataUrl });
+  if (text) userParts.push({ type: 'text', text });
+  addMsg('user', userParts);
+  const imgForReq = curImage ? curImage.dataUrl : null;
+  inputEl.value = '';
+  clearImg();
+  showTyping();
+  sendEl.disabled = true;
+  try {
+    const content = [];
+    if (imgForReq) content.push({ type: 'image_url', image_url: { url: imgForReq } });
+    if (text) content.push({ type: 'text', text });
+    const payload = { messages: [{ role: 'user', content }], max_tokens: 512 };
+    const m = modelSel.value || selectedModel;
+    if (m) payload.model = m;
+    const r = await fetch('/chat', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload)
+    });
+    const j = await r.json();
+    hideTyping();
+    if (j.reply) {
+      const meta = [j.used_model || j.model, j.provider, (j.latency_s != null ? j.latency_s + 's' : '')]
+        .filter(Boolean).join(' · ');
+      const tried = (j.tried_models && j.tried_models.length > 1)
+        ? (' | tried: ' + j.tried_models.join(' → ')) : '';
+      addMsg('assistant', [{ type: 'text', text: j.reply }], meta + tried);
+    } else {
+      addMsg('assistant', [{ type: 'text', text: '错误: ' + JSON.stringify(j) }]);
+    }
+  } catch (err) {
+    hideTyping();
+    addMsg('assistant', [{ type: 'text', text: '请求失败: ' + err.message }]);
+  } finally { sendEl.disabled = false; }
+}
+
+async function loadTasks() {
+  const box = document.getElementById('gTasks');
+  try {
+    const r = await fetch('/game/tasks');
+    const j = await r.json();
+    box.innerHTML = '';
+    if (!j.groups || !j.groups.length) {
+      box.textContent = '任务列表为空（控制服务可能未启动）';
+      return;
+    }
+    j.groups.forEach(g => {
+      const sec = document.createElement('div');
+      sec.className = 'g-group';
+      const h = document.createElement('div');
+      h.className = 'g-group-title';
+      h.textContent = g.name;
+      sec.appendChild(h);
+      (g.tasks || []).forEach(t => {
+        const row = document.createElement('div');
+        row.className = 'g-task';
+        const name = document.createElement('span');
+        name.className = 'g-name';
+        name.textContent = t.name + ' · ' + t.task;
+        const badge = document.createElement('span');
+        badge.className = 'g-badge g-' + String(t.verdict || 'NO_DATA').toLowerCase();
+        badge.textContent = t.verdict || 'NO_DATA';
+        const model = document.createElement('span');
+        model.className = 'g-model';
+        const mi = t.model || {};
+        const modelTime = mi.mtime ? new Date(mi.mtime * 1000).toLocaleString([], { month:'2-digit', day:'2-digit', hour:'2-digit', minute:'2-digit' }) : '';
+        model.textContent = mi.label ? mi.label + (modelTime ? ' · ' + modelTime : '') : '模型状态未知';
+        model.title = mi.path ? mi.path + (modelTime ? '（权重文件修改时间：' + modelTime + '）' : '') : '没有可用的本地权重文件';
+        const btn = document.createElement('button');
+        btn.className = 'g-run';
+        btn.textContent = '启动';
+        btn.onclick = () => runTask(t);
+        row.append(name, badge, model, btn);
+        sec.appendChild(row);
+      });
+      box.appendChild(sec);
+    });
+  } catch (e) {
+    box.textContent = '任务列表加载失败: ' + e.message;
+  }
+}
+
+async function runTask(t) {
+  if (!confirm('确定启动「' + t.name + '」？')) return;
+  try {
+    const r = await fetch('/game/run', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ task: t.task, allow_experimental: true })
+    });
+    const j = await r.json();
+    alert('启动结果：' + JSON.stringify(j));
+    loadStatus();
+  } catch (e) {
+    alert('启动请求失败: ' + e.message);
+  }
+}
+
+async function stopRun() {
+  try {
+    const r = await fetch('/game/status');
+    const j = await r.json();
+    const runs = j.runs || [];
+    const running = runs.find(x => x.status === 'running');
+    if (!running) { alert('当前没有正在运行的任务'); return; }
+    if (!confirm('确定停止「' + (running.name || running.task) + ' (' + running.id + ')」？')) return;
+    const s = await fetch('/game/stop', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ task: running.task })
+    });
+    const sj = await s.json();
+    alert('停止结果：' + JSON.stringify(sj));
+    loadStatus();
+    loadTasks();
+  } catch (e) {
+    alert('停止请求失败: ' + e.message);
+  }
+}
+
+async function loadStatus() {
+  const st = document.getElementById('gStatus');
+  try {
+    const r = await fetch('/game/status');
+    const j = await r.json();
+    const runs = j.runs || [];
+    if (!runs.length) { st.textContent = '最近运行：暂无运行记录'; return; }
+    const latest = runs[0];
+    const det = j.latest || {};
+    const stats = det.stats || {};
+    const nAct = stats.actions != null ? stats.actions : (det.n_events != null ? det.n_events : '-');
+    const started = new Date(latest.started * 1000).toLocaleTimeString();
+    st.textContent = '最近运行：' + (latest.name || latest.task) + ' · ' + latest.status +
+      ' · 动作 ' + nAct + ' · ' + started + ' (' + latest.id + ')';
+  } catch (e) {
+    st.textContent = '最近运行：读取失败 ' + e.message;
+  }
+}
+
+document.getElementById('gRefresh').onclick = () => { loadStatus(); loadTasks(); };
+document.getElementById('gStop').onclick = stopRun;
+loadStatus();
+loadTasks();
+setInterval(loadStatus, 30000);
+
+sendEl.onclick = send;
+inputEl.addEventListener('keydown', e => {
+  if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(); }
+});
+</script>
+</body>
+</html>

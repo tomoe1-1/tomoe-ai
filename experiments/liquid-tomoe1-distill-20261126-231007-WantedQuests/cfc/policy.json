@@ -1,0 +1,181 @@
+{
+  "format_version": 1,
+  "mode": "shadow_only",
+  "execute": false,
+  "kind": "cfc",
+  "hidden": 96,
+  "feature_dim": 37,
+  "n_labels": 5,
+  "featurizer": {
+    "vocabs": {
+      "task": [
+        "__none__",
+        "WantedQuests"
+      ],
+      "page": [
+        "__none__",
+        "page_main",
+        "page_wanted"
+      ],
+      "context": [
+        "__none__",
+        "WantedQuests|page_main",
+        "WantedQuests|page_wanted"
+      ],
+      "nav_goal": [
+        "__none__"
+      ],
+      "prev_target": [
+        "__none__",
+        "WQ_WQ_SEAL",
+        "WQ_TRACE_ENABLE"
+      ],
+      "label": [
+        "__none__",
+        "click:WQ_WQ_SEAL",
+        "click:WQ_TRACE_ENABLE",
+        "click:UI_UI_BACK_RED",
+        "click:UI_UI_BACK_YELLOW"
+      ],
+      "battle_bucket": [
+        "__none__",
+        "b0",
+        "b1",
+        "b2",
+        "b3",
+        "b4",
+        "b5",
+        "b6",
+        "b7",
+        "b8",
+        "b9",
+        "b10",
+        "b11",
+        "b12"
+      ]
+    },
+    "alias_map": {},
+    "drop": [
+      "chip_round",
+      "has_chip",
+      "has_ocr",
+      "nav_goal",
+      "ocr_miss_in_page",
+      "ocr_value"
+    ]
+  },
+  "time_config": {
+    "min_delta_s": 0.01,
+    "max_delta_s": 60.0,
+    "first_delta_s": 1.0,
+    "reset_gap_s": 300.0,
+    "scale_s": 1.0
+  },
+  "temperature": 0.9530628250986927,
+  "weights_sha256": "a430f9de190456d7457c45fc17f545d1fe8b1a1b6410170dbfd51110d00f5bc0",
+  "data": {
+    "tasks": [
+      "WantedQuests"
+    ],
+    "snapshot_path": "F:\\tomoe-ai\\datasets\\tomoe1-distill-20261126-231007",
+    "instances": [
+      "2026-11-21_tomoe1distill.txt",
+      "2026-11-22_tomoe1distill.txt",
+      "2026-11-23_tomoe1distill.txt",
+      "2026-11-24_tomoe1distill.txt",
+      "2026-11-25_tomoe1distill.txt",
+      "2026-11-26_tomoe1distill.txt"
+    ],
+    "snapshot_id": "tomoe1-distill-20261126-231007",
+    "snapshot_content_sha256": "edc8e97023d424abd81c9b6766cbe3ba062418f95952295d30f540b4e7fc72aa",
+    "days": {
+      "train": [
+        "2026-11-21",
+        "2026-11-22",
+        "2026-11-23",
+        "2026-11-24"
+      ],
+      "val": [
+        "2026-11-25"
+      ],
+      "test": [
+        "2026-11-26"
+      ]
+    },
+    "episodes": {
+      "train": [
+        "2026-11-21_tomoe1distill.txt|WantedQuests|2026-11-21T10:18:19.354000",
+        "2026-11-21_tomoe1distill.txt|WantedQuests|2026-11-21T10:18:38.736000",
+        "2026-11-21_tomoe1distill.txt|WantedQuests|2026-11-21T10:19:02.737000",
+        "2026-11-21_tomoe1distill.txt|WantedQuests|2026-11-21T10:19:32.030000",
+        "2026-11-21_tomoe1distill.txt|WantedQuests|2026-11-21T10:19:53.733000",
+        "2026-11-21_tomoe1distill.txt|WantedQuests|2026-11-21T10:20:21.207000",
+        "2026-11-22_tomoe1distill.txt|WantedQuests|2026-11-22T10:17:59.379000",
+        "2026-11-22_tomoe1distill.txt|WantedQuests|2026-11-22T10:18:19.683000",
+        "2026-11-22_tomoe1distill.txt|WantedQuests|2026-11-22T10:18:41.009000",
+        "2026-11-22_tomoe1distill.txt|WantedQuests|2026-11-22T10:18:55.525000",
+        "2026-11-22_tomoe1distill.txt|WantedQuests|2026-11-22T10:19:17.377000",
+        "2026-11-22_tomoe1distill.txt|WantedQuests|2026-11-22T10:19:36.453000",
+        "2026-11-23_tomoe1distill.txt|WantedQuests|2026-11-23T10:18:48.845000",
+        "2026-11-23_tomoe1distill.txt|WantedQuests|2026-11-23T10:19:09.560000",
+        "2026-11-23_tomoe1distill.txt|WantedQuests|2026-11-23T10:19:28.657000",
+        "2026-11-23_tomoe1distill.txt|WantedQuests|2026-11-23T10:19:50.608000",
+        "2026-11-23_tomoe1distill.txt|WantedQuests|2026-11-23T10:20:20.215000",
+        "2026-11-23_tomoe1distill.txt|WantedQuests|2026-11-23T10:20:46.222000",
+        "2026-11-24_tomoe1distill.txt|WantedQuests|2026-11-24T10:18:41.739000",
+        "2026-11-24_tomoe1distill.txt|WantedQuests|2026-11-24T10:19:12.743000",
+        "2026-11-24_tomoe1distill.txt|WantedQuests|2026-11-24T10:19:28.403000",
+        "2026-11-24_tomoe1distill.txt|WantedQuests|2026-11-24T10:19:59.032000",
+        "2026-11-24_tomoe1distill.txt|WantedQuests|2026-11-24T10:20:29.242000",
+        "2026-11-24_tomoe1distill.txt|WantedQuests|2026-11-24T10:20:50.940000"
+      ],
+      "val": [
+        "2026-11-25_tomoe1distill.txt|WantedQuests|2026-11-25T10:45:49.566000",
+        "2026-11-25_tomoe1distill.txt|WantedQuests|2026-11-25T10:46:18.695000",
+        "2026-11-25_tomoe1distill.txt|WantedQuests|2026-11-25T10:46:44.561000",
+        "2026-11-25_tomoe1distill.txt|WantedQuests|2026-11-25T10:47:09.012000",
+        "2026-11-25_tomoe1distill.txt|WantedQuests|2026-11-25T10:47:29.295000",
+        "2026-11-25_tomoe1distill.txt|WantedQuests|2026-11-25T10:47:45.628000",
+        "2026-11-25_tomoe1distill.txt|WantedQuests|2026-11-25T10:48:01.282000",
+        "2026-11-25_tomoe1distill.txt|WantedQuests|2026-11-25T10:48:19.019000"
+      ],
+      "test": [
+        "2026-11-26_tomoe1distill.txt|WantedQuests|2026-11-26T14:11:39.772000",
+        "2026-11-26_tomoe1distill.txt|WantedQuests|2026-11-26T14:12:10.909000",
+        "2026-11-26_tomoe1distill.txt|WantedQuests|2026-11-26T14:12:37.365000",
+        "2026-11-26_tomoe1distill.txt|WantedQuests|2026-11-26T14:13:05.829000",
+        "2026-11-26_tomoe1distill.txt|WantedQuests|2026-11-26T14:13:27.693000",
+        "2026-11-26_tomoe1distill.txt|WantedQuests|2026-11-26T14:13:49.447000",
+        "2026-11-26_tomoe1distill.txt|WantedQuests|2026-11-26T14:14:08.986000",
+        "2026-11-26_tomoe1distill.txt|WantedQuests|2026-11-26T14:14:31.264000",
+        "2026-11-26_tomoe1distill.txt|WantedQuests|2026-11-26T14:14:55.172000",
+        "2026-11-26_tomoe1distill.txt|WantedQuests|2026-11-26T14:15:21.276000",
+        "2026-11-26_tomoe1distill.txt|WantedQuests|2026-11-26T14:15:37.885000",
+        "2026-11-26_tomoe1distill.txt|WantedQuests|2026-11-26T14:16:09.257000",
+        "2026-11-26_tomoe1distill.txt|WantedQuests|2026-11-26T14:16:35.364000",
+        "2026-11-26_tomoe1distill.txt|WantedQuests|2026-11-26T14:17:09.397000",
+        "2026-11-26_tomoe1distill.txt|WantedQuests|2026-11-26T14:17:34.656000",
+        "2026-11-26_tomoe1distill.txt|WantedQuests|2026-11-26T14:17:50.096000",
+        "2026-11-26_tomoe1distill.txt|WantedQuests|2026-11-26T14:18:20.630000",
+        "2026-11-26_tomoe1distill.txt|WantedQuests|2026-11-26T14:18:39.619000",
+        "2026-11-26_tomoe1distill.txt|WantedQuests|2026-11-26T14:19:06.560000",
+        "2026-11-26_tomoe1distill.txt|WantedQuests|2026-11-26T14:19:34.682000",
+        "2026-11-26_tomoe1distill.txt|WantedQuests|2026-11-26T14:20:06.630000",
+        "2026-11-26_tomoe1distill.txt|WantedQuests|2026-11-26T14:20:30.693000",
+        "2026-11-26_tomoe1distill.txt|WantedQuests|2026-11-26T14:20:47.977000",
+        "2026-11-26_tomoe1distill.txt|WantedQuests|2026-11-26T14:21:08.333000"
+      ]
+    },
+    "code_sha256": "b3f417222e41698bda7d480f5968e5b17088f17e8346f6f9a3f4d683c72f914d",
+    "seed": 0,
+    "training_identity": "e05e8d232a1e2690e37e167ebd3e93ec81bcbff630ce4c3a3f0131d21f9d4b71",
+    "training_identity_version": 2,
+    "best_epoch": 14,
+    "confidence": 0.85,
+    "cadence": "one pre-action observation per actual controller decision"
+  },
+  "arch": "v3",
+  "dropout": 0.15,
+  "cfc_mode": "no_gate",
+  "backbone_layers": 2
+}

@@ -1,0 +1,481 @@
+"""Dedicated OAS-compatible process. Uses HybridTeacherPolicy (small model + OAS-guided LLM teacher)."""
+import argparse
+from copy import deepcopy
+import json
+import os
+from pathlib import Path
+import sys
+import threading
+import time
+
+ROOT=Path(__file__).resolve().parents[1]
+if str(ROOT) not in sys.path:
+    sys.path.insert(0,str(ROOT))
+# Pre-import `server.teacher_student` while `ROOT` precedes `args.oas` on `sys.path`,
+# preventing `args.oas/server.py` from shadowing the `F:\tomoe-ai\server` package.
+from server.teacher_student import HybridTeacherPolicy
+
+def _auto_enter_courtyard_if_login(inst, args, stop_event, sink, *, game_launched: bool = False):
+    """If the game was just launched or is sitting on splash/login screen, automatically enter courtyard.
+
+    Never touches account switching, password login, QR login, or character creation.
+    Skips silently when running under mock/unit-test LiveRunner doubles.
+    """
+    if args.preflight_only or os.environ.get('TOMOE_AUTO_LOGIN_GAME', '1').strip().lower() in ('0', 'false', 'no'):
+        return
+    task = getattr(inst, 'runner', None)
+    dev = getattr(task, 'device', None)
+    cfg = getattr(task, 'config', None)
+    if task is None or dev is None or cfg is None or not hasattr(cfg, 'restart'):
+        return
+    if not callable(getattr(task, 'screenshot', None)) or not callable(getattr(task, 'get_current_page', None)):
+        return
+    try:
+        from tasks.GameUi.courtyard import courtyard_visible, expand_courtyard_scroll
+        from tasks.Component.Login.service import LoginService
+        from tasks.Component.GeneralInvite.assets import GeneralInviteAssets as gia
+        from module.atom.ocr import RuleOcr
+        from module.base.timer import Timer
+    except Exception:
+        return
+
+    # Fast check: if already inside courtyard or any known in-game page (not login), do nothing!
+    try:
+        task.screenshot()
+        if courtyard_visible(task):
+            return
+        cur_page = task.get_current_page()
+        cur_key = getattr(cur_page, 'key', None) or getattr(cur_page, 'name', None)
+        if cur_key and cur_key not in ('page_login', 'page_unknown'):
+            return
+    except Exception:
+        if not game_launched:
+            return
+
+    # Instantiate LoginService and, when game was NOT freshly launched, verify a real login/popup indicator
+    # is actually on screen before taking over (never hijack in-game cutscenes or NPC dialogues).
+    login = LoginService(cfg, dev)
+    login._login_enter_game_retry_used = False
+
+    expired_ocr = RuleOcr(
+        roi=(340, 220, 600, 320), area=(340, 220, 600, 320),
+        mode='Single', method='Default', keyword='', name='login_expired_guard',
+    )
+    expired_keywords = ('用户登录失效', '重新登录', '登录失效', '请重新登录', '扫码登录', '账号密码')
+
+    if not game_launched:
+        has_login_signal = False
+        try:
+            for attr in ('I_LOGIN_8', 'I_LOGIN_SPECIFIC_SERVE', 'I_CREATE_ACCOUNT'):
+                if login.appear(getattr(login, attr)):
+                    has_login_signal = True
+                    break
+            if not has_login_signal:
+                for ocr_attr in ('O_LOGIN_ENTER_GAME', 'O_LOGIN_ENTER_GAME_OLD'):
+                    if login.ocr_appear(getattr(login, ocr_attr)):
+                        has_login_signal = True
+                        break
+            if not has_login_signal:
+                ct = str(expired_ocr.ocr(login.device.image) or '')
+                if any(kw in ct for kw in expired_keywords):
+                    has_login_signal = True
+        except Exception:
+            has_login_signal = False
+        if not has_login_signal:
+            return
+
+    dev.stuck_record_clear()
+    dev.click_record_clear()
+
+    confirm_timer = Timer(1.2, count=2).start()
+    deadline = time.monotonic() + float(os.environ.get('TOMOE_AUTO_LOGIN_TIMEOUT_S', '90'))
+    skip_login_animation = True
+    started_at = time.time()
+    entered = False
+    sink({'type': 'game_login_started', 'game_launched': bool(game_launched), 'ts': started_at})
+
+    while time.monotonic() < deadline:
+        if stop_event.is_set():
+            return
+        login.screenshot()
+
+        # 1. Already in courtyard?
+        if courtyard_visible(login) and not login.appear(login.I_MAIN_GOTO_SHIKIGAMI_RECORDS):
+            if expand_courtyard_scroll(login):
+                continue
+        if login.appear(login.I_MAIN_GOTO_SHIKIGAMI_RECORDS, interval=0.2) or courtyard_visible(login):
+            if confirm_timer.reached():
+                entered = True
+                break
+            time.sleep(0.35)
+            continue
+        else:
+            confirm_timer.reset()
+
+        # Also stop if we landed on an active in-game page (e.g. exploration/guild/chess)
+        try:
+            pg = task.get_current_page()
+            pk = getattr(pg, 'key', None) or getattr(pg, 'name', None)
+            if pk and pk not in ('page_login', 'page_unknown'):
+                entered = True
+                break
+        except Exception:
+            pass
+
+        # 2. Hard safety guards: NEVER create account or touch expired-session / credential login
+        if login.appear(login.I_CREATE_ACCOUNT):
+            raise RuntimeError('检测到创建角色界面，已停止自动进入以防误建号')
+        try:
+            center_text = str(expired_ocr.ocr(login.device.image) or '')
+            if any(kw in center_text for kw in expired_keywords):
+                raise RuntimeError(f'账号登录态已失效（检测到「{center_text.strip()[:40]}」），请在模拟器中重新登录后重试')
+        except RuntimeError:
+            raise
+        except Exception:
+            pass
+
+        # 3. Safe popup dismissals & enter-game flow (mirrors OAS LoginService without account switching)
+        try:
+            if login.appear_then_click(login.I_RETURN_CHESS_CANCEL, interval=0.8):
+                continue
+            if login.appear_then_click(login.I_CANCEL_BATTLE, interval=0.8):
+                continue
+            if login.appear(login.I_HARVEST_ZIDU, interval=1):
+                login.I_HARVEST_ZIDU.roi_front[0] -= 200
+                login.I_HARVEST_ZIDU.roi_front[1] -= 200
+                login.click(login.I_HARVEST_ZIDU, interval=2)
+                continue
+            if login.appear_then_click(login.I_UI_CONFIRM_SAMLL, interval=2.5):
+                continue
+            if login.appear_then_click(login.I_LOGIN_LOAD_DOWN, interval=1):
+                continue
+            if login.appear_then_click(login.I_WATCH_VIDEO_CANCEL, interval=0.6):
+                continue
+            if login.appear_then_click(login.I_LOGIN_RED_CLOSE, interval=0.6):
+                continue
+            if login.appear_then_click(login.I_LOGIN_YELLOW_CLOSE, interval=0.6):
+                continue
+            if login.appear_then_click(login.I_LOGIN_LOGIN_GOTO_BIND_PHONE):
+                for _ in range(10):
+                    if stop_event.is_set():
+                        return
+                    login.screenshot()
+                    if login.appear_then_click(login.I_LOGIN_LOGIN_CANCEL_BIND_PHONE):
+                        break
+                    time.sleep(0.3)
+                continue
+            if login.appear_then_click(gia.I_I_REJECT, interval=0.8):
+                continue
+            if login.appear_then_click(login.I_LOGIN_LOGIN_ONMYOJI_GENIE):
+                continue
+            if login._login_default_character():
+                continue
+            if login.character and login.appear(login.I_LOGIN_SPECIFIC_SERVE, interval=0.6) and login.ocr_appear_click(login.O_LOGIN_SPECIFIC_SERVE, interval=0.6):
+                for _ in range(8):
+                    if stop_event.is_set():
+                        return
+                    login.screenshot()
+                    if login.appear(login.I_LOGIN_SPECIFIC_SERVE):
+                        login.click(login.C_LOGIN_ENSURE_LOGIN_CHARACTER_IN_SAME_SVR, interval=2)
+                    else:
+                        break
+                    time.sleep(0.4)
+                continue
+            if login.appear(login.I_CHARACTARS, interval=1):
+                login.device.click(x=106, y=535)
+                continue
+            if login.appear(login.I_EARLY_SERVER) and login.appear_then_click(login.I_EARLY_SERVER_CANCEL):
+                continue
+        except Exception:
+            dev.click_record_clear()
+            if hasattr(dev, '_verified_click'):
+                dev._verified_click = None
+
+        if login.appear(login.I_LOGIN_8, interval=0.6):
+            skip_login_animation = False
+        if skip_login_animation:
+            try:
+                if login.ocr_appear_click(login.O_LOGIN_ANIMATION_SKIP, interval=2.5):
+                    continue
+                login.click(login.C_LOGIN_ANIMATION_CENTER, interval=4)
+            except Exception:
+                dev.click_record_clear()
+                if hasattr(dev, '_verified_click'):
+                    dev._verified_click = None
+        try:
+            if login._login_enter_game_click(login.O_LOGIN_ENTER_GAME, interval=2.5) or login._login_enter_game_click(login.O_LOGIN_ENTER_GAME_OLD, interval=2.5):
+                skip_login_animation = False
+                time.sleep(1.5)
+                continue
+        except Exception:
+            dev.click_record_clear()
+            if hasattr(dev, '_verified_click'):
+                dev._verified_click = None
+        time.sleep(0.4)
+
+    if not entered and not stop_event.is_set():
+        raise RuntimeError('游戏已启动但未能在超时内进入庭院，请检查模拟器画面（可能需要重新登录或更新资源）')
+    sink({'type': 'game_login_ready', 'entered_courtyard': entered, 'elapsed_s': round(time.time() - started_at, 2), 'ts': time.time()})
+
+
+def _apply_pre_task_switch_soul(inst, args, stop_event, sink):
+    """Apply all OAS pre-task SwitchSoul presets enabled in config/{profile}.json.
+
+    Supports single-team, two-team (EternitySea), per-layer (Orochi), weekday
+    (DemonEncounter / Hunt), BondlingFairyland, Dokan, and OCR by-name presets.
+    Safe no-op when preflight_only, disabled, unconfigured, or under mock test runners.
+    """
+    if args.preflight_only or stop_event.is_set():
+        return
+    if os.environ.get('TOMOE_AUTO_SWITCH_SOUL', '1').strip().lower() in ('0', 'false', 'no'):
+        return
+    task_runner = getattr(inst, 'runner', None)
+    dev = getattr(task_runner, 'device', None)
+    cfg = getattr(task_runner, 'config', None)
+    if task_runner is None or dev is None or cfg is None:
+        return
+    goto_fn = getattr(task_runner, 'goto_page', None) or getattr(task_runner, 'ui_goto', None)
+    if not callable(goto_fn):
+        return
+    try:
+        from server.oas_task_config import resolve_task_switch_soul_plans
+        plans = resolve_task_switch_soul_plans(args.task, cfg)
+    except Exception:
+        return
+    plans = [p for p in (plans or []) if isinstance(p, dict) and p.get('enabled')]
+    if not plans:
+        return
+
+    started_at = time.time()
+    first = plans[0]
+    sink({
+        'type': 'switch_soul_started',
+        'task': args.task,
+        'count': len(plans),
+        'mode': first.get('mode'),
+        'group': first.get('group'),
+        'team': first.get('team'),
+        'group_key': first.get('group_key'),
+        'reason': first.get('reason'),
+        'plans': [
+            {
+                'mode': p.get('mode'),
+                'group': p.get('group'),
+                'team': p.get('team'),
+                'group_key': p.get('group_key'),
+                'reason': p.get('reason'),
+            }
+            for p in plans
+        ],
+        'ts': started_at,
+    })
+    try:
+        from tasks.Component.SwitchSoul.switch_soul import SwitchSoul
+        from tasks.GameUi.page import page_main, page_shikigami_records
+
+        goto_fn(page_shikigami_records)
+        if stop_event.is_set():
+            return
+        sw = SwitchSoul(cfg, dev)
+        applied_plans = []
+        for plan in plans:
+            if stop_event.is_set():
+                return
+            if plan.get('mode') == 'by_name':
+                sw.run_switch_soul_by_name(str(plan['group']), str(plan['team']))
+            else:
+                sw.run_switch_soul((int(plan['group']), int(plan['team'])))
+            applied_plans.append({
+                'mode': plan.get('mode'),
+                'group': plan.get('group'),
+                'team': plan.get('team'),
+                'reason': plan.get('reason'),
+            })
+        try:
+            sw.exit_shikigami_records()
+        except Exception:
+            goto_fn(page_main)
+        sink({
+            'type': 'switch_soul_applied',
+            'ok': True,
+            'task': args.task,
+            'count': len(applied_plans),
+            'mode': first.get('mode'),
+            'group': first.get('group'),
+            'team': first.get('team'),
+            'plans': applied_plans,
+            'elapsed_s': round(time.time() - started_at, 2),
+            'ts': time.time(),
+        })
+    except Exception as exc:
+        sink({
+            'type': 'switch_soul_applied',
+            'ok': False,
+            'task': args.task,
+            'count': len(plans),
+            'mode': first.get('mode'),
+            'group': first.get('group'),
+            'team': first.get('team'),
+            'error': f'{type(exc).__name__}: {exc}',
+            'elapsed_s': round(time.time() - started_at, 2),
+            'ts': time.time(),
+        })
+
+
+def main():
+    ap=argparse.ArgumentParser()
+    ap.add_argument('--task',required=True);ap.add_argument('--config',required=True)
+    ap.add_argument('--oas',required=True);ap.add_argument('--events',type=Path,required=True)
+    ap.add_argument('--stop',type=Path,required=True);ap.add_argument('--max-actions',type=int,required=True)
+    ap.add_argument('--preflight-only',action='store_true')
+    ap.add_argument('--cleanup-token',default=None)
+    ap.add_argument('--chess-lineup')
+    args=ap.parse_args()
+    stop_event=threading.Event()
+    def monitor():
+        while not stop_event.wait(.2):
+            if args.stop.exists():stop_event.set()
+    monitor_thread=threading.Thread(target=monitor,daemon=True)
+    monitor_thread.start()
+    sys.path.insert(0,str(Path(__file__).resolve().parent))
+    try:
+        with args.events.open('a',encoding='utf-8',buffering=1) as output:
+            def sink(ev):
+                ev=dict(ev)
+                for key,value in {'run_id':args.events.parent.name,'task':args.task,
+                                  'config':args.config,'mode':'model'}.items():
+                    ev.setdefault(key,value) # only NEW current-process events, never history
+                output.write(json.dumps(ev,ensure_ascii=False)+'\n');output.flush()
+            if args.chess_lineup is not None:
+                from worker_chess import run_chess_worker
+                run_chess_worker(args, stop_event, sink)
+                return
+            launch_state = {'game_launched': False}
+            def startup():
+                # Original OAS startup; not a replacement device/input path.
+                # Keep tomoe-ai ROOT ahead of args.oas on sys.path so OAS's
+                # top-level server.py never shadows tomoe-ai's server/ package.
+                os.chdir(args.oas)
+                # Allow full battle lifecycle (click 准备 -> wait combat -> settlement -> return courtyard)
+                # instead of breaking immediately on page_battle_prepare, even if parent env set 1.
+                os.environ['TOMOE_STOP_ON_BATTLE'] = os.environ.get('TOMOE_WORKER_STOP_ON_BATTLE', '0')
+                # Surface real OAS config/device initialization errors instead of swallowing them into exit(1).
+                os.environ.setdefault('TOMOE_WORKER_RAISE_INIT_ERROR', '1')
+                root_dir = str(ROOT.resolve())
+                oas_dir = str(Path(args.oas).resolve())
+                if oas_dir in sys.path:
+                    sys.path.remove(oas_dir)
+                if root_dir in sys.path:
+                    sys.path.remove(root_dir)
+                sys.path.insert(0, root_dir)
+                sys.path.insert(1, oas_dir)
+                existing_server = sys.modules.get('server')
+                if existing_server is not None and not hasattr(existing_server, '__path__'):
+                    sys.modules.pop('server', None)
+                if not args.preflight_only and os.environ.get('TOMOE_AUTO_LAUNCH_GAME', '1').strip().lower() not in ('0', 'false', 'no'):
+                    from server.emulator_manager import ensure_ready as ensure_emulator_and_game
+                    ens = ensure_emulator_and_game(
+                        args.config,
+                        launch_emulator=True,
+                        launch_game=True,
+                    )
+                    first_res = (ens.get('results') or [{}])[0] if isinstance(ens, dict) else {}
+                    launch_state['game_launched'] = bool(first_res.get('game_launched')) or bool(first_res.get('emulator_launched'))
+                    sink({
+                        'type': 'emulator_game_ready',
+                        'config': args.config,
+                        'ok': bool(ens.get('ok')),
+                        'serial': first_res.get('serial'),
+                        'vm_index': first_res.get('vm_index'),
+                        'emulator_launched': bool(first_res.get('emulator_launched')),
+                        'game_launched': bool(first_res.get('game_launched')),
+                        'game_package': first_res.get('game_package'),
+                        'game_state': first_res.get('game_state'),
+                        'error': ens.get('error'),
+                        'ts': time.time(),
+                    })
+                    if not ens.get('ok'):
+                        raise RuntimeError(f"模拟器或阴阳师游戏未就绪（{args.config}）：{ens.get('error') or '未知错误'}")
+                from module.image.rpc import ensure_image_server_ready
+                if not ensure_image_server_ready():
+                    raise RuntimeError('图像服务未就绪')
+                # 集成 Tomoe AI 本地 ONNX OCR + OpenCV 服务（:22271 HTTP + 本地回退），彻底脱离 OAS 22268
+                from vision.ocr_bridge import install_tomoe_ocr_bridge
+                ocr_bridge_info = install_tomoe_ocr_bridge()
+                sink({
+                    'type': 'dependency_ready',
+                    'service': 'tomoe_ocr',
+                    'uses_oas_22268': False,
+                    'mode': ocr_bridge_info.get('mode'),
+                    'server_url': ocr_bridge_info.get('server_url'),
+                    'ts': time.time(),
+                })
+            def runner_factory(*pos, **kw):
+                from trace.live import LiveRunner
+                teacher = None
+                try:
+                    existing_server = sys.modules.get('server')
+                    if existing_server is not None and not hasattr(existing_server, '__path__'):
+                        sys.modules.pop('server', None)
+                    from server.teacher_student import HybridTeacherPolicy
+                    extended_budget = 440.0 if int(args.max_actions) >= 35 else None
+                    teacher = HybridTeacherPolicy(
+                        args.task,
+                        config_name=args.config,
+                        oas_repo=args.oas,
+                        sink=kw.get('sink'),
+                        time_budget_s=extended_budget,
+                    )
+                    inst = LiveRunner(*pos, model=teacher, **kw)
+                    teacher.bind_live_runner(inst)
+                except TypeError:
+                    # Fallback when test doubles mock LiveRunner(*pos, **kw) without model kwarg
+                    inst = LiveRunner(*pos, **kw)
+                    teacher = None
+                if hasattr(inst, '_setup') and callable(inst._setup):
+                    orig_setup = inst._setup
+                    def wrapped_setup(*s_pos, **s_kw):
+                        res = orig_setup(*s_pos, **s_kw)
+                        _auto_enter_courtyard_if_login(
+                            inst, args, stop_event, sink,
+                            game_launched=launch_state['game_launched'],
+                        )
+                        _apply_pre_task_switch_soul(inst, args, stop_event, sink)
+                        return res
+                    inst._setup = wrapped_setup
+                if hasattr(inst, 'run'):
+                    orig_run = inst.run
+                    def wrapped_run(*r_pos, **r_kw):
+                        if teacher is not None and 'max_actions' in r_kw:
+                            try:
+                                req_budget = int(r_kw['max_actions'])
+                                if args.task == 'AreaBoss' and req_budget >= 15:
+                                    r_kw = dict(r_kw, max_actions=max(req_budget, 45))
+                                elif args.task == 'WantedQuests' and req_budget >= 15:
+                                    r_kw = dict(r_kw, max_actions=max(req_budget, 120))
+                                elif req_budget >= 15:
+                                    # Reserve up to 6 actions for returning cleanly to game courtyard (page_main)
+                                    r_kw = dict(r_kw, max_actions=req_budget + 6)
+                                teacher._run_max_actions = int(r_kw['max_actions'])
+                            except (TypeError, ValueError):
+                                pass
+                        res = orig_run(*r_pos, **r_kw)
+                        if teacher is not None and isinstance(res, dict) and teacher.teacher_calls > 0:
+                            distill = teacher.finalize_episode(res)
+                            res = deepcopy(res)
+                            res['teacher_distill'] = distill
+                        return res
+                    inst.run = wrapped_run
+                return inst
+            from worker_terminal import execute_worker
+            cleanup_factory=None
+            if args.cleanup_token:
+                from worker_cleanup import cleanup_after_run
+                cleanup_factory=lambda live,at,stopped: cleanup_after_run(live,args,stopped,sink,at)
+            execute_worker(args, stop_event, sink, startup=startup,
+                           runner_factory=runner_factory, cleanup_factory=cleanup_factory)
+    finally:
+        stop_event.set()
+        monitor_thread.join(timeout=.5)
+
+if __name__=='__main__': main()

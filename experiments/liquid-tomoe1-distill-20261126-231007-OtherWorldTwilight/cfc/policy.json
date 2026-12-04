@@ -1,0 +1,207 @@
+{
+  "format_version": 1,
+  "mode": "shadow_only",
+  "execute": false,
+  "kind": "cfc",
+  "hidden": 96,
+  "feature_dim": 54,
+  "n_labels": 12,
+  "featurizer": {
+    "vocabs": {
+      "task": [
+        "__none__",
+        "OtherWorldTwilight"
+      ],
+      "page": [
+        "__none__",
+        "page_main",
+        "page_town",
+        "page_demon_encounter",
+        "page_owt",
+        "page_battle_prepare",
+        "page_reward",
+        "page_battle_result"
+      ],
+      "context": [
+        "__none__",
+        "OtherWorldTwilight|page_main",
+        "OtherWorldTwilight|page_town",
+        "OtherWorldTwilight|page_demon_encounter",
+        "OtherWorldTwilight|page_owt",
+        "OtherWorldTwilight|page_battle_prepare",
+        "OtherWorldTwilight|page_reward",
+        "OtherWorldTwilight|page_battle_result"
+      ],
+      "nav_goal": [
+        "__none__"
+      ],
+      "prev_target": [
+        "__none__",
+        "PAGE_MAIN_GOTO_TOWN",
+        "PAGE_TOWN_GOTO_DEMON_ENCOUNTER",
+        "OWT_DE_TO_OTHER_WORLD",
+        "OWT_OWT_FIRE",
+        "GB_PREPARE_HIGHLIGHT",
+        "SETTLEMENT_RESULT_CONTINUE",
+        "UI_UI_BACK_YELLOW",
+        "UI_UI_BACK_RED",
+        "I_MAIN_GOTO_TOWN"
+      ],
+      "label": [
+        "__none__",
+        "click:PAGE_MAIN_GOTO_TOWN",
+        "click:PAGE_TOWN_GOTO_DEMON_ENCOUNTER",
+        "click:OWT_DE_TO_OTHER_WORLD",
+        "click:OWT_OWT_FIRE",
+        "click:GB_PREPARE_HIGHLIGHT",
+        "click:SETTLEMENT_RESULT_CONTINUE",
+        "click:UI_UI_BACK_YELLOW",
+        "click:UI_UI_BACK_RED",
+        "click:PAGE_TOWN_GOTO_MAIN",
+        "click:I_MAIN_GOTO_TOWN",
+        "click:I_TOWN_GOTO_MAIN"
+      ],
+      "battle_bucket": [
+        "__none__",
+        "b0",
+        "b1",
+        "b2",
+        "b3",
+        "b4",
+        "b5",
+        "b6",
+        "b7",
+        "b8",
+        "b9",
+        "b10",
+        "b11",
+        "b12"
+      ]
+    },
+    "alias_map": {
+      "MAIN17_MAIN_GOTO_TOWN_17": "PAGE_MAIN_GOTO_TOWN"
+    },
+    "drop": [
+      "chip_round",
+      "has_chip",
+      "has_ocr",
+      "nav_goal",
+      "ocr_miss_in_page",
+      "ocr_value"
+    ]
+  },
+  "time_config": {
+    "min_delta_s": 0.01,
+    "max_delta_s": 60.0,
+    "first_delta_s": 1.0,
+    "reset_gap_s": 300.0,
+    "scale_s": 1.0
+  },
+  "temperature": 0.9307901372186906,
+  "weights_sha256": "6dea6f9f1ead202650829fd828aa106035172d5fc53fcce79a05f72c150b01dc",
+  "data": {
+    "tasks": [
+      "OtherWorldTwilight"
+    ],
+    "snapshot_path": "F:\\tomoe-ai\\datasets\\tomoe1-distill-20261126-231007",
+    "instances": [
+      "2026-11-21_tomoe1distill.txt",
+      "2026-11-22_tomoe1distill.txt",
+      "2026-11-23_tomoe1distill.txt",
+      "2026-11-24_tomoe1distill.txt",
+      "2026-11-25_tomoe1distill.txt",
+      "2026-11-26_tomoe1distill.txt"
+    ],
+    "snapshot_id": "tomoe1-distill-20261126-231007",
+    "snapshot_content_sha256": "edc8e97023d424abd81c9b6766cbe3ba062418f95952295d30f540b4e7fc72aa",
+    "days": {
+      "train": [
+        "2026-11-21",
+        "2026-11-22",
+        "2026-11-23",
+        "2026-11-24"
+      ],
+      "val": [
+        "2026-11-25"
+      ],
+      "test": [
+        "2026-11-26"
+      ]
+    },
+    "episodes": {
+      "train": [
+        "2026-11-21_tomoe1distill.txt|OtherWorldTwilight|2026-11-21T09:56:51.616000",
+        "2026-11-21_tomoe1distill.txt|OtherWorldTwilight|2026-11-21T09:57:23.499000",
+        "2026-11-21_tomoe1distill.txt|OtherWorldTwilight|2026-11-21T09:57:58.996000",
+        "2026-11-21_tomoe1distill.txt|OtherWorldTwilight|2026-11-21T09:58:32.830000",
+        "2026-11-21_tomoe1distill.txt|OtherWorldTwilight|2026-11-21T09:59:04.731000",
+        "2026-11-21_tomoe1distill.txt|OtherWorldTwilight|2026-11-21T09:59:23.956000",
+        "2026-11-22_tomoe1distill.txt|OtherWorldTwilight|2026-11-22T09:56:07.682000",
+        "2026-11-22_tomoe1distill.txt|OtherWorldTwilight|2026-11-22T09:56:41.856000",
+        "2026-11-22_tomoe1distill.txt|OtherWorldTwilight|2026-11-22T09:57:19.091000",
+        "2026-11-22_tomoe1distill.txt|OtherWorldTwilight|2026-11-22T09:57:45.723000",
+        "2026-11-22_tomoe1distill.txt|OtherWorldTwilight|2026-11-22T09:58:10.485000",
+        "2026-11-22_tomoe1distill.txt|OtherWorldTwilight|2026-11-22T09:58:35.261000",
+        "2026-11-23_tomoe1distill.txt|OtherWorldTwilight|2026-11-23T09:56:14.078000",
+        "2026-11-23_tomoe1distill.txt|OtherWorldTwilight|2026-11-23T09:56:56.468000",
+        "2026-11-23_tomoe1distill.txt|OtherWorldTwilight|2026-11-23T09:57:24.421000",
+        "2026-11-23_tomoe1distill.txt|OtherWorldTwilight|2026-11-23T09:58:02.674000",
+        "2026-11-23_tomoe1distill.txt|OtherWorldTwilight|2026-11-23T09:58:28.914000",
+        "2026-11-23_tomoe1distill.txt|OtherWorldTwilight|2026-11-23T09:58:47.974000",
+        "2026-11-24_tomoe1distill.txt|OtherWorldTwilight|2026-11-24T09:56:52.673000",
+        "2026-11-24_tomoe1distill.txt|OtherWorldTwilight|2026-11-24T09:57:35.118000",
+        "2026-11-24_tomoe1distill.txt|OtherWorldTwilight|2026-11-24T09:58:16.291000",
+        "2026-11-24_tomoe1distill.txt|OtherWorldTwilight|2026-11-24T09:58:47.056000",
+        "2026-11-24_tomoe1distill.txt|OtherWorldTwilight|2026-11-24T09:59:09.272000",
+        "2026-11-24_tomoe1distill.txt|OtherWorldTwilight|2026-11-24T09:59:33.122000"
+      ],
+      "val": [
+        "2026-11-25_tomoe1distill.txt|OtherWorldTwilight|2026-11-25T10:16:19.553000",
+        "2026-11-25_tomoe1distill.txt|OtherWorldTwilight|2026-11-25T10:16:55.837000",
+        "2026-11-25_tomoe1distill.txt|OtherWorldTwilight|2026-11-25T10:17:27.813000",
+        "2026-11-25_tomoe1distill.txt|OtherWorldTwilight|2026-11-25T10:18:02.795000",
+        "2026-11-25_tomoe1distill.txt|OtherWorldTwilight|2026-11-25T10:18:31.624000",
+        "2026-11-25_tomoe1distill.txt|OtherWorldTwilight|2026-11-25T10:18:51.101000",
+        "2026-11-25_tomoe1distill.txt|OtherWorldTwilight|2026-11-25T10:19:27.425000",
+        "2026-11-25_tomoe1distill.txt|OtherWorldTwilight|2026-11-25T10:20:13.270000"
+      ],
+      "test": [
+        "2026-11-26_tomoe1distill.txt|OtherWorldTwilight|2026-11-26T12:44:23.783000",
+        "2026-11-26_tomoe1distill.txt|OtherWorldTwilight|2026-11-26T12:45:03.130000",
+        "2026-11-26_tomoe1distill.txt|OtherWorldTwilight|2026-11-26T12:45:36.723000",
+        "2026-11-26_tomoe1distill.txt|OtherWorldTwilight|2026-11-26T12:46:03.833000",
+        "2026-11-26_tomoe1distill.txt|OtherWorldTwilight|2026-11-26T12:46:34.812000",
+        "2026-11-26_tomoe1distill.txt|OtherWorldTwilight|2026-11-26T12:46:57.670000",
+        "2026-11-26_tomoe1distill.txt|OtherWorldTwilight|2026-11-26T12:47:32.922000",
+        "2026-11-26_tomoe1distill.txt|OtherWorldTwilight|2026-11-26T12:48:15.684000",
+        "2026-11-26_tomoe1distill.txt|OtherWorldTwilight|2026-11-26T12:48:43.375000",
+        "2026-11-26_tomoe1distill.txt|OtherWorldTwilight|2026-11-26T12:49:10.887000",
+        "2026-11-26_tomoe1distill.txt|OtherWorldTwilight|2026-11-26T12:49:30.352000",
+        "2026-11-26_tomoe1distill.txt|OtherWorldTwilight|2026-11-26T12:50:18.477000",
+        "2026-11-26_tomoe1distill.txt|OtherWorldTwilight|2026-11-26T12:51:01.921000",
+        "2026-11-26_tomoe1distill.txt|OtherWorldTwilight|2026-11-26T12:51:32.008000",
+        "2026-11-26_tomoe1distill.txt|OtherWorldTwilight|2026-11-26T12:52:03.744000",
+        "2026-11-26_tomoe1distill.txt|OtherWorldTwilight|2026-11-26T12:52:32.919000",
+        "2026-11-26_tomoe1distill.txt|OtherWorldTwilight|2026-11-26T12:53:21.096000",
+        "2026-11-26_tomoe1distill.txt|OtherWorldTwilight|2026-11-26T12:54:05.673000",
+        "2026-11-26_tomoe1distill.txt|OtherWorldTwilight|2026-11-26T12:54:35.034000",
+        "2026-11-26_tomoe1distill.txt|OtherWorldTwilight|2026-11-26T12:54:55.883000",
+        "2026-11-26_tomoe1distill.txt|OtherWorldTwilight|2026-11-26T12:55:23.764000",
+        "2026-11-26_tomoe1distill.txt|OtherWorldTwilight|2026-11-26T12:55:57.254000",
+        "2026-11-26_tomoe1distill.txt|OtherWorldTwilight|2026-11-26T12:56:31.915000",
+        "2026-11-26_tomoe1distill.txt|OtherWorldTwilight|2026-11-26T12:57:02.059000"
+      ]
+    },
+    "code_sha256": "b3f417222e41698bda7d480f5968e5b17088f17e8346f6f9a3f4d683c72f914d",
+    "seed": 0,
+    "training_identity": "cfa3335b483345b6dad9cf2f318d37e70775ad10c6a8b6921491d3c385f71963",
+    "training_identity_version": 2,
+    "best_epoch": 9,
+    "confidence": 0.85,
+    "cadence": "one pre-action observation per actual controller decision"
+  },
+  "arch": "v3",
+  "dropout": 0.15,
+  "cfc_mode": "no_gate",
+  "backbone_layers": 2
+}

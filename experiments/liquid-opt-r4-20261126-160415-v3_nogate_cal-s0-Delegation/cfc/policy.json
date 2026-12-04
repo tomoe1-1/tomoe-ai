@@ -1,0 +1,167 @@
+{
+  "format_version": 1,
+  "mode": "shadow_only",
+  "execute": false,
+  "kind": "cfc",
+  "hidden": 96,
+  "feature_dim": 50,
+  "n_labels": 12,
+  "featurizer": {
+    "vocabs": {
+      "task": [
+        "__none__",
+        "Delegation"
+      ],
+      "page": [
+        "__none__",
+        "page_main",
+        "page_exploration",
+        "page_delegation"
+      ],
+      "context": [
+        "__none__",
+        "Delegation|page_main",
+        "Delegation|page_exploration",
+        "Delegation|page_delegation"
+      ],
+      "nav_goal": [
+        "__none__",
+        "page_exploration",
+        "page_delegation"
+      ],
+      "prev_target": [
+        "__none__",
+        "PAGE_MAIN_GOTO_EXPLORATION",
+        "PAGE_EXPLORATION_GOTO_DELEGATION",
+        "D_NAME",
+        "DELEGATION_DIALOGUE_ADVANCE",
+        "D_D_CONFIRM",
+        "d_all",
+        "d_5",
+        "D_D_START",
+        "DELEGATION_COMPLETED_ROW",
+        "REWARDS_REWARDS_DONE",
+        "REWARDS_REWARDS_GET"
+      ],
+      "label": [
+        "__none__",
+        "click:PAGE_MAIN_GOTO_EXPLORATION",
+        "click:PAGE_EXPLORATION_GOTO_DELEGATION",
+        "click:D_NAME",
+        "click:DELEGATION_DIALOGUE_ADVANCE",
+        "click:D_D_CONFIRM",
+        "click:d_all",
+        "click:d_5",
+        "click:D_D_START",
+        "click:DELEGATION_COMPLETED_ROW",
+        "click:REWARDS_REWARDS_DONE",
+        "click:REWARDS_REWARDS_GET"
+      ],
+      "battle_bucket": [
+        "__none__",
+        "b0",
+        "b1",
+        "b2",
+        "b3",
+        "b4",
+        "b5",
+        "b6",
+        "b7",
+        "b8",
+        "b9",
+        "b10",
+        "b11",
+        "b12"
+      ]
+    },
+    "alias_map": {
+      "MAIN17_MAIN_GOTO_EXPLORATION_17": "PAGE_MAIN_GOTO_EXPLORATION"
+    },
+    "drop": [
+      "chip_round",
+      "has_chip",
+      "has_ocr",
+      "nav_goal",
+      "ocr_miss_in_page",
+      "ocr_value"
+    ]
+  },
+  "time_config": {
+    "min_delta_s": 0.01,
+    "max_delta_s": 60.0,
+    "first_delta_s": 1.0,
+    "reset_gap_s": 300.0,
+    "scale_s": 1.0
+  },
+  "temperature": 0.9301674360638993,
+  "weights_sha256": "749adee62d7fe042212fa2379a430ba811fa93644cbb87824682bf6c068ae110",
+  "data": {
+    "tasks": [
+      "Delegation"
+    ],
+    "snapshot_path": "F:\\tomoe-ai\\datasets\\snap-2026-11-26-34c74a44",
+    "instances": [
+      "tomoe2"
+    ],
+    "snapshot_id": "snap-2026-11-26-34c74a44",
+    "snapshot_content_sha256": "34c74a4416bdc7155d4078640ffbde40117714577d6557eb45547838e90528e5",
+    "days": {
+      "train": [
+        "2026-10-20",
+        "2026-10-21",
+        "2026-10-23",
+        "2026-10-25",
+        "2026-10-30",
+        "2026-10-31",
+        "2026-11-03",
+        "2026-11-04"
+      ],
+      "val": [
+        "2026-11-05"
+      ],
+      "test": [
+        "2026-11-06",
+        "2026-11-07",
+        "2026-11-08",
+        "2026-11-09",
+        "2026-11-10",
+        "2026-11-11"
+      ]
+    },
+    "episodes": {
+      "train": [
+        "2026-10-20_tomoe2.txt|Delegation|2026-10-20T14:21:07.107000",
+        "2026-10-21_tomoe2.txt|Delegation|2026-10-21T04:44:55.077000",
+        "2026-10-21_tomoe2.txt|Delegation|2026-10-21T19:51:59.129000",
+        "2026-10-23_tomoe2.txt|Delegation|2026-10-23T12:34:57.203000",
+        "2026-10-25_tomoe2.txt|Delegation|2026-10-25T16:07:10.293000",
+        "2026-10-30_tomoe2.txt|Delegation|2026-10-30T01:06:39.010000",
+        "2026-10-31_tomoe2.txt|Delegation|2026-10-31T14:12:04.379000",
+        "2026-11-03_tomoe2.txt|Delegation|2026-11-03T13:27:35.786000",
+        "2026-11-04_tomoe2.txt|Delegation|2026-11-04T13:28:22.672000"
+      ],
+      "val": [
+        "2026-11-05_tomoe2.txt|Delegation|2026-11-05T13:28:53.587000"
+      ],
+      "test": [
+        "2026-11-06_tomoe2.txt|Delegation|2026-11-06T13:29:24.842000",
+        "2026-11-07_tomoe2.txt|Delegation|2026-11-07T13:29:52.732000",
+        "2026-11-08_tomoe2.txt|Delegation|2026-11-08T14:26:52.818000",
+        "2026-11-09_tomoe2.txt|Delegation|2026-11-09T14:27:14.133000",
+        "2026-11-10_tomoe2.txt|Delegation|2026-11-10T14:27:50.269000",
+        "2026-11-11_tomoe2.txt|Delegation|2026-11-11T14:28:22.520000"
+      ]
+    },
+    "code_sha256": "8e2d8635b686ac2282f893978387145b837786f53718e16f0fb5c0280242b45f",
+    "seed": 0,
+    "training_identity": "f83b270af87b6b9cdcdbd470eb1e23a95001ecc7f0515c80c9421688245626e2",
+    "training_identity_version": 2,
+    "best_epoch": 26,
+    "confidence": 0.85,
+    "cadence": "one pre-action observation per actual controller decision"
+  },
+  "arch": "v3",
+  "dropout": 0.22,
+  "cfc_mode": "no_gate",
+  "backbone_layers": 2
+}

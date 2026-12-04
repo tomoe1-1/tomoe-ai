@@ -1,0 +1,38 @@
+[
+  {
+    "itemName": "itachi_shop_entry",
+    "imageName": "chess_shop_entry.png",
+    "roiFront": "297,633,50,46",
+    "roiBack": "292,628,60,56",
+    "method": "Template matching",
+    "threshold": 0.8,
+    "description": ""
+  },
+  {
+    "itemName": "itachi_shop_check",
+    "imageName": "chess_shop_check.png",
+    "roiFront": "109,28,98,48",
+    "roiBack": "104,23,108,58",
+    "method": "Template matching",
+    "threshold": 0.8,
+    "description": ""
+  },
+  {
+    "itemName": "itachi_shop_close",
+    "imageName": "chess_shop_close.png",
+    "roiFront": "1122,71,43,41",
+    "roiBack": "1117,66,53,51",
+    "method": "Template matching",
+    "threshold": 0.9,
+    "description": ""
+  },
+  {
+    "itemName": "itachi_shop_gift_header",
+    "imageName": "chess_shop_gift_header.png",
+    "roiFront": "743,143,136,35",
+    "roiBack": "738,138,146,45",
+    "method": "Template matching",
+    "threshold": 0.9,
+    "description": ""
+  }
+]

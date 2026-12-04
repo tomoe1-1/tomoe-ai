@@ -1,0 +1,229 @@
+{
+  "format_version": 1,
+  "mode": "shadow_only",
+  "execute": false,
+  "kind": "cfc",
+  "hidden": 96,
+  "feature_dim": 90,
+  "n_labels": 30,
+  "featurizer": {
+    "vocabs": {
+      "task": [
+        "__none__",
+        "WeeklyTrifles"
+      ],
+      "page": [
+        "__none__",
+        "page_main",
+        "page_collection",
+        "page_shikigami_collection",
+        "page_shikigami_share",
+        "page_exploration",
+        "page_area_boss",
+        "page_area_boss_share",
+        "page_area_boss_detail",
+        "page_guild",
+        "page_touch_fish",
+        "page_summon"
+      ],
+      "context": [
+        "__none__",
+        "WeeklyTrifles|page_main",
+        "WeeklyTrifles|page_collection",
+        "WeeklyTrifles|page_shikigami_collection",
+        "WeeklyTrifles|page_shikigami_share",
+        "WeeklyTrifles|page_exploration",
+        "WeeklyTrifles|page_area_boss",
+        "WeeklyTrifles|page_area_boss_share",
+        "WeeklyTrifles|page_area_boss_detail",
+        "WeeklyTrifles|page_guild",
+        "WeeklyTrifles|page_touch_fish",
+        "WeeklyTrifles|page_summon"
+      ],
+      "nav_goal": [
+        "__none__",
+        "page_collection",
+        "page_shikigami_collection",
+        "page_shikigami_share",
+        "page_main",
+        "page_exploration",
+        "page_area_boss",
+        "page_area_boss_detail",
+        "page_guild",
+        "page_touch_fish",
+        "page_summon"
+      ],
+      "prev_target": [
+        "__none__",
+        "PAGE_MAIN_GOTO_COLLECTION",
+        "PAGE_CHECK_COLLECTION",
+        "COLLECT_WT_SHARE",
+        "COLLECT_WT_COLLECT_WECHAT",
+        "COLLECT_WT_QR_CODE",
+        "ui_reward",
+        "UI_UI_BACK_RED",
+        "UI_UI_BACK_YELLOW",
+        "PAGE_MAIN_GOTO_EXPLORATION",
+        "PAGE_EXPLORATION_GOTO_AREA_BOSS",
+        "wt_ab_click",
+        "AREA_BOSS_WT_DAY_BATTLE",
+        "AREA_BOSS_WT_SHARE_AB",
+        "AREA_BOSS_WT_AB_WECHAT",
+        "AREA_SHARE_RETURN_ONCE",
+        "AREA_DETAIL_CLOSE_ONCE",
+        "PAGE_MAIN_GOTO_GUILD",
+        "GUILD_TOUCH_FISH_ENTRY_ONCE",
+        "TOUCH_FISH_WT_TF_GOTO_MAIN",
+        "PAGE_MAIN_GOTO_SUMMON",
+        "BROKEN_AMULET_BM_ENTER",
+        "RANDOM_CLICK",
+        "Click_50",
+        "BROKEN_AMULET_BM_AGAIN",
+        "Click_10",
+        "TOUCH_FISH_WT_SAVE_ALL",
+        "TOUCH_FISH_WT_TF_CONFIRM"
+      ],
+      "label": [
+        "__none__",
+        "click:PAGE_MAIN_GOTO_COLLECTION",
+        "click:PAGE_CHECK_COLLECTION",
+        "click:COLLECT_WT_SHARE",
+        "click:COLLECT_WT_COLLECT_WECHAT",
+        "click:COLLECT_WT_QR_CODE",
+        "click:ui_reward",
+        "click:UI_UI_BACK_RED",
+        "click:UI_UI_BACK_YELLOW",
+        "click:PAGE_MAIN_GOTO_EXPLORATION",
+        "click:PAGE_EXPLORATION_GOTO_AREA_BOSS",
+        "click:wt_ab_click",
+        "click:AREA_BOSS_WT_DAY_BATTLE",
+        "click:AREA_BOSS_WT_SHARE_AB",
+        "click:AREA_BOSS_WT_AB_WECHAT",
+        "click:AREA_SHARE_RETURN_ONCE",
+        "click:AREA_DETAIL_CLOSE_ONCE",
+        "click:PAGE_MAIN_GOTO_GUILD",
+        "swipe:None",
+        "click:GUILD_TOUCH_FISH_ENTRY_ONCE",
+        "click:TOUCH_FISH_WT_TF_GOTO_MAIN",
+        "click:PAGE_MAIN_GOTO_SUMMON",
+        "click:BROKEN_AMULET_BM_ENTER",
+        "click:RANDOM_CLICK",
+        "click:Click_50",
+        "click:BROKEN_AMULET_BM_AGAIN",
+        "click:Click_10",
+        "click:BROKEN_AMULET_BM_CONFIRM",
+        "click:TOUCH_FISH_WT_SAVE_ALL",
+        "click:TOUCH_FISH_WT_TF_CONFIRM"
+      ],
+      "battle_bucket": [
+        "__none__",
+        "b0",
+        "b1",
+        "b2",
+        "b3",
+        "b4",
+        "b5",
+        "b6",
+        "b7",
+        "b8",
+        "b9",
+        "b10",
+        "b11",
+        "b12"
+      ]
+    },
+    "alias_map": {
+      "MAIN17_MAIN_GOTO_COLLECTION_17": "PAGE_MAIN_GOTO_COLLECTION",
+      "MAIN17_MAIN_GOTO_SUMMON_17": "PAGE_MAIN_GOTO_SUMMON",
+      "MAIN17_MAIN_GOTO_EXPLORATION_17": "PAGE_MAIN_GOTO_EXPLORATION",
+      "MAIN17_MAIN_GOTO_GUILD_17": "PAGE_MAIN_GOTO_GUILD"
+    },
+    "drop": [
+      "chip_round",
+      "has_chip",
+      "has_ocr",
+      "nav_goal",
+      "ocr_miss_in_page",
+      "ocr_value"
+    ]
+  },
+  "time_config": {
+    "min_delta_s": 0.01,
+    "max_delta_s": 60.0,
+    "first_delta_s": 1.0,
+    "reset_gap_s": 300.0,
+    "scale_s": 1.0
+  },
+  "temperature": 0.9091570707676142,
+  "weights_sha256": "4a1539a851923f9a4d58f491e506098adde3361cac548d94d754077d99b7f760",
+  "data": {
+    "tasks": [
+      "WeeklyTrifles"
+    ],
+    "snapshot_path": "F:\\tomoe-ai\\datasets\\snap-2026-11-26-81cf6093",
+    "instances": [
+      "tomoe2"
+    ],
+    "snapshot_id": "snap-2026-11-26-81cf6093",
+    "snapshot_content_sha256": "81cf60931b27e4e468850a798b53a1a9663bd725a44fd589cd3aca321afdb277",
+    "days": {
+      "train": [
+        "2026-10-22",
+        "2026-10-31"
+      ],
+      "val": [
+        "2026-11-08"
+      ],
+      "test": [
+        "2026-11-15",
+        "2026-11-22"
+      ]
+    },
+    "episodes": {
+      "train": [
+        "2026-10-22_tomoe2.txt|WeeklyTrifles|2026-10-22T04:59:54.711000",
+        "2026-10-31_tomoe2.txt|WeeklyTrifles|2026-10-31T16:57:14.593000"
+      ],
+      "val": [
+        "2026-11-08_tomoe2.txt|WeeklyTrifles|2026-11-08T18:44:53.305000"
+      ],
+      "test": [
+        "2026-11-15_tomoe2.txt|WeeklyTrifles|2026-11-15T19:40:51.562000",
+        "2026-11-22_tomoe2.txt|WeeklyTrifles|2026-11-22T20:54:03.449000"
+      ]
+    },
+    "code_sha256": "b3f417222e41698bda7d480f5968e5b17088f17e8346f6f9a3f4d683c72f914d",
+    "seed": 3,
+    "training_identity": "92cad22fd21f1c21610be1855a83a0d431a28aa863bd59b7f4e0559f3d5a312c",
+    "training_identity_version": 2,
+    "best_epoch": 23,
+    "confidence": 0.85,
+    "cadence": "one pre-action observation per actual controller decision"
+  },
+  "arch": "v3_ens",
+  "cfc_mode": "ensemble",
+  "ensemble_members": [
+    {
+      "kind": "cfc",
+      "hidden": 96,
+      "arch": "v3",
+      "dropout": 0.22,
+      "cfc_mode": "default",
+      "backbone_layers": 2,
+      "temperature": 0.9000000000000002,
+      "weight": 0.5,
+      "source_run": "liquid-opt-r8-20261126-170229-v3_default_cal-s3-WeeklyTrifles"
+    },
+    {
+      "kind": "cfc",
+      "hidden": 96,
+      "arch": "v3",
+      "dropout": 0.22,
+      "cfc_mode": "no_gate",
+      "backbone_layers": 2,
+      "temperature": 0.9000000000000014,
+      "weight": 0.5,
+      "source_run": "liquid-opt-r8-20261126-170229-v3_nogate_cal-s3-WeeklyTrifles"
+    }
+  ]
+}

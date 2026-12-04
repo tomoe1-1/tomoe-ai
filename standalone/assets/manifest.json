@@ -1,0 +1,1081 @@
+{
+  "format": 1,
+  "resolution": [
+    1280,
+    720
+  ],
+  "templates": [
+    {
+      "id": "grigri",
+      "file": "Chess_c_select_grigri.png",
+      "roi": [
+        533,
+        74,
+        218,
+        43
+      ],
+      "threshold": 0.8,
+      "source": "C:\\Users\\12296\\Desktop\\yys\\OAS\\OnmyojiAutoScript-easy-install\\tasks\\Chess\\c\\c_select_grigri.png",
+      "sha256": "59ec81aa6d4a548d47004ed157943dd79a0f4c754f4466232df42af906167f75"
+    },
+    {
+      "id": "start",
+      "file": "Chess_c_chess_start.png",
+      "roi": [
+        1150,
+        585,
+        85,
+        86
+      ],
+      "threshold": 0.8,
+      "source": "C:\\Users\\12296\\Desktop\\yys\\OAS\\OnmyojiAutoScript-easy-install\\tasks\\Chess\\c\\c_chess_start.png",
+      "sha256": "229cbe8f31b2cd75a755bef9748bdd9c659d14906b03b14cc25cba3aedaf0466"
+    },
+    {
+      "id": "use_soul",
+      "file": "Chess_c_use_soul.png",
+      "roi": [
+        1000,
+        139,
+        182,
+        57
+      ],
+      "threshold": 0.8,
+      "source": "C:\\Users\\12296\\Desktop\\yys\\OAS\\OnmyojiAutoScript-easy-install\\tasks\\Chess\\c\\c_use_soul.png",
+      "sha256": "9ba22379dcd5923a03229edca58d5e605ca6c778865b91b284d087545e5d4e8a"
+    },
+    {
+      "id": "market",
+      "file": "Chess_c_market.png",
+      "roi": [
+        1154,
+        609,
+        99,
+        36
+      ],
+      "threshold": 0.8,
+      "source": "C:\\Users\\12296\\Desktop\\yys\\OAS\\OnmyojiAutoScript-easy-install\\tasks\\Chess\\c\\c_market.png",
+      "sha256": "6bf360ef03361bef7b8eb4959b21447ad822be98e440f9b5069b3057a096dae9"
+    },
+    {
+      "id": "level_up",
+      "file": "Chess_c_experience.png",
+      "roi": [
+        32,
+        636,
+        112,
+        36
+      ],
+      "threshold": 0.8,
+      "source": "C:\\Users\\12296\\Desktop\\yys\\OAS\\OnmyojiAutoScript-easy-install\\tasks\\Chess\\c\\c_experience.png",
+      "sha256": "9b3dcb49197e8a9b6cc0ec4989f9ebff744122643a2a5a059a95edf26927b361"
+    },
+    {
+      "id": "refresh",
+      "file": "Chess_c_refresh.png",
+      "roi": [
+        1164,
+        414,
+        75,
+        74
+      ],
+      "threshold": 0.8,
+      "source": "C:\\Users\\12296\\Desktop\\yys\\OAS\\OnmyojiAutoScript-easy-install\\tasks\\Chess\\c\\c_refresh.png",
+      "sha256": "10206f7da2831bf52ea108bd3356c2a38b92c83efb7cd189b4cf4d4c4a530bef"
+    },
+    {
+      "id": "refresh_disabled",
+      "file": "Chess_c_refresh_not_gold.png",
+      "roi": [
+        1164,
+        414,
+        75,
+        74
+      ],
+      "threshold": 0.8,
+      "source": "C:\\Users\\12296\\Desktop\\yys\\OAS\\OnmyojiAutoScript-easy-install\\tasks\\Chess\\c\\c_refresh_not_gold.png",
+      "sha256": "e01aee51e5e89d4500ebc9b0161fc6074f85257dc05ffd736c45eee0cb94855c"
+    },
+    {
+      "id": "game_over_1",
+      "file": "Chess_c_game_over_1.png",
+      "roi": [
+        544,
+        396,
+        208,
+        41
+      ],
+      "threshold": 0.8,
+      "source": "C:\\Users\\12296\\Desktop\\yys\\OAS\\OnmyojiAutoScript-easy-install\\tasks\\Chess\\c\\c_game_over_1.png",
+      "sha256": "168fa556c8c73ce0a2fb04254c33994365f03f1f95b24a14d6becc84a6e6a9f9"
+    },
+    {
+      "id": "game_over_2",
+      "file": "Chess_c_game_over_2.png",
+      "roi": [
+        544,
+        396,
+        208,
+        41
+      ],
+      "threshold": 0.8,
+      "source": "C:\\Users\\12296\\Desktop\\yys\\OAS\\OnmyojiAutoScript-easy-install\\tasks\\Chess\\c\\c_game_over_2.png",
+      "sha256": "a9d0612e858555de200fe347469a188b2f2a53a66ce498dd8e204e08a3708476"
+    },
+    {
+      "id": "restart",
+      "file": "Chess_c_restart_again.png",
+      "roi": [
+        1049,
+        636,
+        202,
+        59
+      ],
+      "threshold": 0.8,
+      "source": "C:\\Users\\12296\\Desktop\\yys\\OAS\\OnmyojiAutoScript-easy-install\\tasks\\Chess\\c\\c_restart_again.png",
+      "sha256": "b52d9aa94b801e37a2e5f49ae56463bc1124ab5ee9a18265ee32e1306bc012c7"
+    },
+    {
+      "id": "reward",
+      "file": "Chess_c_reward_chess.png",
+      "roi": [
+        480,
+        222,
+        320,
+        54
+      ],
+      "threshold": 0.8,
+      "source": "C:\\Users\\12296\\Desktop\\yys\\OAS\\OnmyojiAutoScript-easy-install\\tasks\\Chess\\c\\c_reward_chess.png",
+      "sha256": "e26e4dcbb12f6299bbba68527428f4a71309a51efb5642726f04db720aee177c"
+    },
+    {
+      "id": "share",
+      "file": "Chess_c_share.png",
+      "roi": [
+        1147,
+        568,
+        85,
+        86
+      ],
+      "threshold": 0.8,
+      "source": "C:\\Users\\12296\\Desktop\\yys\\OAS\\OnmyojiAutoScript-easy-install\\tasks\\Chess\\c\\c_share.png",
+      "sha256": "cec8208e81154141e270e07ea3ac3068084458983f9bdafbff97b8956289d7ec"
+    },
+    {
+      "id": "game",
+      "file": "GameUi_page_check_chess_battle.png",
+      "roi": [
+        264,
+        12,
+        47,
+        44
+      ],
+      "threshold": 0.8,
+      "source": "C:\\Users\\12296\\Desktop\\yys\\OAS\\OnmyojiAutoScript-easy-install\\tasks\\GameUi\\page\\page_check_chess_battle.png",
+      "sha256": "0c553f4b27c3e5cb8c012b67a8ab60ba2a8b314cfe60a195a3a6347cf0409c2f"
+    },
+    {
+      "id": "result_continue",
+      "file": "GameUi_page_chess_exit_to_lobby.png",
+      "roi": [
+        340,
+        570,
+        270,
+        100
+      ],
+      "threshold": 0.8,
+      "source": "C:\\Users\\12296\\Desktop\\yys\\OAS\\OnmyojiAutoScript-easy-install\\tasks\\GameUi\\page\\page_chess_exit_to_lobby.png",
+      "sha256": "b41f29560a74ec8b86eb2a0fb325538754c1a58ec08f019997bee197f8d66465"
+    },
+    {
+      "id": "result_continue_2",
+      "file": "GameUi_page_chess_exit_to_lobby_2.png",
+      "roi": [
+        580,
+        593,
+        123,
+        43
+      ],
+      "threshold": 0.8,
+      "source": "C:\\Users\\12296\\Desktop\\yys\\OAS\\OnmyojiAutoScript-easy-install\\tasks\\GameUi\\page\\page_chess_exit_to_lobby_2.png",
+      "sha256": "e7f596ea5219bbf1d601b1b94f89b0695ee08fe4b4574ee768391bf58d24324f"
+    },
+    {
+      "id": "rank",
+      "file": "GameUi_page_check_chess_rank.png",
+      "roi": [
+        14,
+        75,
+        79,
+        38
+      ],
+      "threshold": 0.8,
+      "source": "C:\\Users\\12296\\Desktop\\yys\\OAS\\OnmyojiAutoScript-easy-install\\tasks\\GameUi\\page\\page_check_chess_rank.png",
+      "sha256": "30995dd20360d0691c6b84f1f07bc46d1d6ad9970a1a5977c7786158657b0e09"
+    },
+    {
+      "id": "rank_continue",
+      "file": "GameUi_page_chess_rank_goto_lobby.png",
+      "roi": [
+        66,
+        646,
+        133,
+        42
+      ],
+      "threshold": 0.8,
+      "source": "C:\\Users\\12296\\Desktop\\yys\\OAS\\OnmyojiAutoScript-easy-install\\tasks\\GameUi\\page\\page_chess_rank_goto_lobby.png",
+      "sha256": "e2b757633b95b3c638cdcc32603ad7b4eb205971313525c1d880c36a37d4d4dc"
+    },
+    {
+      "id": "courtyard",
+      "file": "GameUi_page_check_main.png",
+      "roi": [
+        49,
+        98,
+        1033,
+        70
+      ],
+      "threshold": 0.95,
+      "source": "C:\\Users\\12296\\Desktop\\yys\\OAS\\OnmyojiAutoScript-easy-install\\tasks\\GameUi\\page\\page_check_main.png",
+      "sha256": "b904b1cf22848c411d71a86067c00557b4703fbd9fcf0f5ac28319cc0fa0459c"
+    },
+    {
+      "id": "go_town",
+      "file": "GameUi_page_main_goto_town.png",
+      "roi": [
+        200,
+        120,
+        951,
+        298
+      ],
+      "threshold": 0.8,
+      "source": "C:\\Users\\12296\\Desktop\\yys\\OAS\\OnmyojiAutoScript-easy-install\\tasks\\GameUi\\page\\page_main_goto_town.png",
+      "sha256": "f4419f5802e924d9f639d8ae044a1f61b41377a28bf6f9a60eb468b71046de16"
+    },
+    {
+      "id": "town",
+      "file": "GameUi_page_check_town.png",
+      "roi": [
+        765,
+        98,
+        402,
+        96
+      ],
+      "threshold": 0.8,
+      "source": "C:\\Users\\12296\\Desktop\\yys\\OAS\\OnmyojiAutoScript-easy-install\\tasks\\GameUi\\page\\page_check_town.png",
+      "sha256": "62f371f6769987137e6fb4725cfdf6d75dbdf0c92141712a2d674846c756fa33"
+    },
+    {
+      "id": "go_entertainment",
+      "file": "GameUi_page_town_goto_entertainment.png",
+      "roi": [
+        201,
+        144,
+        35,
+        26
+      ],
+      "threshold": 0.8,
+      "source": "C:\\Users\\12296\\Desktop\\yys\\OAS\\OnmyojiAutoScript-easy-install\\tasks\\GameUi\\page\\page_town_goto_entertainment.png",
+      "sha256": "56d5f2390604e76c4356015220cba74b86f1d8a720eb4eae0aaa5458c3fed32e"
+    },
+    {
+      "id": "entertainment",
+      "file": "GameUi_page_check_entertainment.png",
+      "roi": [
+        151,
+        18,
+        102,
+        40
+      ],
+      "threshold": 0.8,
+      "source": "C:\\Users\\12296\\Desktop\\yys\\OAS\\OnmyojiAutoScript-easy-install\\tasks\\GameUi\\page\\page_check_entertainment.png",
+      "sha256": "b77958a9b1eb94bd8c43b22479ef6022c3cc10620a189af6d80f549fa3a6688b"
+    },
+    {
+      "id": "go_chess",
+      "file": "GameUi_page_entertainment_goto_chess.png",
+      "roi": [
+        304,
+        175,
+        41,
+        127
+      ],
+      "threshold": 0.8,
+      "source": "C:\\Users\\12296\\Desktop\\yys\\OAS\\OnmyojiAutoScript-easy-install\\tasks\\GameUi\\page\\page_entertainment_goto_chess.png",
+      "sha256": "f8fac9cb07f4ef6a454681ca52f468ec6de74c7444fd06c24b432171373a25d6"
+    },
+    {
+      "id": "lobby",
+      "file": "GameUi_page_check_chess.png",
+      "roi": [
+        1159,
+        592,
+        66,
+        70
+      ],
+      "threshold": 0.8,
+      "source": "C:\\Users\\12296\\Desktop\\yys\\OAS\\OnmyojiAutoScript-easy-install\\tasks\\GameUi\\page\\page_check_chess.png",
+      "sha256": "e4503637340a31b3cc403b41275cdca7ef3d12aa9ff2a7ea350af3eb8fbf1efd"
+    },
+    {
+      "id": "scroll_open",
+      "file": "Restart_login_login_scrooll_open.png",
+      "roi": [
+        1208,
+        609,
+        33,
+        83
+      ],
+      "threshold": 0.8,
+      "source": "C:\\Users\\12296\\Desktop\\yys\\OAS\\OnmyojiAutoScript-easy-install\\tasks\\Restart\\login\\login_login_scrooll_open.png",
+      "sha256": "6d82f0928def783531747c1e0739bb94440370932c915c1795f4e203b363c2f5"
+    },
+    {
+      "id": "scroll_close",
+      "file": "Restart_login_login_scrooll_close.png",
+      "roi": [
+        1162,
+        595,
+        77,
+        112
+      ],
+      "threshold": 0.8,
+      "source": "C:\\Users\\12296\\Desktop\\yys\\OAS\\OnmyojiAutoScript-easy-install\\tasks\\Restart\\login\\login_login_scrooll_close.png",
+      "sha256": "9e42efa657f2450e8e82ccbe1cd9bcdd257f3d9520b529cd888062d32ca6b874"
+    },
+    {
+      "id": "courtyard_alt",
+      "file": "Restart_login_courtyard.png",
+      "roi": [
+        40,
+        640,
+        100,
+        50
+      ],
+      "threshold": 0.8,
+      "source": "C:\\Users\\12296\\Desktop\\yys\\OAS\\OnmyojiAutoScript-easy-install\\tasks\\Restart\\login\\login_courtyard.png",
+      "sha256": "539bf52e909a30ccd1e6381fa366396dd217779247ac6de4f4b933c2bd29edec"
+    },
+    {
+      "id": "login_age_marker",
+      "file": "Restart_login_login_8.png",
+      "roi": [
+        1,
+        547,
+        241,
+        105
+      ],
+      "threshold": 0.8,
+      "source": "C:\\Users\\12296\\Desktop\\yys\\OAS\\OnmyojiAutoScript-easy-install\\tasks\\Restart\\login\\login_login_8.png",
+      "sha256": "bb5f1fa972eb9c8bcb358516b223754cfa15469a02423ac582db01e859073cbc"
+    },
+    {
+      "id": "return_chess_cancel",
+      "file": "Restart_login_return_chess_cancel.png",
+      "roi": [
+        400,
+        370,
+        240,
+        120
+      ],
+      "threshold": 0.8,
+      "source": "C:\\Users\\12296\\Desktop\\yys\\OAS\\OnmyojiAutoScript-easy-install\\tasks\\Restart\\login\\login_return_chess_cancel.png",
+      "sha256": "c4f502e79ea6c60eaec49cfe05e44c120d00eacf252cb3862e4225dea44cdaaa"
+    },
+    {
+      "id": "network_abnormal",
+      "file": "GlobalGame_gg_network_abnormal.png",
+      "roi": [
+        583,
+        330,
+        221,
+        67
+      ],
+      "threshold": 0.8,
+      "source": "C:\\Users\\12296\\Desktop\\yys\\OAS\\OnmyojiAutoScript-easy-install\\tasks\\GlobalGame\\gg\\gg_network_abnormal.png",
+      "sha256": "0e45fdcd9a4042066b2ff1bdd6b88002bc1b670e2e27919e19dc5e370d2dcb95"
+    },
+    {
+      "id": "network_error",
+      "file": "GlobalGame_gg_network_error.png",
+      "roi": [
+        431,
+        253,
+        416,
+        208
+      ],
+      "threshold": 0.8,
+      "source": "C:\\Users\\12296\\Desktop\\yys\\OAS\\OnmyojiAutoScript-easy-install\\tasks\\GlobalGame\\gg\\gg_network_error.png",
+      "sha256": "f86d441a1b2b20dedb953950f17b3b571e267142a96ad8dadd79e137a1e5bed8"
+    },
+    {
+      "id": "shop:aoandon",
+      "file": "store_aoandon.png",
+      "threshold": 0.8,
+      "source": "C:\\Users\\12296\\Desktop\\yys\\OAS\\OnmyojiAutoScript-easy-install\\tasks\\Chess\\shikigami\\store\\store_aoandon.png",
+      "sha256": "aa56fd16ad547a9bcdb33ce69dc2ea30a3f6679a4cf2191ffa3136dddfb95938"
+    },
+    {
+      "id": "shop:arakawa_no_nushi",
+      "file": "store_arakawa_no_nushi.png",
+      "threshold": 0.8,
+      "source": "C:\\Users\\12296\\Desktop\\yys\\OAS\\OnmyojiAutoScript-easy-install\\tasks\\Chess\\shikigami\\store\\store_arakawa_no_nushi.png",
+      "sha256": "d3f66a2a35b747cb7438d832c8f7c0361b979d97780ec00879b145d95ac942f2"
+    },
+    {
+      "id": "shop:ashura",
+      "file": "store_ashura.png",
+      "threshold": 0.8,
+      "source": "C:\\Users\\12296\\Desktop\\yys\\OAS\\OnmyojiAutoScript-easy-install\\tasks\\Chess\\shikigami\\store\\store_ashura.png",
+      "sha256": "b4e816dc66ec956ec1a39448d8850bbb7da7a5ce7594cf428e697ad494ec865e"
+    },
+    {
+      "id": "shop:bakedanuki",
+      "file": "store_bakedanuki.png",
+      "threshold": 0.8,
+      "source": "C:\\Users\\12296\\Desktop\\yys\\OAS\\OnmyojiAutoScript-easy-install\\tasks\\Chess\\shikigami\\store\\store_bakedanuki.png",
+      "sha256": "ad8837fad498ee013a70fa0f58d43acc1a4361d23cbc1deda2ac8d19cfdf88dc"
+    },
+    {
+      "id": "shop:bakekujira",
+      "file": "store_bakekujira.png",
+      "threshold": 0.8,
+      "source": "C:\\Users\\12296\\Desktop\\yys\\OAS\\OnmyojiAutoScript-easy-install\\tasks\\Chess\\shikigami\\store\\store_bakekujira.png",
+      "sha256": "900448e3697d0f4a299971680e03062a6435c2b15f2a015dbc1e6717d41e59fb"
+    },
+    {
+      "id": "shop:enma",
+      "file": "store_enma.png",
+      "threshold": 0.8,
+      "source": "C:\\Users\\12296\\Desktop\\yys\\OAS\\OnmyojiAutoScript-easy-install\\tasks\\Chess\\shikigami\\store\\store_enma.png",
+      "sha256": "ba023bddcb8c14352356ccff237ee9737f20541489d0cef7af14b61405afb67a"
+    },
+    {
+      "id": "shop:fuu_youkunn",
+      "file": "store_fuu_youkunn.png",
+      "threshold": 0.8,
+      "source": "C:\\Users\\12296\\Desktop\\yys\\OAS\\OnmyojiAutoScript-easy-install\\tasks\\Chess\\shikigami\\store\\store_fuu_youkunn.png",
+      "sha256": "ae46f72d9148805ce79a380f03bac798520c2f5c6734430be264d9e3265669da"
+    },
+    {
+      "id": "shop:hakurou",
+      "file": "store_hakurou.png",
+      "threshold": 0.8,
+      "source": "C:\\Users\\12296\\Desktop\\yys\\OAS\\OnmyojiAutoScript-easy-install\\tasks\\Chess\\shikigami\\store\\store_hakurou.png",
+      "sha256": "41fc4f37ae8140cde2cd95390940687a6a90e8f2238d7594620056b61421b005"
+    },
+    {
+      "id": "shop:hangan",
+      "file": "store_hangan.png",
+      "threshold": 0.8,
+      "source": "C:\\Users\\12296\\Desktop\\yys\\OAS\\OnmyojiAutoScript-easy-install\\tasks\\Chess\\shikigami\\store\\store_hangan.png",
+      "sha256": "186143b950147be7248e7c217e4a13727ee46d1ff69141cc81adc25522aead97"
+    },
+    {
+      "id": "shop:hon_shin_sanbi_kitsune",
+      "file": "store_hon_shin_sanbi_kitsune.png",
+      "threshold": 0.8,
+      "source": "C:\\Users\\12296\\Desktop\\yys\\OAS\\OnmyojiAutoScript-easy-install\\tasks\\Chess\\shikigami\\store\\store_hon_shin_sanbi_kitsune.png",
+      "sha256": "9a4f18c5efaef64fb365e375c0e20d571f72d6119aa91771b5dfca35cc517cfb"
+    },
+    {
+      "id": "shop:hotarugusa",
+      "file": "store_hotarugusa.png",
+      "threshold": 0.8,
+      "source": "C:\\Users\\12296\\Desktop\\yys\\OAS\\OnmyojiAutoScript-easy-install\\tasks\\Chess\\shikigami\\store\\store_hotarugusa.png",
+      "sha256": "bf63157c52e57e7fcad58301c1d9d77753d6fd896680cd3f2758199f88c9e214"
+    },
+    {
+      "id": "shop:hououka",
+      "file": "store_hououka.png",
+      "threshold": 0.8,
+      "source": "C:\\Users\\12296\\Desktop\\yys\\OAS\\OnmyojiAutoScript-easy-install\\tasks\\Chess\\shikigami\\store\\store_hououka.png",
+      "sha256": "da0202105d155925377902410753a109821a906066324f83c884e1de19f75bfa"
+    },
+    {
+      "id": "shop:ibaraki_douji",
+      "file": "store_ibaraki_douji.png",
+      "threshold": 0.8,
+      "source": "C:\\Users\\12296\\Desktop\\yys\\OAS\\OnmyojiAutoScript-easy-install\\tasks\\Chess\\shikigami\\store\\store_ibaraki_douji.png",
+      "sha256": "0f07ba81d4615cec885c850ee14aece4ee8947073940b6c60349d1b2dc6c1ea1"
+    },
+    {
+      "id": "shop:ichimoku_ren",
+      "file": "store_ichimoku_ren.png",
+      "threshold": 0.8,
+      "source": "C:\\Users\\12296\\Desktop\\yys\\OAS\\OnmyojiAutoScript-easy-install\\tasks\\Chess\\shikigami\\store\\store_ichimoku_ren.png",
+      "sha256": "1318ad1d05fa9b22cfd58ce94cb153f50352e4c8d1b9dd1e014cdccbe258b9d2"
+    },
+    {
+      "id": "shop:jinten_tamamonomae",
+      "file": "store_jinten_tamamonomae.png",
+      "threshold": 0.8,
+      "source": "C:\\Users\\12296\\Desktop\\yys\\OAS\\OnmyojiAutoScript-easy-install\\tasks\\Chess\\shikigami\\store\\store_jinten_tamamonomae.png",
+      "sha256": "89806d5f6b12bea712750824ea58985bdc7ee5c44b4e7169c0d48aa28eeea390"
+    },
+    {
+      "id": "shop:kachou_fuugetsu",
+      "file": "store_kachou_fuugetsu.png",
+      "threshold": 0.8,
+      "source": "C:\\Users\\12296\\Desktop\\yys\\OAS\\OnmyojiAutoScript-easy-install\\tasks\\Chess\\shikigami\\store\\store_kachou_fuugetsu.png",
+      "sha256": "49a49f874fc62db46a264908d2746173188730b08fb5197c1127f977999890b8"
+    },
+    {
+      "id": "shop:kaku",
+      "file": "store_kaku.png",
+      "threshold": 0.8,
+      "source": "C:\\Users\\12296\\Desktop\\yys\\OAS\\OnmyojiAutoScript-easy-install\\tasks\\Chess\\shikigami\\store\\store_kaku.png",
+      "sha256": "bfc5080fad14a58301f3443c740677135880b653eaa04e36a2bb224f2d9e1ba5"
+    },
+    {
+      "id": "shop:kanihime",
+      "file": "store_kanihime.png",
+      "threshold": 0.8,
+      "source": "C:\\Users\\12296\\Desktop\\yys\\OAS\\OnmyojiAutoScript-easy-install\\tasks\\Chess\\shikigami\\store\\store_kanihime.png",
+      "sha256": "246771cc381e8d7f47a17a1e72db7925d888076e6a2f9ef4f6a25733c020419a"
+    },
+    {
+      "id": "shop:kaoru",
+      "file": "store_kaoru.png",
+      "threshold": 0.8,
+      "source": "C:\\Users\\12296\\Desktop\\yys\\OAS\\OnmyojiAutoScript-easy-install\\tasks\\Chess\\shikigami\\store\\store_kaoru.png",
+      "sha256": "7933f0b1cda6b6fea5c0311fa31b4a5195088fb126c165a616217d93d7871f70"
+    },
+    {
+      "id": "shop:kappa",
+      "file": "store_kappa.png",
+      "threshold": 0.8,
+      "source": "C:\\Users\\12296\\Desktop\\yys\\OAS\\OnmyojiAutoScript-easy-install\\tasks\\Chess\\shikigami\\store\\store_kappa.png",
+      "sha256": "84e1e5a2ae65b642fe66fb161a8acfffa857acc1c6d9b752740cadb6307671fc"
+    },
+    {
+      "id": "shop:keisei_chihime",
+      "file": "store_keisei_chihime.png",
+      "threshold": 0.8,
+      "source": "C:\\Users\\12296\\Desktop\\yys\\OAS\\OnmyojiAutoScript-easy-install\\tasks\\Chess\\shikigami\\store\\store_keisei_chihime.png",
+      "sha256": "e009de6fa305a8e4650e92d75b652cfb8eac3396fa8fdc6347a5e70787350021"
+    },
+    {
+      "id": "shop:kingyohime",
+      "file": "store_kingyohime.png",
+      "threshold": 0.8,
+      "source": "C:\\Users\\12296\\Desktop\\yys\\OAS\\OnmyojiAutoScript-easy-install\\tasks\\Chess\\shikigami\\store\\store_kingyohime.png",
+      "sha256": "dd95a77699f8349b1fc43cedd1245e635e4f7e03fb2e6250326ac586d9e02df8"
+    },
+    {
+      "id": "shop:komatsumaru",
+      "file": "store_komatsumaru.png",
+      "threshold": 0.8,
+      "source": "C:\\Users\\12296\\Desktop\\yys\\OAS\\OnmyojiAutoScript-easy-install\\tasks\\Chess\\shikigami\\store\\store_komatsumaru.png",
+      "sha256": "eada2b42da521faca76b5cb6c8db03d097cfd03ac27e860eb8d002df7c6da542"
+    },
+    {
+      "id": "shop:korouka",
+      "file": "store_korouka.png",
+      "threshold": 0.8,
+      "source": "C:\\Users\\12296\\Desktop\\yys\\OAS\\OnmyojiAutoScript-easy-install\\tasks\\Chess\\shikigami\\store\\store_korouka.png",
+      "sha256": "22007e1c64bb57bd6623f620dd465edf9a6973dfa88ee86f2ac1dce976dd0932"
+    },
+    {
+      "id": "shop:kuda_gitsune",
+      "file": "store_kuda_gitsune.png",
+      "threshold": 0.8,
+      "source": "C:\\Users\\12296\\Desktop\\yys\\OAS\\OnmyojiAutoScript-easy-install\\tasks\\Chess\\shikigami\\store\\store_kuda_gitsune.png",
+      "sha256": "56c2c79ac20ef492dad09b7cc0e148a752435b31688483b9715aee83a1b70348"
+    },
+    {
+      "id": "shop:kujira",
+      "file": "store_kujira.png",
+      "threshold": 0.8,
+      "source": "C:\\Users\\12296\\Desktop\\yys\\OAS\\OnmyojiAutoScript-easy-install\\tasks\\Chess\\shikigami\\store\\store_kujira.png",
+      "sha256": "e336f1f53c14a690543e04f9e346778bdfb6640ba866640ac6be0a10ac01e331"
+    },
+    {
+      "id": "shop:kumon_fuken_gaku",
+      "file": "store_kumon_fuken_gaku.png",
+      "threshold": 0.8,
+      "source": "C:\\Users\\12296\\Desktop\\yys\\OAS\\OnmyojiAutoScript-easy-install\\tasks\\Chess\\shikigami\\store\\store_kumon_fuken_gaku.png",
+      "sha256": "fe2f4685dfdc4d751a6e4e9b6f056c93d0a5a34d4a31b64d688db5cc9bb97e62"
+    },
+    {
+      "id": "shop:kuro_douji",
+      "file": "store_kuro_douji.png",
+      "threshold": 0.8,
+      "source": "C:\\Users\\12296\\Desktop\\yys\\OAS\\OnmyojiAutoScript-easy-install\\tasks\\Chess\\shikigami\\store\\store_kuro_douji.png",
+      "sha256": "741f449e37a22d8fa9f00c59433d7362aae16c01fd6249b46b6244828004374c"
+    },
+    {
+      "id": "shop:kuro_mujou",
+      "file": "store_kuro_mujou.png",
+      "threshold": 0.8,
+      "source": "C:\\Users\\12296\\Desktop\\yys\\OAS\\OnmyojiAutoScript-easy-install\\tasks\\Chess\\shikigami\\store\\store_kuro_mujou.png",
+      "sha256": "099587c8a977a9d499029377f98e80722dbc829fad35815a743140ba31f768c0"
+    },
+    {
+      "id": "shop:kuzu_no_ha",
+      "file": "store_kuzu_no_ha.png",
+      "threshold": 0.8,
+      "source": "C:\\Users\\12296\\Desktop\\yys\\OAS\\OnmyojiAutoScript-easy-install\\tasks\\Chess\\shikigami\\store\\store_kuzu_no_ha.png",
+      "sha256": "2ce91578191bfc2e7cfc4955f6562b167386cce68440887d3e90e3842ae2650c"
+    },
+    {
+      "id": "shop:miketsu",
+      "file": "store_miketsu.png",
+      "threshold": 0.8,
+      "source": "C:\\Users\\12296\\Desktop\\yys\\OAS\\OnmyojiAutoScript-easy-install\\tasks\\Chess\\shikigami\\store\\store_miketsu.png",
+      "sha256": "de680c8988cf64729a53aa11588ceabc3aa919e8535f5a8a44b262275537d609"
+    },
+    {
+      "id": "shop:omoikane",
+      "file": "store_omoikane.png",
+      "threshold": 0.8,
+      "source": "C:\\Users\\12296\\Desktop\\yys\\OAS\\OnmyojiAutoScript-easy-install\\tasks\\Chess\\shikigami\\store\\store_omoikane.png",
+      "sha256": "2464d7b07385956124fff22d9dfed99c90356b772d6bb68b889668bae0013cb0"
+    },
+    {
+      "id": "shop:onikiri",
+      "file": "store_onikiri.png",
+      "threshold": 0.8,
+      "source": "C:\\Users\\12296\\Desktop\\yys\\OAS\\OnmyojiAutoScript-easy-install\\tasks\\Chess\\shikigami\\store\\store_onikiri.png",
+      "sha256": "011523f9e08b87bf9c3fd8b2ed02e0e63be7dac57c6109070a2ea0edbd26fd54"
+    },
+    {
+      "id": "shop:ootakemaru",
+      "file": "store_ootakemaru.png",
+      "threshold": 0.8,
+      "source": "C:\\Users\\12296\\Desktop\\yys\\OAS\\OnmyojiAutoScript-easy-install\\tasks\\Chess\\shikigami\\store\\store_ootakemaru.png",
+      "sha256": "0c2f030aa9865dc2c1e5325bed3a6577b9c7d4e65af1dfec372bca81d4e6bffc"
+    },
+    {
+      "id": "shop:shiro_douji",
+      "file": "store_shiro_douji.png",
+      "threshold": 0.8,
+      "source": "C:\\Users\\12296\\Desktop\\yys\\OAS\\OnmyojiAutoScript-easy-install\\tasks\\Chess\\shikigami\\store\\store_shiro_douji.png",
+      "sha256": "9c4fe910f64e7a007a33659f0cd11ade12e96cc1215aadecbc0c6e629dd6a95e"
+    },
+    {
+      "id": "shop:shiro_mujou",
+      "file": "store_shiro_mujou.png",
+      "threshold": 0.8,
+      "source": "C:\\Users\\12296\\Desktop\\yys\\OAS\\OnmyojiAutoScript-easy-install\\tasks\\Chess\\shikigami\\store\\store_shiro_mujou.png",
+      "sha256": "403d9df9ca3201229846299e23e9ed146795ed584f47b1cd4d7b60dc476b81a5"
+    },
+    {
+      "id": "shop:shouzu",
+      "file": "store_shouzu.png",
+      "threshold": 0.8,
+      "source": "C:\\Users\\12296\\Desktop\\yys\\OAS\\OnmyojiAutoScript-easy-install\\tasks\\Chess\\shikigami\\store\\store_shouzu.png",
+      "sha256": "908131fe6c7b277e2dcca7ab43e9764c2f4ace64dfd457f37fb56310f07f109b"
+    },
+    {
+      "id": "shop:shuten_douji",
+      "file": "store_shuten_douji.png",
+      "threshold": 0.8,
+      "source": "C:\\Users\\12296\\Desktop\\yys\\OAS\\OnmyojiAutoScript-easy-install\\tasks\\Chess\\shikigami\\store\\store_shuten_douji.png",
+      "sha256": "527d99f0cfcff6e864431e87bb42ba0fd44ab375e773c9cbb4625d9a3a3d0e11"
+    },
+    {
+      "id": "shop:suzuka_gozen",
+      "file": "store_suzuka_gozen.png",
+      "threshold": 0.8,
+      "source": "C:\\Users\\12296\\Desktop\\yys\\OAS\\OnmyojiAutoScript-easy-install\\tasks\\Chess\\shikigami\\store\\store_suzuka_gozen.png",
+      "sha256": "71397efd47e9fe921e3c10ccc0acd6fa2bc64f0a3546595ad801ee420fbf7f3f"
+    },
+    {
+      "id": "shop:taira_no_masakado",
+      "file": "store_taira_no_masakado.png",
+      "threshold": 0.8,
+      "source": "C:\\Users\\12296\\Desktop\\yys\\OAS\\OnmyojiAutoScript-easy-install\\tasks\\Chess\\shikigami\\store\\store_taira_no_masakado.png",
+      "sha256": "4879486423575a6f08bfa8123772114fea29b1a2fddae01509b428c9d8928adb"
+    },
+    {
+      "id": "shop:tenka_mei_suzu_hime",
+      "file": "store_tenka_mei_suzu_hime.png",
+      "threshold": 0.8,
+      "source": "C:\\Users\\12296\\Desktop\\yys\\OAS\\OnmyojiAutoScript-easy-install\\tasks\\Chess\\shikigami\\store\\store_tenka_mei_suzu_hime.png",
+      "sha256": "57c00f3baac477997a977b4db1509c4aa064f92476a140b4947d19f771a61fc8"
+    },
+    {
+      "id": "shop:ubume",
+      "file": "store_ubume.png",
+      "threshold": 0.8,
+      "source": "C:\\Users\\12296\\Desktop\\yys\\OAS\\OnmyojiAutoScript-easy-install\\tasks\\Chess\\shikigami\\store\\store_ubume.png",
+      "sha256": "edd4003ec22d5c2161ac579f4ffb6747b7856ee39a67d54a1cdb8d49d22e3069"
+    },
+    {
+      "id": "shop:umi_no_Chou",
+      "file": "store_umi_no_Chou.png",
+      "threshold": 0.8,
+      "source": "C:\\Users\\12296\\Desktop\\yys\\OAS\\OnmyojiAutoScript-easy-install\\tasks\\Chess\\shikigami\\store\\store_umi_no_Chou.png",
+      "sha256": "50f0ed76a412124a488fd5a181c4e34b98a6acaedde666994fb4619a9ba49719"
+    },
+    {
+      "id": "shop:umibouzu",
+      "file": "store_umibouzu.png",
+      "threshold": 0.8,
+      "source": "C:\\Users\\12296\\Desktop\\yys\\OAS\\OnmyojiAutoScript-easy-install\\tasks\\Chess\\shikigami\\store\\store_umibouzu.png",
+      "sha256": "015ec7c0ea92913f6ccbc738e30a23b2999d2983fa2090dc2427ced68b186212"
+    },
+    {
+      "id": "shop:yamakaze",
+      "file": "store_yamakaze.png",
+      "threshold": 0.8,
+      "source": "C:\\Users\\12296\\Desktop\\yys\\OAS\\OnmyojiAutoScript-easy-install\\tasks\\Chess\\shikigami\\store\\store_yamakaze.png",
+      "sha256": "4672f6389164d343c5de0b2a3faba65af548f2bc352193efce071a88cbdf5fc4"
+    },
+    {
+      "id": "shop:yamausagi",
+      "file": "store_yamausagi.png",
+      "threshold": 0.8,
+      "source": "C:\\Users\\12296\\Desktop\\yys\\OAS\\OnmyojiAutoScript-easy-install\\tasks\\Chess\\shikigami\\store\\store_yamausagi.png",
+      "sha256": "c2900f955a35e94abf0e60c771759ae86550e3f28aaec7609b8281f523d8eb2a"
+    },
+    {
+      "id": "shop:yamawaro",
+      "file": "store_yamawaro.png",
+      "threshold": 0.8,
+      "source": "C:\\Users\\12296\\Desktop\\yys\\OAS\\OnmyojiAutoScript-easy-install\\tasks\\Chess\\shikigami\\store\\store_yamawaro.png",
+      "sha256": "145cb0aeb3f3e76ba4c5b2f6fd6648e31e6bce4175d1cc1032df90c82e3c39bb"
+    },
+    {
+      "id": "shop:yasha",
+      "file": "store_yasha.png",
+      "threshold": 0.8,
+      "source": "C:\\Users\\12296\\Desktop\\yys\\OAS\\OnmyojiAutoScript-easy-install\\tasks\\Chess\\shikigami\\store\\store_yasha.png",
+      "sha256": "dbdeb23429a4394eae6c66dfe6cc3537f10f968cadf0c05b149d60c944b8cfb5"
+    },
+    {
+      "id": "shop:youko",
+      "file": "store_youko.png",
+      "threshold": 0.8,
+      "source": "C:\\Users\\12296\\Desktop\\yys\\OAS\\OnmyojiAutoScript-easy-install\\tasks\\Chess\\shikigami\\store\\store_youko.png",
+      "sha256": "d539d5a60b601e59e0aa8c728467e097435182b79bc5caa9fa878a92daf602c1"
+    },
+    {
+      "id": "shop:youtou_hime",
+      "file": "store_youtou_hime.png",
+      "threshold": 0.8,
+      "source": "C:\\Users\\12296\\Desktop\\yys\\OAS\\OnmyojiAutoScript-easy-install\\tasks\\Chess\\shikigami\\store\\store_youtou_hime.png",
+      "sha256": "61c8ab0155b4afb1a5612eef16340adc258cc3470692471c579167f9553510b2"
+    },
+    {
+      "id": "shop:yuki_douji",
+      "file": "store_yuki_douji.png",
+      "threshold": 0.8,
+      "source": "C:\\Users\\12296\\Desktop\\yys\\OAS\\OnmyojiAutoScript-easy-install\\tasks\\Chess\\shikigami\\store\\store_yuki_douji.png",
+      "sha256": "f41d278cc9634287be1568502a4e7e1f78dc1fbe82a5126dc682dec77b1ffff4"
+    },
+    {
+      "id": "shop:yuki_gozen",
+      "file": "store_yuki_gozen.png",
+      "threshold": 0.8,
+      "source": "C:\\Users\\12296\\Desktop\\yys\\OAS\\OnmyojiAutoScript-easy-install\\tasks\\Chess\\shikigami\\store\\store_yuki_gozen.png",
+      "sha256": "4151aabe5ca913bde8bec4c3389d11c373840e5abe23447b32273f3f21cd2b12"
+    },
+    {
+      "id": "shop:yuki_onna",
+      "file": "store_yuki_onna.png",
+      "threshold": 0.8,
+      "source": "C:\\Users\\12296\\Desktop\\yys\\OAS\\OnmyojiAutoScript-easy-install\\tasks\\Chess\\shikigami\\store\\store_yuki_onna.png",
+      "sha256": "91c810caf68e3a0652f22b11506a5c151975c97b6573968219fe9b1d5cab183c"
+    },
+    {
+      "id": "shop:yume_san_byakuzou",
+      "file": "store_yume_san_byakuzou.png",
+      "threshold": 0.8,
+      "source": "C:\\Users\\12296\\Desktop\\yys\\OAS\\OnmyojiAutoScript-easy-install\\tasks\\Chess\\shikigami\\store\\store_yume_san_byakuzou.png",
+      "sha256": "7ef5cc36c6d34617ea9aae4ae8148c4dd71598d9a788c044e664cf3f5c6e1e6f"
+    },
+    {
+      "id": "shop:zashiki_Warashi",
+      "file": "store_zashiki_Warashi.png",
+      "threshold": 0.8,
+      "source": "C:\\Users\\12296\\Desktop\\yys\\OAS\\OnmyojiAutoScript-easy-install\\tasks\\Chess\\shikigami\\store\\store_zashiki_Warashi.png",
+      "sha256": "874c6304d4a193c820a1ff4bcda4b0a40d42edd930a0227f0aafdf15011271d2"
+    },
+    {
+      "id": "shop:zenhyou_setsunajo",
+      "file": "store_zenhyou_setsunajo.png",
+      "threshold": 0.8,
+      "source": "C:\\Users\\12296\\Desktop\\yys\\OAS\\OnmyojiAutoScript-easy-install\\tasks\\Chess\\shikigami\\store\\store_zenhyou_setsunajo.png",
+      "sha256": "5ccdc0b346f9c72a05c67926db41d9a2b1d14bba045145c8f648cf03051a61ad"
+    },
+    {
+      "id": "price_icon",
+      "file": "store_gold.png",
+      "threshold": 0.8,
+      "source": "C:\\Users\\12296\\Desktop\\yys\\OAS\\OnmyojiAutoScript-easy-install\\tasks\\Chess\\c\\store_gold.png",
+      "sha256": "edb30533b873de0b1546330512bf16acdfe39884acf4538ffdc5e6fd75b07211"
+    },
+    {
+      "id": "login_enter",
+      "file": "login_enter_current.png",
+      "roi": [
+        540,
+        555,
+        200,
+        80
+      ],
+      "threshold": 0.9,
+      "source": "C:\\Users\\12296\\Documents\\ChatGPT\\阴阳师\\tomoe-ai-autoplay-20261023\\evidence\\after-reconnect.png",
+      "source_sha256": "f987dd413674809cafbaf44e8ce9cbd88e7dfd2024d8def8bf83ed89a0ad8217",
+      "sha256": "d3af71acf7a824e6aeeda14df576c011d720c295b1bfea833aa8d54aa58414f9"
+    },
+    {
+      "id": "nav_main17",
+      "file": "navigation_main17.png",
+      "source": "C:\\Users\\12296\\Desktop\\yys\\OAS\\OnmyojiAutoScript-easy-install\\tasks\\Component\\Costume\\main17\\main17_check_main_17.png",
+      "sha256": "324bf80c6aefdc2abf5bb9bebd936d3a8a2cde50df99fbb2ad964aca742746fd",
+      "roi": [
+        707,
+        110,
+        254,
+        113
+      ],
+      "threshold": 0.82
+    },
+    {
+      "id": "nav_enter_town17",
+      "file": "navigation_enter_town17.png",
+      "source": "C:\\Users\\12296\\Desktop\\yys\\OAS\\OnmyojiAutoScript-easy-install\\tasks\\Component\\Costume\\main17\\main17_main_goto_town_17.png",
+      "sha256": "858cb67e56774cd666709430874ee3c09b01942c30f5f31eb3f9d819aec019d8",
+      "roi": [
+        941,
+        262,
+        200,
+        190
+      ],
+      "threshold": 0.9
+    },
+    {
+      "id": "nav_main17_summon",
+      "file": "navigation_main17_summon.png",
+      "source": "C:\\Users\\12296\\Desktop\\yys\\OAS\\OnmyojiAutoScript-easy-install\\tasks\\Component\\Costume\\main17\\main17_main_goto_summon_17.png",
+      "sha256": "acb2e32f4960be6025ce90505a75661ec8db2945d0c7c706f4dc51997e7ca790",
+      "roi": [
+        908,
+        117,
+        200,
+        180
+      ],
+      "threshold": 0.9
+    },
+    {
+      "id": "nav_town_garden",
+      "file": "navigation_town_garden.png",
+      "source": "C:\\Users\\12296\\Desktop\\yys\\OAS\\OnmyojiAutoScript-easy-install\\tasks\\GameUi\\page\\town_garden_label.png",
+      "sha256": "0b9753057690f4fbd9de2cf64f2fa2d6995766b1472d881d161df0ae9d6f2b44",
+      "roi": [
+        86,
+        120,
+        447,
+        130
+      ],
+      "threshold": 0.9
+    },
+    {
+      "id": "nav_town_home",
+      "file": "navigation_town_home.png",
+      "source": "C:\\Users\\12296\\Desktop\\yys\\OAS\\OnmyojiAutoScript-easy-install\\tasks\\GameUi\\page\\page_town_goto_main.png",
+      "sha256": "ac0cc5f6113b723c3d8a5df3974231a4f68b3cc8b673990a44f7c9207ce4bce9",
+      "roi": [
+        302,
+        216,
+        868,
+        127
+      ],
+      "threshold": 0.9
+    },
+    {
+      "id": "nav_town_duel",
+      "file": "navigation_town_duel.png",
+      "source": "C:\\Users\\12296\\Desktop\\yys\\OAS\\OnmyojiAutoScript-easy-install\\tasks\\GameUi\\page\\page_town_goto_duel.png",
+      "sha256": "2b1d82f24fcc1303f40d2ca4215c160eda6e3c104e4825a38de9a3f1d58ce443",
+      "roi": [
+        357,
+        126,
+        657,
+        100
+      ],
+      "threshold": 0.9
+    },
+    {
+      "id": "nav_town_entertainment",
+      "file": "navigation_town_entertainment.png",
+      "source": "C:\\Users\\12296\\Desktop\\yys\\OAS\\OnmyojiAutoScript-easy-install\\tasks\\GameUi\\page\\page_town_goto_entertainment.png",
+      "sha256": "56d5f2390604e76c4356015220cba74b86f1d8a720eb4eae0aaa5458c3fed32e",
+      "roi": [
+        181,
+        124,
+        95,
+        86
+      ],
+      "threshold": 0.92
+    },
+    {
+      "id": "nav_entertainment",
+      "file": "navigation_entertainment.png",
+      "source": "C:\\Users\\12296\\Desktop\\yys\\OAS\\OnmyojiAutoScript-easy-install\\tasks\\GameUi\\page\\page_check_entertainment.png",
+      "sha256": "b77958a9b1eb94bd8c43b22479ef6022c3cc10620a189af6d80f549fa3a6688b",
+      "roi": [
+        141,
+        8,
+        122,
+        60
+      ],
+      "threshold": 0.92
+    },
+    {
+      "id": "nav_enter_chess",
+      "file": "navigation_enter_chess.png",
+      "source": "C:\\Users\\12296\\Desktop\\yys\\OAS\\OnmyojiAutoScript-easy-install\\tasks\\GameUi\\page\\page_entertainment_goto_chess.png",
+      "sha256": "f8fac9cb07f4ef6a454681ca52f468ec6de74c7444fd06c24b432171373a25d6",
+      "roi": [
+        284,
+        155,
+        81,
+        167
+      ],
+      "threshold": 0.92
+    },
+    {
+      "id": "nav_lobby",
+      "file": "navigation_lobby.png",
+      "source": "C:\\Users\\12296\\Desktop\\yys\\OAS\\OnmyojiAutoScript-easy-install\\tasks\\GameUi\\page\\page_check_chess.png",
+      "sha256": "e4503637340a31b3cc403b41275cdca7ef3d12aa9ff2a7ea350af3eb8fbf1efd",
+      "roi": [
+        1149,
+        582,
+        86,
+        90
+      ],
+      "threshold": 0.92
+    },
+    {
+      "id": "nav_start",
+      "file": "navigation_start.png",
+      "source": "C:\\Users\\12296\\Desktop\\yys\\OAS\\OnmyojiAutoScript-easy-install\\tasks\\Chess\\c\\c_chess_start.png",
+      "sha256": "229cbe8f31b2cd75a755bef9748bdd9c659d14906b03b14cc25cba3aedaf0466",
+      "roi": [
+        1149,
+        585,
+        85,
+        86
+      ],
+      "threshold": 0.92
+    },
+    {
+      "id": "nav_back",
+      "file": "navigation_back.png",
+      "source": "C:\\Users\\12296\\Desktop\\yys\\OAS\\OnmyojiAutoScript-easy-install\\tasks\\GlobalGame\\ui\\ui_ui_back_yellow.png",
+      "sha256": "0e29601d15be581a312ed5a88349119ed30eacc59a0beac1e78751423d9a4018",
+      "roi": [
+        0,
+        0,
+        100,
+        100
+      ],
+      "threshold": 0.95
+    },
+    {
+      "id": "hud_round_suffix",
+      "file": "hud_round_suffix.png",
+      "roi": [
+        460,
+        0,
+        140,
+        32
+      ],
+      "threshold": 0.95,
+      "source": "C:\\Users\\12296\\Documents\\ChatGPT\\阴阳师\\oas-chess-current-live-20261021\\tomoe1-165318-w7.png",
+      "source_sha256": "14f757a6c4b053b82461379472258aad7240bc50267bd8fedaf1c1a27ae86c6a",
+      "source_crop": [
+        493,
+        3,
+        43,
+        25
+      ],
+      "sha256": "dfc7ac4d74908f5b8f7094e42fe6c824f6f8ba717f8805004fa2e220bd2abdd9"
+    },
+    {
+      "id": "hud_prep",
+      "file": "hud_prep.png",
+      "roi": [
+        650,
+        0,
+        210,
+        32
+      ],
+      "threshold": 0.95,
+      "source": "C:\\Users\\12296\\Documents\\ChatGPT\\阴阳师\\oas-chess-current-live-20261021\\tomoe1-165318-w7.png",
+      "source_sha256": "14f757a6c4b053b82461379472258aad7240bc50267bd8fedaf1c1a27ae86c6a",
+      "source_crop": [
+        744,
+        2,
+        24,
+        27
+      ],
+      "sha256": "cb9d5e951dbd0f8dc5a71d9eaad3d8f5ed3700709ba8172b2a33934163f986c1"
+    },
+    {
+      "id": "hud_battle",
+      "file": "hud_battle.png",
+      "roi": [
+        650,
+        0,
+        210,
+        32
+      ],
+      "threshold": 0.95,
+      "source": "C:\\Users\\12296\\Documents\\ChatGPT\\阴阳师\\oas-chess-current-live-20261021\\tomoe1-164933-0.png",
+      "source_sha256": "5ed46113c86a344a6123ca84bcfb6923a12e5924abf5e3016d38ed23aefc2a91",
+      "source_crop": [
+        709,
+        2,
+        28,
+        27
+      ],
+      "sha256": "5d2bbcb0c6d558461a2aabc6d694ed81f85dcc6860cabe327dc70f81ce8383a5"
+    },
+    {
+      "id": "price_icon_alt",
+      "file": "price_icon_alt.png",
+      "roi": [
+        0,
+        0,
+        1280,
+        720
+      ],
+      "threshold": 0.95,
+      "source": "C:\\Users\\12296\\Documents\\ChatGPT\\阴阳师\\oas-chess-current-live-20261021\\tomoe1-165318-w7.png",
+      "source_sha256": "14f757a6c4b053b82461379472258aad7240bc50267bd8fedaf1c1a27ae86c6a",
+      "source_crop": [
+        1046,
+        271,
+        14,
+        14
+      ],
+      "sha256": "d41ee403474a66c6f342cce113524c408b1721dd7bd2c427003fb6abef2865b9"
+    },
+    {
+      "id": "nav_town_garden_current",
+      "file": "nav_town_garden_current.png",
+      "roi": [
+        170,
+        125,
+        100,
+        110
+      ],
+      "threshold": 0.95,
+      "source": "C:\\Users\\12296\\Documents\\ChatGPT\\阴阳师\\tomoe-ai-autoplay-20261023\\evidence\\perception-town-reference.png",
+      "source_sha256": "7762298a6f561dfad16412ee65ae59265ce953575cc950f0ad3eb00a4439542c",
+      "source_crop": [
+        201,
+        146,
+        29,
+        64
+      ],
+      "sha256": "f525b0da4e69a399b0d54a18db5b4f6a077ed2ceb71e3d0b36636512fca2dd8b"
+    }
+  ]
+}

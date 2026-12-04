@@ -1,0 +1,47 @@
+{
+ "value_test": {
+  "accuracy": 0.5668639053254438,
+  "brier": 0.25261028564426485,
+  "mean_pred_win": 0.586786549556323,
+  "mean_pred_loss": 0.5789769350463045
+ },
+ "value_train": {
+  "accuracy": 0.6951088896822564,
+  "brier": 0.19143207784648766,
+  "mean_pred_win": 0.633351338694524,
+  "mean_pred_loss": 0.4047315945715338
+ },
+ "policy_test": {
+  "top1": 0.8011363636363636,
+  "per_class": {
+   "buy": 0.9223,
+   "refresh": 0.0,
+   "level_up": 0.62,
+   "deploy": 1.0,
+   "bean": 0.6667
+  },
+  "macro": 0.6418
+ },
+ "policy_train": {
+  "top1": 0.906441717791411,
+  "per_class": {
+   "buy": 0.9158,
+   "refresh": 0.6456,
+   "level_up": 0.9333,
+   "deploy": 0.988,
+   "equip_soul": 1.0,
+   "bean": 1.0
+  },
+  "macro": 0.9137833333333333
+ },
+ "degenerate": false,
+ "policy_source": "all_fallback",
+ "policy_n": 588,
+ "lineups": [
+  "mingfu",
+  "qijiaoshan"
+ ],
+ "policy": {
+  "enabled": true
+ }
+}

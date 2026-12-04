@@ -1,0 +1,229 @@
+{
+  "format_version": 1,
+  "mode": "shadow_only",
+  "execute": false,
+  "kind": "cfc",
+  "hidden": 96,
+  "feature_dim": 62,
+  "n_labels": 13,
+  "featurizer": {
+    "vocabs": {
+      "task": [
+        "__none__",
+        "AreaBoss"
+      ],
+      "page": [
+        "__none__",
+        "page_main",
+        "page_exploration",
+        "page_area_boss",
+        "page_battle_prepare",
+        "page_battle_result",
+        "page_reward",
+        "page_area_boss_detail"
+      ],
+      "context": [
+        "__none__",
+        "AreaBoss|page_main",
+        "AreaBoss|page_exploration",
+        "AreaBoss|page_area_boss",
+        "AreaBoss|page_battle_prepare",
+        "AreaBoss|page_battle_result",
+        "AreaBoss|page_reward",
+        "AreaBoss|page_area_boss_detail",
+        "AreaBoss|__none__"
+      ],
+      "nav_goal": [
+        "__none__",
+        "page_exploration",
+        "page_area_boss",
+        "page_main",
+        "PAGE_MAIN"
+      ],
+      "prev_target": [
+        "__none__",
+        "PAGE_MAIN_GOTO_EXPLORATION",
+        "PAGE_EXPLORATION_GOTO_AREA_BOSS",
+        "RES_FILTER",
+        "RES_BATTLE_1",
+        "RES_FIRE",
+        "GB_PREPARE_HIGHLIGHT",
+        "SETTLEMENT_RESULT_CONTINUE",
+        "RES_AB_CLOSE_RED",
+        "RES_BATTLE_2",
+        "RES_BATTLE_3",
+        "UI_UI_BACK_YELLOW",
+        "RECOVERY_EXIT_BACK_ARROW"
+      ],
+      "label": [
+        "__none__",
+        "click:PAGE_MAIN_GOTO_EXPLORATION",
+        "click:PAGE_EXPLORATION_GOTO_AREA_BOSS",
+        "click:RES_FILTER",
+        "click:RES_BATTLE_1",
+        "click:RES_FIRE",
+        "click:GB_PREPARE_HIGHLIGHT",
+        "click:SETTLEMENT_RESULT_CONTINUE",
+        "click:RES_AB_CLOSE_RED",
+        "click:RES_BATTLE_2",
+        "click:RES_BATTLE_3",
+        "click:UI_UI_BACK_YELLOW",
+        "click:RECOVERY_EXIT_BACK_ARROW"
+      ],
+      "battle_bucket": [
+        "__none__",
+        "b0",
+        "b1",
+        "b2",
+        "b3",
+        "b4",
+        "b5",
+        "b6",
+        "b7",
+        "b8",
+        "b9",
+        "b10",
+        "b11",
+        "b12"
+      ]
+    },
+    "alias_map": {
+      "MAIN17_MAIN_GOTO_EXPLORATION_17": "PAGE_MAIN_GOTO_EXPLORATION"
+    },
+    "drop": [
+      "chip_round",
+      "has_chip",
+      "has_ocr",
+      "nav_goal",
+      "ocr_miss_in_page",
+      "ocr_value"
+    ]
+  },
+  "time_config": {
+    "min_delta_s": 0.01,
+    "max_delta_s": 60.0,
+    "first_delta_s": 1.0,
+    "reset_gap_s": 300.0,
+    "scale_s": 1.0
+  },
+  "temperature": 0.9322873472192807,
+  "weights_sha256": "9d2b0742dbc4aa29666e5b98fc942964afe02bf30a285e5196fdeac29fc45777",
+  "data": {
+    "tasks": [
+      "AreaBoss"
+    ],
+    "snapshot_path": "F:\\tomoe-ai\\datasets\\snap-2026-11-26-34c74a44",
+    "instances": [
+      "tomoe2"
+    ],
+    "snapshot_id": "snap-2026-11-26-34c74a44",
+    "snapshot_content_sha256": "34c74a4416bdc7155d4078640ffbde40117714577d6557eb45547838e90528e5",
+    "days": {
+      "train": [
+        "2026-10-22",
+        "2026-10-24",
+        "2026-10-25",
+        "2026-10-26",
+        "2026-10-27",
+        "2026-10-30",
+        "2026-10-31",
+        "2026-11-03",
+        "2026-11-04",
+        "2026-11-05",
+        "2026-11-06",
+        "2026-11-07",
+        "2026-11-08",
+        "2026-11-09",
+        "2026-11-10",
+        "2026-11-11",
+        "2026-11-12",
+        "2026-11-13"
+      ],
+      "val": [
+        "2026-11-14",
+        "2026-11-15",
+        "2026-11-16"
+      ],
+      "test": [
+        "2026-11-17",
+        "2026-11-20",
+        "2026-11-21",
+        "2026-11-22",
+        "2026-11-23",
+        "2026-11-24",
+        "2026-11-25",
+        "2026-11-26"
+      ]
+    },
+    "episodes": {
+      "train": [
+        "2026-10-22_tomoe2.txt|AreaBoss|2026-10-22T09:59:55.675000",
+        "2026-10-24_tomoe2.txt|AreaBoss|2026-10-24T13:59:58.084000",
+        "2026-10-25_tomoe2.txt|AreaBoss|2026-10-25T14:34:08.920000",
+        "2026-10-26_tomoe2.txt|AreaBoss|2026-10-26T12:50:01.384000",
+        "2026-10-27_tomoe2.txt|AreaBoss|2026-10-27T12:00:03",
+        "2026-10-30_tomoe2.txt|AreaBoss|2026-10-30T15:08:16.949000",
+        "2026-10-31_tomoe2.txt|AreaBoss|2026-10-31T13:52:33.007000",
+        "2026-11-03_tomoe2.txt|AreaBoss|2026-11-03T12:11:10.022000",
+        "2026-11-04_tomoe2.txt|AreaBoss|2026-11-04T12:00:05.912000",
+        "2026-11-05_tomoe2.txt|AreaBoss|2026-11-05T12:00:03.919000",
+        "2026-11-06_tomoe2.txt|AreaBoss|2026-11-06T12:52:11.959000",
+        "2026-11-07_tomoe2.txt|AreaBoss|2026-11-07T12:00:05.037000",
+        "2026-11-08_tomoe2.txt|AreaBoss|2026-11-08T18:38:38.763000",
+        "2026-11-09_tomoe2.txt|AreaBoss|2026-11-09T12:01:48.874000",
+        "2026-11-10_tomoe2.txt|AreaBoss|2026-11-10T12:00:01.278000",
+        "2026-11-11_tomoe2.txt|AreaBoss|2026-11-11T12:12:10.375000",
+        "2026-11-12_tomoe2.txt|AreaBoss|2026-11-12T12:35:54.626000",
+        "2026-11-13_tomoe2.txt|AreaBoss|2026-11-13T12:38:45.802000"
+      ],
+      "val": [
+        "2026-11-14_tomoe2.txt|AreaBoss|2026-11-14T12:27:26.015000",
+        "2026-11-15_tomoe2.txt|AreaBoss|2026-11-15T12:00:53.596000",
+        "2026-11-16_tomoe2.txt|AreaBoss|2026-11-16T12:20:29.957000"
+      ],
+      "test": [
+        "2026-11-17_tomoe2.txt|AreaBoss|2026-11-17T12:00:07.218000",
+        "2026-11-20_tomoe2.txt|AreaBoss|2026-11-20T08:19:25.854000",
+        "2026-11-21_tomoe2.txt|AreaBoss|2026-11-21T21:32:08.439000",
+        "2026-11-22_tomoe2.txt|AreaBoss|2026-11-22T12:10:33.111000",
+        "2026-11-23_tomoe2.txt|AreaBoss|2026-11-23T22:10:33.274000",
+        "2026-11-24_tomoe2.txt|AreaBoss|2026-11-24T12:01:33.543000",
+        "2026-11-25_tomoe2.txt|AreaBoss|2026-11-25T18:18:57.266000",
+        "2026-11-26_tomoe2.txt|AreaBoss|2026-11-26T12:00:04.709000"
+      ]
+    },
+    "code_sha256": "8e2d8635b686ac2282f893978387145b837786f53718e16f0fb5c0280242b45f",
+    "seed": 0,
+    "training_identity": "8c0f05614c28e2c772c7488bdf0f73f1b52d251cb496948e7876f9657f51bdde",
+    "training_identity_version": 2,
+    "best_epoch": 10,
+    "confidence": 0.85,
+    "cadence": "one pre-action observation per actual controller decision"
+  },
+  "arch": "v3_ens",
+  "cfc_mode": "ensemble",
+  "ensemble_members": [
+    {
+      "kind": "cfc",
+      "hidden": 96,
+      "arch": "v3",
+      "dropout": 0.22,
+      "cfc_mode": "default",
+      "backbone_layers": 2,
+      "temperature": 0.9000000000000057,
+      "weight": 0.5,
+      "source_run": "liquid-opt-r4-20261126-160415-v3_default_cal-s0-AreaBoss"
+    },
+    {
+      "kind": "cfc",
+      "hidden": 96,
+      "arch": "v2",
+      "dropout": 0.15,
+      "cfc_mode": "default",
+      "backbone_layers": 2,
+      "temperature": 0.7507986060925586,
+      "weight": 0.5,
+      "source_run": "liquid-opt-r2v2-20261126-153103-AreaBoss"
+    }
+  ]
+}

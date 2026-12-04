@@ -1,0 +1,228 @@
+{
+  "format_version": 1,
+  "mode": "shadow_only",
+  "execute": false,
+  "kind": "cfc",
+  "hidden": 96,
+  "feature_dim": 64,
+  "n_labels": 19,
+  "featurizer": {
+    "vocabs": {
+      "task": [
+        "__none__",
+        "KekkaiActivation"
+      ],
+      "page": [
+        "__none__",
+        "page_main",
+        "page_guild",
+        "page_guild_realm",
+        "page_guild_realm_growth",
+        "page_guild_card"
+      ],
+      "context": [
+        "__none__",
+        "KekkaiActivation|page_main",
+        "KekkaiActivation|page_guild",
+        "KekkaiActivation|page_guild_realm",
+        "KekkaiActivation|page_guild_realm_growth",
+        "KekkaiActivation|page_guild_card"
+      ],
+      "nav_goal": [
+        "__none__",
+        "page_guild",
+        "page_guild_realm",
+        "page_guild_realm_growth",
+        "page_guild_card",
+        "page_main"
+      ],
+      "prev_target": [
+        "__none__",
+        "PAGE_MAIN_GOTO_GUILD",
+        "KU_GUILD_REALM",
+        "R_SHIKIGAMI",
+        "UI_UI_BACK_BLUE",
+        "A_A_HARVEST_FISH4",
+        "GUILD_CARD_ENTRY_LABEL",
+        "a_select_card_list",
+        "A_A_CARD_FISH",
+        "tmpclick",
+        "A_A_ACTIVATE_YELLOW",
+        "KEKKAI_PUBLIC_HOSTING_CONFIRM_ONCE",
+        "UI_UI_BACK_RED",
+        "REALM_AUTO_FILL",
+        "UI_UI_BACK_YELLOW",
+        "A_A_HARVEST_EXP",
+        "A_A_CARD_KAIKO",
+        "A_A_HARVEST_KAIKO_4",
+        "A_A_HARVEST_KAIKO_6"
+      ],
+      "label": [
+        "__none__",
+        "click:PAGE_MAIN_GOTO_GUILD",
+        "click:KU_GUILD_REALM",
+        "click:R_SHIKIGAMI",
+        "click:UI_UI_BACK_BLUE",
+        "click:A_A_HARVEST_FISH4",
+        "click:GUILD_CARD_ENTRY_LABEL",
+        "click:a_select_card_list",
+        "click:A_A_CARD_FISH",
+        "click:tmpclick",
+        "click:A_A_ACTIVATE_YELLOW",
+        "click:KEKKAI_PUBLIC_HOSTING_CONFIRM_ONCE",
+        "click:UI_UI_BACK_RED",
+        "click:REALM_AUTO_FILL",
+        "click:UI_UI_BACK_YELLOW",
+        "click:A_A_HARVEST_EXP",
+        "click:A_A_CARD_KAIKO",
+        "click:A_A_HARVEST_KAIKO_4",
+        "click:A_A_HARVEST_KAIKO_6"
+      ],
+      "battle_bucket": [
+        "__none__",
+        "b0",
+        "b1",
+        "b2",
+        "b3",
+        "b4",
+        "b5",
+        "b6",
+        "b7",
+        "b8",
+        "b9",
+        "b10",
+        "b11",
+        "b12"
+      ]
+    },
+    "alias_map": {
+      "MAIN17_MAIN_GOTO_GUILD_17": "PAGE_MAIN_GOTO_GUILD"
+    },
+    "drop": [
+      "chip_round",
+      "has_chip",
+      "has_ocr",
+      "nav_goal",
+      "ocr_miss_in_page",
+      "ocr_value"
+    ]
+  },
+  "time_config": {
+    "min_delta_s": 0.01,
+    "max_delta_s": 60.0,
+    "first_delta_s": 1.0,
+    "reset_gap_s": 300.0,
+    "scale_s": 1.0
+  },
+  "temperature": 0.9235503719361231,
+  "weights_sha256": "54e4fe9f01a1d3ebf711cef04357f35357579436bf5fd6cfbb8623147b5b61d6",
+  "data": {
+    "tasks": [
+      "KekkaiActivation"
+    ],
+    "snapshot_path": "F:\\tomoe-ai\\datasets\\snap-2026-11-26-17d021eb",
+    "instances": [
+      "tomoe2"
+    ],
+    "snapshot_id": "snap-2026-11-26-17d021eb",
+    "snapshot_content_sha256": "17d021ebf1ffce2fc4a01797eca1f1b23d29335c54d6f78ad3b7c3a42c71e989",
+    "days": {
+      "train": [
+        "2026-10-20",
+        "2026-10-21",
+        "2026-10-22",
+        "2026-10-23",
+        "2026-10-24",
+        "2026-10-25",
+        "2026-10-26",
+        "2026-10-29",
+        "2026-10-30",
+        "2026-11-03",
+        "2026-11-04",
+        "2026-11-05",
+        "2026-11-06",
+        "2026-11-07",
+        "2026-11-08",
+        "2026-11-09",
+        "2026-11-10",
+        "2026-11-11"
+      ],
+      "val": [
+        "2026-11-12",
+        "2026-11-13",
+        "2026-11-14"
+      ],
+      "test": [
+        "2026-11-15",
+        "2026-11-16",
+        "2026-11-17",
+        "2026-11-18",
+        "2026-11-19",
+        "2026-11-20",
+        "2026-11-21",
+        "2026-11-22",
+        "2026-11-23",
+        "2026-11-24",
+        "2026-11-25",
+        "2026-11-26"
+      ]
+    },
+    "episodes": {
+      "train": [
+        "2026-10-20_tomoe2.txt|KekkaiActivation|2026-10-20T10:58:28.618000",
+        "2026-10-21_tomoe2.txt|KekkaiActivation|2026-10-21T04:02:52.285000",
+        "2026-10-21_tomoe2.txt|KekkaiActivation|2026-10-21T14:36:41.700000",
+        "2026-10-21_tomoe2.txt|KekkaiActivation|2026-10-21T19:16:58.820000",
+        "2026-10-22_tomoe2.txt|KekkaiActivation|2026-10-22T00:53:52.312000",
+        "2026-10-22_tomoe2.txt|KekkaiActivation|2026-10-22T16:39:56.228000",
+        "2026-10-23_tomoe2.txt|KekkaiActivation|2026-10-23T16:43:03.711000",
+        "2026-10-24_tomoe2.txt|KekkaiActivation|2026-10-24T18:48:54.447000",
+        "2026-10-25_tomoe2.txt|KekkaiActivation|2026-10-25T18:49:36.396000",
+        "2026-10-26_tomoe2.txt|KekkaiActivation|2026-10-26T18:56:21.197000",
+        "2026-10-29_tomoe2.txt|KekkaiActivation|2026-10-29T19:35:08.263000",
+        "2026-10-30_tomoe2.txt|KekkaiActivation|2026-10-30T18:59:32.324000",
+        "2026-11-03_tomoe2.txt|KekkaiActivation|2026-11-03T12:10:43.072000",
+        "2026-11-04_tomoe2.txt|KekkaiActivation|2026-11-04T11:16:41.174000",
+        "2026-11-05_tomoe2.txt|KekkaiActivation|2026-11-05T11:35:32.034000",
+        "2026-11-06_tomoe2.txt|KekkaiActivation|2026-11-06T12:51:40.317000",
+        "2026-11-07_tomoe2.txt|KekkaiActivation|2026-11-07T12:54:54.756000",
+        "2026-11-08_tomoe2.txt|KekkaiActivation|2026-11-08T13:19:28.924000",
+        "2026-11-09_tomoe2.txt|KekkaiActivation|2026-11-09T12:20:03.202000",
+        "2026-11-10_tomoe2.txt|KekkaiActivation|2026-11-10T10:20:25.131000",
+        "2026-11-11_tomoe2.txt|KekkaiActivation|2026-11-11T09:05:31.839000"
+      ],
+      "val": [
+        "2026-11-12_tomoe2.txt|KekkaiActivation|2026-11-12T06:05:53.818000",
+        "2026-11-13_tomoe2.txt|KekkaiActivation|2026-11-13T03:16:54.939000",
+        "2026-11-14_tomoe2.txt|KekkaiActivation|2026-11-14T00:28:27.497000",
+        "2026-11-14_tomoe2.txt|KekkaiActivation|2026-11-14T20:29:15.056000"
+      ],
+      "test": [
+        "2026-11-15_tomoe2.txt|KekkaiActivation|2026-11-15T16:31:17.203000",
+        "2026-11-16_tomoe2.txt|KekkaiActivation|2026-11-16T12:33:46.941000",
+        "2026-11-17_tomoe2.txt|KekkaiActivation|2026-11-17T10:44:04.784000",
+        "2026-11-18_tomoe2.txt|KekkaiActivation|2026-11-18T06:44:42.282000",
+        "2026-11-19_tomoe2.txt|KekkaiActivation|2026-11-19T02:45:09.078000",
+        "2026-11-19_tomoe2.txt|KekkaiActivation|2026-11-19T22:45:36.243000",
+        "2026-11-20_tomoe2.txt|KekkaiActivation|2026-11-20T18:53:59.286000",
+        "2026-11-21_tomoe2.txt|KekkaiActivation|2026-11-21T15:44:07.882000",
+        "2026-11-22_tomoe2.txt|KekkaiActivation|2026-11-22T12:10:03.168000",
+        "2026-11-23_tomoe2.txt|KekkaiActivation|2026-11-23T08:49:42.757000",
+        "2026-11-24_tomoe2.txt|KekkaiActivation|2026-11-24T11:57:56.931000",
+        "2026-11-25_tomoe2.txt|KekkaiActivation|2026-11-25T09:47:21.656000",
+        "2026-11-26_tomoe2.txt|KekkaiActivation|2026-11-26T09:06:45.493000"
+      ]
+    },
+    "code_sha256": "caf33128284ab6573b6af774801c3543cf159e8df357b78450c743e6a74aedf1",
+    "seed": 0,
+    "training_identity": "b4d9d7fe7b0c2038d415a585f313a3db3e39849d2ad755761305490dd446a8ff",
+    "training_identity_version": 2,
+    "best_epoch": 10,
+    "confidence": 0.85,
+    "cadence": "one pre-action observation per actual controller decision"
+  },
+  "arch": "v2",
+  "dropout": 0.15,
+  "cfc_mode": "default",
+  "backbone_layers": 2
+}

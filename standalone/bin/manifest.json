@@ -1,0 +1,14 @@
+[
+  {
+    "file": "adb.exe",
+    "sha256": "08b22130604dd921f518b06a76915052513ff604ceae9a9272aef97d540df78c"
+  },
+  {
+    "file": "AdbWinApi.dll",
+    "sha256": "d60103a5e99bc9888f786ee916f5d6e45493c3247972cb053833803de7e95cf9"
+  },
+  {
+    "file": "AdbWinUsbApi.dll",
+    "sha256": "25207c506d29c4e8dceb61b4bd50e8669ba26012988a43fbf26a890b1e60fc97"
+  }
+]

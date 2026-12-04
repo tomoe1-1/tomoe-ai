@@ -1,37 +1,54 @@
-# Tomoe AI + Tomoe Bot（绿色发行版）
+# Tomoe AI + Tomoe Bot
 
-> 当前最新版本：**`v1.0.8`**（发布时间：`2026-12-04T22:38:53+08:00`）
-> 集成引擎：**PP-OCRv6_medium (ONNX)** + **OpenCV 5.0.0** + **Tomoe Bot Flutter 桌面控制端**
-> 本仓库提供 Windows 绿色便携发行包、部署文档与模型迭代更新清单，支持客户端一键在线热更新。
-
----
-
-## 一、快速下载与使用（Windows 10 / 11 64 位）
-
-1. 前往本仓库 [**Releases 页面**](https://github.com/tomoe1-1/tomoe-ai/releases/latest) 下载 **`TomoeAI-Release-win64.zip`**（约 **466.9 MB**）。
-   - SHA256：`914ccb8403f06a49f1e95d031cb8dc670a98adca30e509c11f5015c4cb9246da`
-2. 解压到任意目录（例如 `D:\TomoeAI\`），**无需安装 Python，解压即用**。
-3. 启动安卓模拟器（设为 **1280×720 横屏、开启 ADB 调试**），双击 **`配置模拟器.bat`** 自动绑定端口。
-4. 双击 **`启动TomoeBot.bat`**，自动预热本地 PP-OCRv6 + OpenCV 引擎并打开 **Tomoe Bot** 桌面客户端。
+> 集成引擎：**PP-OCRv6_medium (ONNX)** + **OpenCV 5.0** + **百鬼棋局（Chess Pro S4）** + **液态小模型（CfC）与教师蒸馏** + **Tomoe Bot Flutter 桌面端**
+>
+> 本仓库现已开放源码与核心推理模型，支持直接 `git clone` / `git pull` 秒级同步更新；也保留了免安装 Windows 绿色便携包在 [Releases 页面](https://github.com/tomoe1-1/tomoe-ai/releases/latest)。
 
 ---
 
-## 二、后续自动拉取更新（零重新解压）
+## 一、推荐方式：直接 Git 拉取（随时 `git pull` 秒更新）
 
-发行包已内置本仓库 Releases 自动更新源：
-`https://github.com/tomoe1-1/tomoe-ai/releases/latest/download/latest.json`
+### 环境要求
+- Windows 10 / 11（64 位）
+- **Python 3.13（64 位）** 与 **Git**
+- 安卓模拟器（MuMu 12/15、雷电、蓝叠等，设为 **1280×720 横屏、开启 ADB 调试**）
 
-当本仓库发布 `v1.0.1`、`v1.0.2` 等新模型权重或引擎升级后：
-- 在 **Tomoe Bot →「自动学习」→「协同进化 · 更新」** 点击 **「检查最新更新」→「拉取并应用更新」**（或双击根目录 **`检查更新.bat`**）；
-- 自动校验 SHA256、自动备份旧版（支持一键回滚），且绝不覆盖你的模拟器端口、大模型密钥与勾选设置。
+### 首次使用（3 步）
+1. **克隆仓库**：
+   ```bash
+   git clone https://github.com/tomoe1-1/tomoe-ai.git
+   cd tomoe-ai
+   ```
+2. **安装运行环境（仅首次）**：
+   - 双击根目录 **`一键安装环境.bat`**，自动创建 `.stackvenv-313` 虚拟环境、安装 `requirements.txt` 并初始化本地默认配置（默认使用 Kilo 免费池，零密钥开箱即用）。
+   - *（可选）* 如需运行 `.pt` 格式 CfC 权重，可额外安装 CPU 版 PyTorch：
+     ```bat
+     .stackvenv-313\Scripts\pip.exe install torch --index-url https://download.pytorch.org/whl/cpu
+     ```
+3. **绑定模拟器并启动**：
+   - 启动模拟器后，双击 **`配置模拟器.bat`** 自动探测并保存 ADB 端口；
+   - 双击 **`启动TomoeBot.bat`**，自动拉起本地视觉与控制后端（`http://127.0.0.1:22271/`）并打开 **Tomoe Bot** 桌面客户端。
+
+### 日常更新
+- 直接双击根目录 **`一键更新.bat`**（或在终端执行 `git pull --ff-only`）即可瞬间拉取最新代码、策略与模型权重。
+- 本地模拟器配置（`data/profiles.json`、`oas_embedded/config/tomoe1.json`）与大模型密钥（`webui/llm_config.json`）均已加入 `.gitignore`，`git pull` 绝不会覆盖或冲突。
 
 ---
 
-## 三、用户自主勾选协同优化（默认关闭）
+## 二、快捷脚本速查
 
-- 在 **Tomoe Bot →「自动学习」→「协同进化 · 更新」** 中，默认**关闭**数据上传；
-- 仅在用户主动勾选同意后，才上传脱敏后的操作轨迹与本地训练改进的模型权重至中转服务，汇入本仓库 `contrib/incoming` 分支用于持续优化下一代模型（严禁上传账号密码、API 密钥、本机路径或未脱敏截图）。
+| 脚本 | 用途 |
+| --- | --- |
+| `一键安装环境.bat` | 创建 `.stackvenv-313`、安装 `requirements.txt` 并初始化本地默认配置 |
+| `配置模拟器.bat` | 自动探测 MuMu / 雷电 / 蓝叠 ADB 端口并测试 1280×720 截屏 |
+| `启动TomoeBot.bat` | 一键启动后台控制与视觉引擎（:22271 / :22300）并打开 Tomoe Bot 桌面端 |
+| `一键更新.bat` | 执行 `git pull --ff-only` 同步最新代码与模型 |
+| `停止全部服务.bat` | 仅停止本目录启动的后端引擎与桌面端进程 |
 
 ---
 
-详细排障与快捷键说明请参阅 [部署说明.md](./部署说明.md)。
+## 三、免安装绿色便携版（可选）
+
+如果不想在电脑上安装 Python 和 Git，仍可前往 [**Releases 页面**](https://github.com/tomoe1-1/tomoe-ai/releases/latest) 下载 `TomoeAI-Release-win64.zip` 解压即用。
+
+详细部署与客户端说明可参阅 [部署说明.md](./部署说明.md)。

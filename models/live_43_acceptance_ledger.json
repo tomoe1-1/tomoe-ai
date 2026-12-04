@@ -1,0 +1,4021 @@
+{
+  "schema_version": 1,
+  "device": "127.0.0.1:16448",
+  "config": "tomoe2",
+  "cold_start_proof": {
+    "task": "WantedQuests",
+    "run_id": "02b362ae",
+    "emulator_launched": true,
+    "game_launched": true,
+    "game_login_entered": true,
+    "courtyard_verified": true,
+    "cleanup_state": "courtyard_observed",
+    "duration_s": 117.4
+  },
+  "tasks": {
+    "Orochi": {
+      "task": "Orochi",
+      "run_id": "92d7ff4c",
+      "checked_at": "2026-12-02T16:42:32",
+      "run_status": "finished",
+      "reason": "battle_settled",
+      "error": null,
+      "actions": 10,
+      "end_page": "page_main",
+      "courtyard_verified": true,
+      "cleanup_state": "courtyard_observed",
+      "cleanup_at_courtyard": true,
+      "cleanup_actions": 0,
+      "esc_exit_battle": 0,
+      "battle_outcomes": [
+        "reward",
+        "result",
+        "reward"
+      ],
+      "battle_auto_recovered": 0,
+      "emulator_launched": false,
+      "game_launched": false,
+      "game_login_entered": false,
+      "action_sources": {
+        "liquid_cfc": 3,
+        "oas_modal_action": 1,
+        "battle_prepare_click": 1,
+        "battle_settlement_click": 3,
+        "return_to_courtyard": 2,
+        "stop": 1
+      },
+      "teacher_decisions": [],
+      "teacher_distill": {},
+      "courtyard_events": [
+        {
+          "type": "courtyard_scroll",
+          "page": null,
+          "via": null,
+          "selected": null,
+          "courtyard_verified": null
+        },
+        {
+          "type": "courtyard_scroll",
+          "page": null,
+          "via": null,
+          "selected": null,
+          "courtyard_verified": null
+        },
+        {
+          "type": "courtyard_return_started",
+          "page": "page_soul_zones",
+          "via": null,
+          "selected": null,
+          "courtyard_verified": null
+        },
+        {
+          "type": "courtyard_return_step",
+          "page": "page_soul_zones",
+          "via": "oas_route:I_UI_BACK_YELLOW",
+          "selected": "click:I_UI_BACK_YELLOW",
+          "courtyard_verified": null
+        },
+        {
+          "type": "courtyard_return_step",
+          "page": "page_exploration",
+          "via": "oas_route:I_UI_BACK_YELLOW",
+          "selected": "click:I_UI_BACK_YELLOW",
+          "courtyard_verified": null
+        },
+        {
+          "type": "courtyard_scroll",
+          "page": null,
+          "via": null,
+          "selected": null,
+          "courtyard_verified": null
+        },
+        {
+          "type": "courtyard_return_verified",
+          "page": "page_main",
+          "via": null,
+          "selected": null,
+          "courtyard_verified": true
+        }
+      ],
+      "duration_s": 111.4
+    },
+    "Sougenbi": {
+      "task": "Sougenbi",
+      "run_id": "3190435e",
+      "checked_at": "2026-12-02T18:27:45",
+      "run_status": "finished",
+      "reason": "battle_settled",
+      "error": null,
+      "actions": 9,
+      "end_page": "page_main",
+      "courtyard_verified": true,
+      "cleanup_state": "courtyard_observed",
+      "cleanup_at_courtyard": true,
+      "cleanup_actions": 0,
+      "esc_exit_battle": 0,
+      "battle_outcomes": [
+        "reward",
+        "reward"
+      ],
+      "battle_auto_recovered": 0,
+      "emulator_launched": false,
+      "game_launched": false,
+      "game_login_entered": false,
+      "action_sources": {
+        "liquid_cfc": 3,
+        "oas_llm_teacher": 1,
+        "oas_code_reference_fallback": 1,
+        "battle_prepare_click": 1,
+        "battle_settlement_click": 2,
+        "return_to_courtyard": 1,
+        "stop": 1
+      },
+      "teacher_decisions": [
+        {
+          "page": "page_sougenbi",
+          "selected": "click:I_S_CHECK_SOUGENBI",
+          "source": "oas_llm_teacher",
+          "model": "kilo/kilo-auto/free"
+        },
+        {
+          "page": "page_sougenbi",
+          "selected": "click:I_S_FIRE",
+          "source": "oas_code_reference_fallback",
+          "model": "kilo/nvidia/nemotron-3.5-lightning:free"
+        }
+      ],
+      "teacher_distill": {
+        "task": "Sougenbi",
+        "verdict_before": "THIN",
+        "small_model_hits": 3,
+        "cfc_hits": 3,
+        "teacher_calls": 2,
+        "teacher_hits": 1,
+        "reference_lookups": 1,
+        "reference_hits": 1,
+        "oas_nav_fallbacks": 0,
+        "verified_teacher_steps": 2,
+        "archived": true,
+        "archive_snapshot": "snap-auto-teacher-20261202-182741-851866",
+        "expert_log": "F:\\tomoe-ai\\data\\expert_logs\\2026-12-02_tomoe2.txt"
+      },
+      "courtyard_events": [
+        {
+          "type": "courtyard_scroll",
+          "page": null,
+          "via": null,
+          "selected": null,
+          "courtyard_verified": null
+        },
+        {
+          "type": "courtyard_scroll",
+          "page": null,
+          "via": null,
+          "selected": null,
+          "courtyard_verified": null
+        },
+        {
+          "type": "courtyard_return_started",
+          "page": "page_sougenbi",
+          "via": null,
+          "selected": null,
+          "courtyard_verified": null
+        },
+        {
+          "type": "courtyard_return_step",
+          "page": "page_sougenbi",
+          "via": "safe_back:I_WT_TF_GOTO_MAIN",
+          "selected": "click:I_WT_TF_GOTO_MAIN",
+          "courtyard_verified": null
+        },
+        {
+          "type": "courtyard_scroll",
+          "page": null,
+          "via": null,
+          "selected": null,
+          "courtyard_verified": null
+        },
+        {
+          "type": "courtyard_return_verified",
+          "page": "page_main",
+          "via": null,
+          "selected": null,
+          "courtyard_verified": true
+        }
+      ],
+      "duration_s": 198.5
+    },
+    "FallenSun": {
+      "task": "FallenSun",
+      "run_id": "1ef90fc2",
+      "checked_at": "2026-12-02T16:20:06",
+      "run_status": "finished",
+      "reason": "battle_settled",
+      "error": null,
+      "actions": 7,
+      "end_page": "page_main",
+      "courtyard_verified": true,
+      "cleanup_state": "courtyard_observed",
+      "cleanup_at_courtyard": true,
+      "cleanup_actions": 0,
+      "esc_exit_battle": 0,
+      "battle_outcomes": [],
+      "battle_auto_recovered": 0,
+      "emulator_launched": false,
+      "game_launched": false,
+      "game_login_entered": false,
+      "action_sources": {
+        "liquid_cfc": 1,
+        "oas_modal_action": 2,
+        "battle_settlement_click": 2,
+        "return_to_courtyard": 2,
+        "stop": 1
+      },
+      "teacher_decisions": [],
+      "teacher_distill": {},
+      "courtyard_events": [
+        {
+          "type": "courtyard_scroll",
+          "page": null,
+          "via": null,
+          "selected": null,
+          "courtyard_verified": null
+        },
+        {
+          "type": "courtyard_return_started",
+          "page": "page_soul_zones",
+          "via": null,
+          "selected": null,
+          "courtyard_verified": null
+        },
+        {
+          "type": "courtyard_return_step",
+          "page": "page_soul_zones",
+          "via": "oas_route:I_UI_BACK_YELLOW",
+          "selected": "click:I_UI_BACK_YELLOW",
+          "courtyard_verified": null
+        },
+        {
+          "type": "courtyard_return_step",
+          "page": "page_exploration",
+          "via": "oas_route:I_UI_BACK_YELLOW",
+          "selected": "click:I_UI_BACK_YELLOW",
+          "courtyard_verified": null
+        },
+        {
+          "type": "courtyard_scroll",
+          "page": null,
+          "via": null,
+          "selected": null,
+          "courtyard_verified": null
+        },
+        {
+          "type": "courtyard_return_verified",
+          "page": "page_main",
+          "via": null,
+          "selected": null,
+          "courtyard_verified": true
+        }
+      ],
+      "duration_s": 105.3
+    },
+    "EternitySea": {
+      "task": "EternitySea",
+      "run_id": "294601dc",
+      "checked_at": "2026-12-02T16:45:34",
+      "run_status": "finished",
+      "reason": "battle_settled",
+      "error": null,
+      "actions": 10,
+      "end_page": "page_main",
+      "courtyard_verified": true,
+      "cleanup_state": "courtyard_observed",
+      "cleanup_at_courtyard": true,
+      "cleanup_actions": 0,
+      "esc_exit_battle": 0,
+      "battle_outcomes": [
+        "win",
+        "reward"
+      ],
+      "battle_auto_recovered": 0,
+      "emulator_launched": false,
+      "game_launched": false,
+      "game_login_entered": false,
+      "action_sources": {
+        "liquid_cfc": 4,
+        "battle_prepare_click": 2,
+        "battle_settlement_click": 2,
+        "return_to_courtyard": 2,
+        "stop": 1
+      },
+      "teacher_decisions": [],
+      "teacher_distill": {},
+      "courtyard_events": [
+        {
+          "type": "courtyard_scroll",
+          "page": null,
+          "via": null,
+          "selected": null,
+          "courtyard_verified": null
+        },
+        {
+          "type": "courtyard_scroll",
+          "page": null,
+          "via": null,
+          "selected": null,
+          "courtyard_verified": null
+        },
+        {
+          "type": "courtyard_return_started",
+          "page": "page_soul_zones",
+          "via": null,
+          "selected": null,
+          "courtyard_verified": null
+        },
+        {
+          "type": "courtyard_return_step",
+          "page": "page_soul_zones",
+          "via": "oas_route:I_UI_BACK_YELLOW",
+          "selected": "click:I_UI_BACK_YELLOW",
+          "courtyard_verified": null
+        },
+        {
+          "type": "courtyard_return_step",
+          "page": "page_exploration",
+          "via": "oas_route:I_UI_BACK_YELLOW",
+          "selected": "click:I_UI_BACK_YELLOW",
+          "courtyard_verified": null
+        },
+        {
+          "type": "courtyard_scroll",
+          "page": null,
+          "via": null,
+          "selected": null,
+          "courtyard_verified": null
+        },
+        {
+          "type": "courtyard_return_verified",
+          "page": "page_main",
+          "via": null,
+          "selected": null,
+          "courtyard_verified": true
+        }
+      ],
+      "duration_s": 180.5
+    },
+    "OtherWorldTwilight": {
+      "task": "OtherWorldTwilight",
+      "run_id": "ef18aa68",
+      "checked_at": "2026-12-02T16:58:59",
+      "run_status": "finished",
+      "reason": "battle_settled",
+      "error": null,
+      "actions": 14,
+      "end_page": "page_main",
+      "courtyard_verified": true,
+      "cleanup_state": "courtyard_observed",
+      "cleanup_at_courtyard": true,
+      "cleanup_actions": 0,
+      "esc_exit_battle": 0,
+      "battle_outcomes": [
+        "lose"
+      ],
+      "battle_auto_recovered": 0,
+      "emulator_launched": false,
+      "game_launched": false,
+      "game_login_entered": false,
+      "action_sources": {
+        "hard": 3,
+        "battle_prepare_click": 12,
+        "cooldown_rerank": 4,
+        "battle_settlement_click": 1,
+        "return_to_courtyard": 3,
+        "stop": 1
+      },
+      "teacher_decisions": [],
+      "teacher_distill": {},
+      "courtyard_events": [
+        {
+          "type": "courtyard_scroll",
+          "page": null,
+          "via": null,
+          "selected": null,
+          "courtyard_verified": null
+        },
+        {
+          "type": "courtyard_return_started",
+          "page": "page_owt",
+          "via": null,
+          "selected": null,
+          "courtyard_verified": null
+        },
+        {
+          "type": "courtyard_return_step",
+          "page": "page_owt",
+          "via": "oas_route:I_UI_BACK_YELLOW",
+          "selected": "click:I_UI_BACK_YELLOW",
+          "courtyard_verified": null
+        },
+        {
+          "type": "courtyard_return_step",
+          "page": "page_demon_encounter",
+          "via": "oas_route:I_UI_BACK_YELLOW",
+          "selected": "click:I_UI_BACK_YELLOW",
+          "courtyard_verified": null
+        },
+        {
+          "type": "courtyard_return_step",
+          "page": "page_town",
+          "via": "oas_route:I_TOWN_GOTO_MAIN",
+          "selected": "click:I_TOWN_GOTO_MAIN",
+          "courtyard_verified": null
+        },
+        {
+          "type": "courtyard_scroll",
+          "page": null,
+          "via": null,
+          "selected": null,
+          "courtyard_verified": null
+        },
+        {
+          "type": "courtyard_return_verified",
+          "page": "page_main",
+          "via": null,
+          "selected": null,
+          "courtyard_verified": true
+        }
+      ],
+      "duration_s": 186.7
+    },
+    "DailyTrifles": {
+      "task": "DailyTrifles",
+      "run_id": "694af9bc",
+      "checked_at": "2026-12-02T13:20:17",
+      "run_status": "finished",
+      "reason": "progress",
+      "error": null,
+      "actions": 7,
+      "end_page": "page_main",
+      "courtyard_verified": true,
+      "cleanup_state": "courtyard_observed",
+      "cleanup_at_courtyard": true,
+      "cleanup_actions": 0,
+      "esc_exit_battle": 0,
+      "battle_outcomes": [],
+      "battle_auto_recovered": 0,
+      "emulator_launched": false,
+      "game_launched": false,
+      "game_login_entered": true,
+      "action_sources": {
+        "oas_code_reference_fallback": 1,
+        "oas_llm_teacher": 4,
+        "reference_llm_fallback": 1,
+        "return_to_courtyard": 1,
+        "stop": 1
+      },
+      "teacher_decisions": [
+        {
+          "page": "page_main",
+          "selected": "click:I_DT_HARVEST_MAIL_COPY2",
+          "source": "oas_code_reference_fallback",
+          "model": null
+        },
+        {
+          "page": "page_collective_missions",
+          "selected": "click:I_CM_CLOSE",
+          "source": "oas_llm_teacher",
+          "model": "kilo/stealth/glyph-cluster"
+        },
+        {
+          "page": "page_main",
+          "selected": "click:I_MAIN_GOTO_DAILY",
+          "source": "oas_llm_teacher",
+          "model": "kilo/stealth/glyph-cluster"
+        },
+        {
+          "page": "page_main",
+          "selected": "click:I_MAIN_GOTO_DAILY",
+          "source": "oas_llm_teacher",
+          "model": "kilo/stealth/glyph-cluster"
+        },
+        {
+          "page": "page_daily",
+          "selected": "click:I_DT_GW_DONATE_RECORD_RED",
+          "source": "oas_llm_teacher",
+          "model": "kilo/stealth/glyph-cluster"
+        },
+        {
+          "page": null,
+          "selected": "click:I_UI_BACK_YELLOW",
+          "source": "reference_llm_fallback",
+          "model": "kilo/stealth/glyph-cluster"
+        }
+      ],
+      "teacher_distill": {
+        "task": "DailyTrifles",
+        "verdict_before": "NO_DATA",
+        "small_model_hits": 0,
+        "cfc_hits": 0,
+        "teacher_calls": 6,
+        "teacher_hits": 5,
+        "reference_lookups": 2,
+        "reference_hits": 2,
+        "oas_nav_fallbacks": 0,
+        "verified_teacher_steps": 6,
+        "archived": true,
+        "archive_snapshot": "snap-auto-teacher-20261202-132012-520527",
+        "expert_log": "F:\\tomoe-ai\\data\\expert_logs\\2026-12-02_tomoe2.txt"
+      },
+      "courtyard_events": [
+        {
+          "type": "courtyard_scroll",
+          "page": null,
+          "via": null,
+          "selected": null,
+          "courtyard_verified": null
+        },
+        {
+          "type": "courtyard_scroll",
+          "page": null,
+          "via": null,
+          "selected": null,
+          "courtyard_verified": null
+        },
+        {
+          "type": "courtyard_scroll",
+          "page": null,
+          "via": null,
+          "selected": null,
+          "courtyard_verified": null
+        },
+        {
+          "type": "courtyard_return_started",
+          "page": "page_daily",
+          "via": null,
+          "selected": null,
+          "courtyard_verified": null
+        },
+        {
+          "type": "courtyard_return_step",
+          "page": "page_daily",
+          "via": "oas_route:I_UI_BACK_YELLOW",
+          "selected": "click:I_UI_BACK_YELLOW",
+          "courtyard_verified": null
+        },
+        {
+          "type": "courtyard_scroll",
+          "page": null,
+          "via": null,
+          "selected": null,
+          "courtyard_verified": null
+        },
+        {
+          "type": "courtyard_return_verified",
+          "page": "page_main",
+          "via": null,
+          "selected": null,
+          "courtyard_verified": true
+        }
+      ],
+      "duration_s": 201.6
+    },
+    "AreaBoss": {
+      "task": "AreaBoss",
+      "run_id": "f0ec2407",
+      "checked_at": "2026-12-02T17:02:02",
+      "run_status": "finished",
+      "reason": "area_boss_completed",
+      "error": null,
+      "actions": 17,
+      "end_page": "page_main",
+      "courtyard_verified": true,
+      "cleanup_state": "courtyard_observed",
+      "cleanup_at_courtyard": true,
+      "cleanup_actions": 0,
+      "esc_exit_battle": 0,
+      "battle_outcomes": [
+        "win",
+        "reward"
+      ],
+      "battle_auto_recovered": 0,
+      "emulator_launched": false,
+      "game_launched": false,
+      "game_login_entered": false,
+      "action_sources": {
+        "liquid_cfc": 2,
+        "area_boss_open_filter": 3,
+        "area_boss_select_boss": 3,
+        "area_boss_close_detail": 3,
+        "area_boss_fire": 1,
+        "battle_prepare_click": 1,
+        "battle_settlement_click": 2,
+        "area_boss_return_courtyard": 2,
+        "stop": 1
+      },
+      "teacher_decisions": [],
+      "teacher_distill": {},
+      "courtyard_events": [
+        {
+          "type": "courtyard_scroll",
+          "page": null,
+          "via": null,
+          "selected": null,
+          "courtyard_verified": null
+        },
+        {
+          "type": "courtyard_scroll",
+          "page": null,
+          "via": null,
+          "selected": null,
+          "courtyard_verified": null
+        },
+        {
+          "type": "courtyard_scroll",
+          "page": null,
+          "via": null,
+          "selected": null,
+          "courtyard_verified": null
+        }
+      ],
+      "duration_s": 180.7
+    },
+    "GoldYoukai": {
+      "task": "GoldYoukai",
+      "run_id": "0d8b8e14",
+      "checked_at": "2026-12-02T16:14:59",
+      "run_status": "finished",
+      "reason": "no_actionable_target_left",
+      "error": null,
+      "actions": 3,
+      "end_page": "page_main",
+      "courtyard_verified": true,
+      "cleanup_state": "courtyard_observed",
+      "cleanup_at_courtyard": true,
+      "cleanup_actions": 0,
+      "esc_exit_battle": 0,
+      "battle_outcomes": [],
+      "battle_auto_recovered": 0,
+      "emulator_launched": false,
+      "game_launched": false,
+      "game_login_entered": false,
+      "action_sources": {
+        "liquid_cfc": 1,
+        "prefer_gate": 1,
+        "return_to_courtyard": 1,
+        "stop": 1
+      },
+      "teacher_decisions": [],
+      "teacher_distill": {
+        "task": "GoldYoukai",
+        "verdict_before": "THIN",
+        "small_model_hits": 1,
+        "cfc_hits": 1,
+        "teacher_calls": 1,
+        "teacher_hits": 0,
+        "reference_lookups": 1,
+        "reference_hits": 0,
+        "oas_nav_fallbacks": 0,
+        "verified_teacher_steps": 0,
+        "archived": false
+      },
+      "courtyard_events": [
+        {
+          "type": "courtyard_scroll",
+          "page": null,
+          "via": null,
+          "selected": null,
+          "courtyard_verified": null
+        },
+        {
+          "type": "courtyard_scroll",
+          "page": null,
+          "via": null,
+          "selected": null,
+          "courtyard_verified": null
+        },
+        {
+          "type": "courtyard_return_started",
+          "page": "page_team",
+          "via": null,
+          "selected": null,
+          "courtyard_verified": null
+        },
+        {
+          "type": "courtyard_return_step",
+          "page": "page_team",
+          "via": "oas_route:I_UI_BACK_YELLOW",
+          "selected": "click:I_UI_BACK_YELLOW",
+          "courtyard_verified": null
+        },
+        {
+          "type": "courtyard_scroll",
+          "page": null,
+          "via": null,
+          "selected": null,
+          "courtyard_verified": null
+        },
+        {
+          "type": "courtyard_return_verified",
+          "page": "page_main",
+          "via": null,
+          "selected": null,
+          "courtyard_verified": true
+        }
+      ],
+      "duration_s": 51.2
+    },
+    "ExperienceYoukai": {
+      "task": "ExperienceYoukai",
+      "run_id": "35e037b0",
+      "checked_at": "2026-12-02T16:15:49",
+      "run_status": "finished",
+      "reason": "no_actionable_target_left",
+      "error": null,
+      "actions": 3,
+      "end_page": "page_main",
+      "courtyard_verified": true,
+      "cleanup_state": "courtyard_observed",
+      "cleanup_at_courtyard": true,
+      "cleanup_actions": 0,
+      "esc_exit_battle": 0,
+      "battle_outcomes": [],
+      "battle_auto_recovered": 0,
+      "emulator_launched": false,
+      "game_launched": false,
+      "game_login_entered": false,
+      "action_sources": {
+        "liquid_cfc": 1,
+        "prefer_gate": 1,
+        "return_to_courtyard": 1,
+        "stop": 1
+      },
+      "teacher_decisions": [],
+      "teacher_distill": {
+        "task": "ExperienceYoukai",
+        "verdict_before": "NO_DATA",
+        "small_model_hits": 1,
+        "cfc_hits": 1,
+        "teacher_calls": 1,
+        "teacher_hits": 0,
+        "reference_lookups": 1,
+        "reference_hits": 0,
+        "oas_nav_fallbacks": 0,
+        "verified_teacher_steps": 0,
+        "archived": false
+      },
+      "courtyard_events": [
+        {
+          "type": "courtyard_scroll",
+          "page": null,
+          "via": null,
+          "selected": null,
+          "courtyard_verified": null
+        },
+        {
+          "type": "courtyard_scroll",
+          "page": null,
+          "via": null,
+          "selected": null,
+          "courtyard_verified": null
+        },
+        {
+          "type": "courtyard_return_started",
+          "page": "page_team",
+          "via": null,
+          "selected": null,
+          "courtyard_verified": null
+        },
+        {
+          "type": "courtyard_return_step",
+          "page": "page_team",
+          "via": "oas_route:I_UI_BACK_YELLOW",
+          "selected": "click:I_UI_BACK_YELLOW",
+          "courtyard_verified": null
+        },
+        {
+          "type": "courtyard_scroll",
+          "page": null,
+          "via": null,
+          "selected": null,
+          "courtyard_verified": null
+        },
+        {
+          "type": "courtyard_return_verified",
+          "page": "page_main",
+          "via": null,
+          "selected": null,
+          "courtyard_verified": true
+        }
+      ],
+      "duration_s": 48.2
+    },
+    "Nian": {
+      "task": "Nian",
+      "run_id": "8e54d8b8",
+      "checked_at": "2026-12-02T16:31:54",
+      "run_status": "finished",
+      "reason": "no_actionable_target_left",
+      "error": null,
+      "actions": 4,
+      "end_page": "page_main",
+      "courtyard_verified": true,
+      "cleanup_state": "courtyard_observed",
+      "cleanup_at_courtyard": true,
+      "cleanup_actions": 0,
+      "esc_exit_battle": 0,
+      "battle_outcomes": [],
+      "battle_auto_recovered": 0,
+      "emulator_launched": false,
+      "game_launched": false,
+      "game_login_entered": false,
+      "action_sources": {
+        "liquid_cfc": 2,
+        "prefer_gate": 1,
+        "return_to_courtyard": 1,
+        "stop": 1
+      },
+      "teacher_decisions": [],
+      "teacher_distill": {
+        "task": "Nian",
+        "verdict_before": "THIN",
+        "small_model_hits": 2,
+        "cfc_hits": 2,
+        "teacher_calls": 1,
+        "teacher_hits": 0,
+        "reference_lookups": 1,
+        "reference_hits": 0,
+        "oas_nav_fallbacks": 0,
+        "verified_teacher_steps": 0,
+        "archived": false
+      },
+      "courtyard_events": [
+        {
+          "type": "courtyard_scroll",
+          "page": null,
+          "via": null,
+          "selected": null,
+          "courtyard_verified": null
+        },
+        {
+          "type": "courtyard_scroll",
+          "page": null,
+          "via": null,
+          "selected": null,
+          "courtyard_verified": null
+        },
+        {
+          "type": "courtyard_scroll",
+          "page": null,
+          "via": null,
+          "selected": null,
+          "courtyard_verified": null
+        },
+        {
+          "type": "courtyard_return_started",
+          "page": "page_team",
+          "via": null,
+          "selected": null,
+          "courtyard_verified": null
+        },
+        {
+          "type": "courtyard_return_step",
+          "page": "page_team",
+          "via": "oas_route:I_UI_BACK_YELLOW",
+          "selected": "click:I_UI_BACK_YELLOW",
+          "courtyard_verified": null
+        },
+        {
+          "type": "courtyard_scroll",
+          "page": null,
+          "via": null,
+          "selected": null,
+          "courtyard_verified": null
+        },
+        {
+          "type": "courtyard_return_verified",
+          "page": "page_main",
+          "via": null,
+          "selected": null,
+          "courtyard_verified": true
+        }
+      ],
+      "duration_s": 33.2
+    },
+    "TalismanPass": {
+      "task": "TalismanPass",
+      "run_id": "af499fc6",
+      "checked_at": "2026-12-02T18:06:00",
+      "run_status": "finished",
+      "reason": "claimed",
+      "error": null,
+      "actions": 6,
+      "end_page": "page_main",
+      "courtyard_verified": true,
+      "cleanup_state": "courtyard_observed",
+      "cleanup_at_courtyard": true,
+      "cleanup_actions": 0,
+      "esc_exit_battle": 0,
+      "battle_outcomes": [
+        "reward",
+        "reward"
+      ],
+      "battle_auto_recovered": 0,
+      "emulator_launched": false,
+      "game_launched": false,
+      "game_login_entered": false,
+      "action_sources": {
+        "liquid_cfc": 3,
+        "cooldown_rerank": 1,
+        "battle_settlement_click": 2,
+        "return_to_courtyard": 1,
+        "stop": 1
+      },
+      "teacher_decisions": [],
+      "teacher_distill": {},
+      "courtyard_events": [
+        {
+          "type": "courtyard_scroll",
+          "page": null,
+          "via": null,
+          "selected": null,
+          "courtyard_verified": null
+        },
+        {
+          "type": "courtyard_scroll",
+          "page": null,
+          "via": null,
+          "selected": null,
+          "courtyard_verified": null
+        },
+        {
+          "type": "courtyard_return_started",
+          "page": "page_activity",
+          "via": null,
+          "selected": null,
+          "courtyard_verified": null
+        },
+        {
+          "type": "courtyard_return_step",
+          "page": "page_daily",
+          "via": "oas_route:I_UI_BACK_YELLOW",
+          "selected": "click:I_UI_BACK_YELLOW",
+          "courtyard_verified": null
+        },
+        {
+          "type": "courtyard_scroll",
+          "page": null,
+          "via": null,
+          "selected": null,
+          "courtyard_verified": null
+        },
+        {
+          "type": "courtyard_return_verified",
+          "page": "page_main",
+          "via": null,
+          "selected": null,
+          "courtyard_verified": true
+        }
+      ],
+      "duration_s": 57.3
+    },
+    "DemonEncounter": {
+      "task": "DemonEncounter",
+      "run_id": "d6beccf0",
+      "checked_at": "2026-12-02T13:52:48",
+      "run_status": "finished",
+      "reason": "no_actionable_target_left",
+      "error": null,
+      "actions": 4,
+      "end_page": "page_main",
+      "courtyard_verified": true,
+      "cleanup_state": "courtyard_observed",
+      "cleanup_at_courtyard": true,
+      "cleanup_actions": 0,
+      "esc_exit_battle": 0,
+      "battle_outcomes": [],
+      "battle_auto_recovered": 0,
+      "emulator_launched": false,
+      "game_launched": false,
+      "game_login_entered": false,
+      "action_sources": {
+        "liquid_cfc": 2,
+        "wait": 4,
+        "return_to_courtyard": 2,
+        "stop": 1
+      },
+      "teacher_decisions": [],
+      "teacher_distill": {
+        "task": "DemonEncounter",
+        "verdict_before": "READY",
+        "small_model_hits": 2,
+        "cfc_hits": 2,
+        "teacher_calls": 4,
+        "teacher_hits": 0,
+        "reference_lookups": 4,
+        "reference_hits": 0,
+        "oas_nav_fallbacks": 0,
+        "verified_teacher_steps": 0,
+        "archived": false
+      },
+      "courtyard_events": [
+        {
+          "type": "courtyard_scroll",
+          "page": null,
+          "via": null,
+          "selected": null,
+          "courtyard_verified": null
+        },
+        {
+          "type": "courtyard_scroll",
+          "page": null,
+          "via": null,
+          "selected": null,
+          "courtyard_verified": null
+        },
+        {
+          "type": "courtyard_return_started",
+          "page": "page_demon_encounter",
+          "via": null,
+          "selected": null,
+          "courtyard_verified": null
+        },
+        {
+          "type": "courtyard_return_step",
+          "page": "page_demon_encounter",
+          "via": "oas_route:I_UI_BACK_YELLOW",
+          "selected": "click:I_UI_BACK_YELLOW",
+          "courtyard_verified": null
+        },
+        {
+          "type": "courtyard_return_step",
+          "page": "page_town",
+          "via": "oas_route:I_TOWN_GOTO_MAIN",
+          "selected": "click:I_TOWN_GOTO_MAIN",
+          "courtyard_verified": null
+        },
+        {
+          "type": "courtyard_scroll",
+          "page": null,
+          "via": null,
+          "selected": null,
+          "courtyard_verified": null
+        },
+        {
+          "type": "courtyard_return_verified",
+          "page": "page_main",
+          "via": null,
+          "selected": null,
+          "courtyard_verified": true
+        }
+      ],
+      "duration_s": 96.4
+    },
+    "Pets": {
+      "task": "Pets",
+      "run_id": "75f2c26b",
+      "checked_at": "2026-12-02T18:16:55",
+      "run_status": "finished",
+      "reason": "fed",
+      "error": null,
+      "actions": 8,
+      "end_page": "page_main",
+      "courtyard_verified": true,
+      "cleanup_state": "courtyard_observed",
+      "cleanup_at_courtyard": true,
+      "cleanup_actions": 0,
+      "esc_exit_battle": 0,
+      "battle_outcomes": [],
+      "battle_auto_recovered": 0,
+      "emulator_launched": false,
+      "game_launched": false,
+      "game_login_entered": false,
+      "action_sources": {
+        "oas_llm_teacher": 2,
+        "cooldown_rerank": 5,
+        "wait": 1,
+        "return_to_courtyard": 1,
+        "stop": 1
+      },
+      "teacher_decisions": [
+        {
+          "page": "page_main",
+          "selected": "click:I_PET_HOUSE",
+          "source": "oas_llm_teacher",
+          "model": "kilo/nvidia/nemotron-3.5-super-vl:free"
+        },
+        {
+          "page": "page_pet",
+          "selected": "click:I_PET_CLAW",
+          "source": "oas_llm_teacher",
+          "model": "kilo/nvidia/nemotron-3.5-super-vl:free"
+        }
+      ],
+      "teacher_distill": {
+        "task": "Pets",
+        "verdict_before": "THIN",
+        "small_model_hits": 6,
+        "cfc_hits": 6,
+        "teacher_calls": 2,
+        "teacher_hits": 2,
+        "reference_lookups": 0,
+        "reference_hits": 0,
+        "oas_nav_fallbacks": 0,
+        "verified_teacher_steps": 2,
+        "archived": true,
+        "archive_snapshot": "snap-auto-teacher-20261202-181651-447892",
+        "expert_log": "F:\\tomoe-ai\\data\\expert_logs\\2026-12-02_tomoe2.txt"
+      },
+      "courtyard_events": [
+        {
+          "type": "courtyard_scroll",
+          "page": null,
+          "via": null,
+          "selected": null,
+          "courtyard_verified": null
+        },
+        {
+          "type": "courtyard_scroll",
+          "page": null,
+          "via": null,
+          "selected": null,
+          "courtyard_verified": null
+        },
+        {
+          "type": "courtyard_return_started",
+          "page": "page_pet",
+          "via": null,
+          "selected": null,
+          "courtyard_verified": null
+        },
+        {
+          "type": "courtyard_return_step",
+          "page": "page_pet",
+          "via": "oas_route:I_UI_BACK_CIRCLE",
+          "selected": "click:I_UI_BACK_CIRCLE",
+          "courtyard_verified": null
+        },
+        {
+          "type": "courtyard_scroll",
+          "page": null,
+          "via": null,
+          "selected": null,
+          "courtyard_verified": null
+        },
+        {
+          "type": "courtyard_return_verified",
+          "page": "page_main",
+          "via": null,
+          "selected": null,
+          "courtyard_verified": true
+        }
+      ],
+      "duration_s": 126.5
+    },
+    "SoulsTidy": {
+      "task": "SoulsTidy",
+      "run_id": "cf56c81b",
+      "checked_at": "2026-12-02T18:32:36",
+      "run_status": "finished",
+      "reason": "tidied",
+      "error": null,
+      "actions": 8,
+      "end_page": "page_main",
+      "courtyard_verified": true,
+      "cleanup_state": "courtyard_observed",
+      "cleanup_at_courtyard": true,
+      "cleanup_actions": 0,
+      "esc_exit_battle": 0,
+      "battle_outcomes": [],
+      "battle_auto_recovered": 0,
+      "emulator_launched": false,
+      "game_launched": false,
+      "game_login_entered": false,
+      "action_sources": {
+        "liquid_cfc": 2,
+        "cooldown_rerank": 2,
+        "oas_llm_teacher": 1,
+        "return_to_courtyard": 3,
+        "stop": 1
+      },
+      "teacher_decisions": [
+        {
+          "page": "page_souls",
+          "selected": "click:I_ST_TIDY",
+          "source": "oas_llm_teacher",
+          "model": "kilo/baidu/ernie-5.5-flash-preview:free"
+        }
+      ],
+      "teacher_distill": {
+        "task": "SoulsTidy",
+        "verdict_before": "THIN",
+        "small_model_hits": 4,
+        "cfc_hits": 4,
+        "teacher_calls": 1,
+        "teacher_hits": 1,
+        "reference_lookups": 0,
+        "reference_hits": 0,
+        "oas_nav_fallbacks": 0,
+        "verified_teacher_steps": 1,
+        "archived": true,
+        "archive_snapshot": "snap-auto-teacher-20261202-183232-598291",
+        "expert_log": "F:\\tomoe-ai\\data\\expert_logs\\2026-12-02_tomoe2.txt"
+      },
+      "courtyard_events": [
+        {
+          "type": "courtyard_scroll",
+          "page": null,
+          "via": null,
+          "selected": null,
+          "courtyard_verified": null
+        },
+        {
+          "type": "courtyard_scroll",
+          "page": null,
+          "via": null,
+          "selected": null,
+          "courtyard_verified": null
+        },
+        {
+          "type": "courtyard_return_started",
+          "page": "page_souls",
+          "via": null,
+          "selected": null,
+          "courtyard_verified": null
+        },
+        {
+          "type": "courtyard_return_step",
+          "page": "page_souls",
+          "via": "safe_back:I_UI_BACK_YELLOW",
+          "selected": "click:I_UI_BACK_YELLOW",
+          "courtyard_verified": null
+        },
+        {
+          "type": "courtyard_return_step",
+          "page": "page_shikigami_records",
+          "via": "oas_route:I_UI_BACK_YELLOW",
+          "selected": "click:I_UI_BACK_YELLOW",
+          "courtyard_verified": null
+        },
+        {
+          "type": "courtyard_return_step",
+          "page": "page_shikigami_records",
+          "via": "oas_route:I_UI_BACK_YELLOW",
+          "selected": "click:I_UI_BACK_YELLOW",
+          "courtyard_verified": null
+        },
+        {
+          "type": "courtyard_scroll",
+          "page": null,
+          "via": null,
+          "selected": null,
+          "courtyard_verified": null
+        },
+        {
+          "type": "courtyard_return_verified",
+          "page": "page_main",
+          "via": null,
+          "selected": null,
+          "courtyard_verified": true
+        }
+      ],
+      "duration_s": 54.2
+    },
+    "Delegation": {
+      "task": "Delegation",
+      "run_id": "86e13b56",
+      "checked_at": "2026-12-02T16:32:53",
+      "run_status": "finished",
+      "reason": "claimed",
+      "error": null,
+      "actions": 9,
+      "end_page": "page_main",
+      "courtyard_verified": true,
+      "cleanup_state": "courtyard_observed",
+      "cleanup_at_courtyard": true,
+      "cleanup_actions": 0,
+      "esc_exit_battle": 0,
+      "battle_outcomes": [],
+      "battle_auto_recovered": 0,
+      "emulator_launched": false,
+      "game_launched": false,
+      "game_login_entered": false,
+      "action_sources": {
+        "liquid_cfc": 3,
+        "oas_modal_action": 1,
+        "return_to_courtyard": 5,
+        "stop": 1
+      },
+      "teacher_decisions": [],
+      "teacher_distill": {},
+      "courtyard_events": [
+        {
+          "type": "courtyard_scroll",
+          "page": null,
+          "via": null,
+          "selected": null,
+          "courtyard_verified": null
+        },
+        {
+          "type": "courtyard_scroll",
+          "page": null,
+          "via": null,
+          "selected": null,
+          "courtyard_verified": null
+        },
+        {
+          "type": "courtyard_return_started",
+          "page": "page_delegation",
+          "via": null,
+          "selected": null,
+          "courtyard_verified": null
+        },
+        {
+          "type": "courtyard_return_step",
+          "page": "page_delegation",
+          "via": "delegation_dialogue_advance",
+          "selected": "click:DELEGATION_DIALOGUE_ADVANCE_0",
+          "courtyard_verified": null
+        },
+        {
+          "type": "courtyard_return_step",
+          "page": "page_delegation",
+          "via": "delegation_modal_advance",
+          "selected": "click:I_REWARDS_DONE",
+          "courtyard_verified": null
+        },
+        {
+          "type": "courtyard_return_step",
+          "page": "page_delegation",
+          "via": "delegation_modal_advance",
+          "selected": "click:I_REWARDS_GET",
+          "courtyard_verified": null
+        },
+        {
+          "type": "courtyard_return_step",
+          "page": "page_delegation",
+          "via": "oas_route:I_UI_BACK_YELLOW",
+          "selected": "click:I_UI_BACK_YELLOW",
+          "courtyard_verified": null
+        },
+        {
+          "type": "courtyard_return_step",
+          "page": "page_exploration",
+          "via": "oas_route:I_UI_BACK_YELLOW",
+          "selected": "click:I_UI_BACK_YELLOW",
+          "courtyard_verified": null
+        },
+        {
+          "type": "courtyard_scroll",
+          "page": null,
+          "via": null,
+          "selected": null,
+          "courtyard_verified": null
+        },
+        {
+          "type": "courtyard_return_verified",
+          "page": "page_main",
+          "via": null,
+          "selected": null,
+          "courtyard_verified": true
+        }
+      ],
+      "duration_s": 57.2
+    },
+    "WantedQuests": {
+      "task": "WantedQuests",
+      "run_id": "02b362ae",
+      "checked_at": "2026-12-02T18:00:12",
+      "run_status": "finished",
+      "reason": "already_done",
+      "error": null,
+      "actions": 2,
+      "end_page": "page_main",
+      "courtyard_verified": true,
+      "cleanup_state": "courtyard_observed",
+      "cleanup_at_courtyard": true,
+      "cleanup_actions": 0,
+      "esc_exit_battle": 0,
+      "battle_outcomes": [],
+      "battle_auto_recovered": 0,
+      "emulator_launched": true,
+      "game_launched": true,
+      "game_login_entered": true,
+      "action_sources": {
+        "liquid_cfc": 1,
+        "wait": 1,
+        "return_to_courtyard": 1,
+        "stop": 1
+      },
+      "teacher_decisions": [
+        {
+          "page": "page_wanted",
+          "selected": "click:I_UI_BACK_RED",
+          "source": "oas_llm_teacher",
+          "model": "kilo/kilo-auto/free"
+        }
+      ],
+      "teacher_distill": {
+        "task": "WantedQuests",
+        "verdict_before": "NEEDS_WORK",
+        "small_model_hits": 1,
+        "cfc_hits": 1,
+        "teacher_calls": 1,
+        "teacher_hits": 1,
+        "reference_lookups": 0,
+        "reference_hits": 0,
+        "oas_nav_fallbacks": 0,
+        "verified_teacher_steps": 1,
+        "archived": true,
+        "archive_snapshot": "snap-auto-teacher-20261202-180010-531755",
+        "expert_log": "F:\\tomoe-ai\\data\\expert_logs\\2026-12-02_tomoe2.txt"
+      },
+      "courtyard_events": [
+        {
+          "type": "courtyard_scroll",
+          "page": null,
+          "via": null,
+          "selected": null,
+          "courtyard_verified": null
+        },
+        {
+          "type": "courtyard_scroll",
+          "page": null,
+          "via": null,
+          "selected": null,
+          "courtyard_verified": null
+        },
+        {
+          "type": "courtyard_return_started",
+          "page": "page_wanted",
+          "via": null,
+          "selected": null,
+          "courtyard_verified": null
+        },
+        {
+          "type": "courtyard_return_step",
+          "page": "page_wanted",
+          "via": "safe_back:I_UI_BACK_RED",
+          "selected": "click:I_UI_BACK_RED",
+          "courtyard_verified": null
+        },
+        {
+          "type": "courtyard_scroll",
+          "page": null,
+          "via": null,
+          "selected": null,
+          "courtyard_verified": null
+        },
+        {
+          "type": "courtyard_return_verified",
+          "page": "page_main",
+          "via": null,
+          "selected": null,
+          "courtyard_verified": true
+        }
+      ],
+      "duration_s": 117.4
+    },
+    "Tako": {
+      "task": "Tako",
+      "run_id": "36f996a4",
+      "checked_at": "2026-12-02T16:30:16",
+      "run_status": "finished",
+      "reason": "no_actionable_target_left",
+      "error": null,
+      "actions": 4,
+      "end_page": "page_main",
+      "courtyard_verified": true,
+      "cleanup_state": "courtyard_observed",
+      "cleanup_at_courtyard": true,
+      "cleanup_actions": 0,
+      "esc_exit_battle": 0,
+      "battle_outcomes": [],
+      "battle_auto_recovered": 0,
+      "emulator_launched": false,
+      "game_launched": false,
+      "game_login_entered": false,
+      "action_sources": {
+        "cooldown_rerank": 1,
+        "prefer_gate": 1,
+        "return_to_courtyard": 2,
+        "stop": 1
+      },
+      "teacher_decisions": [],
+      "teacher_distill": {
+        "task": "Tako",
+        "verdict_before": "NO_DATA",
+        "small_model_hits": 1,
+        "cfc_hits": 1,
+        "teacher_calls": 1,
+        "teacher_hits": 0,
+        "reference_lookups": 1,
+        "reference_hits": 0,
+        "oas_nav_fallbacks": 0,
+        "verified_teacher_steps": 0,
+        "archived": false
+      },
+      "courtyard_events": [
+        {
+          "type": "courtyard_scroll",
+          "page": null,
+          "via": null,
+          "selected": null,
+          "courtyard_verified": null
+        },
+        {
+          "type": "courtyard_scroll",
+          "page": null,
+          "via": null,
+          "selected": null,
+          "courtyard_verified": null
+        },
+        {
+          "type": "courtyard_return_started",
+          "page": "page_team",
+          "via": null,
+          "selected": null,
+          "courtyard_verified": null
+        },
+        {
+          "type": "courtyard_return_step",
+          "page": "page_team",
+          "via": "oas_route:I_UI_BACK_YELLOW",
+          "selected": "click:I_UI_BACK_YELLOW",
+          "courtyard_verified": null
+        },
+        {
+          "type": "courtyard_return_step",
+          "page": "page_team",
+          "via": "oas_route:I_UI_BACK_YELLOW",
+          "selected": "click:I_UI_BACK_YELLOW",
+          "courtyard_verified": null
+        },
+        {
+          "type": "courtyard_scroll",
+          "page": null,
+          "via": null,
+          "selected": null,
+          "courtyard_verified": null
+        },
+        {
+          "type": "courtyard_return_verified",
+          "page": "page_main",
+          "via": null,
+          "selected": null,
+          "courtyard_verified": true
+        }
+      ],
+      "duration_s": 41.0
+    },
+    "BondlingFairyland": {
+      "task": "BondlingFairyland",
+      "run_id": "ca9a11b3",
+      "checked_at": "2026-12-02T16:30:16",
+      "run_status": "finished",
+      "reason": "no_actionable_target_left",
+      "error": null,
+      "actions": 8,
+      "end_page": "page_main",
+      "courtyard_verified": true,
+      "cleanup_state": "courtyard_observed",
+      "cleanup_at_courtyard": true,
+      "cleanup_actions": 0,
+      "esc_exit_battle": 0,
+      "battle_outcomes": [],
+      "battle_auto_recovered": 0,
+      "emulator_launched": false,
+      "game_launched": false,
+      "game_login_entered": false,
+      "action_sources": {
+        "oas_route_fallback": 1,
+        "liquid_cfc": 2,
+        "prefer_gate": 1,
+        "oas_code_reference_fallback": 1,
+        "return_to_courtyard": 3,
+        "stop": 1
+      },
+      "teacher_decisions": [
+        {
+          "page": "page_main",
+          "selected": "click:I_MAIN_GOTO_EXPLORATION",
+          "source": "oas_route_fallback",
+          "model": null
+        },
+        {
+          "page": "page_bondling_fairyland",
+          "selected": "click:I_BALL_AREA",
+          "source": "oas_code_reference_fallback",
+          "model": null
+        }
+      ],
+      "teacher_distill": {
+        "task": "BondlingFairyland",
+        "verdict_before": "NO_DATA",
+        "small_model_hits": 2,
+        "cfc_hits": 2,
+        "teacher_calls": 3,
+        "teacher_hits": 0,
+        "reference_lookups": 3,
+        "reference_hits": 1,
+        "oas_nav_fallbacks": 1,
+        "verified_teacher_steps": 2,
+        "archived": true,
+        "archive_snapshot": "snap-auto-teacher-20261202-162600-673260",
+        "expert_log": "F:\\tomoe-ai\\data\\expert_logs\\2026-12-02_tomoe2.txt"
+      },
+      "courtyard_events": [
+        {
+          "type": "courtyard_scroll",
+          "page": null,
+          "via": null,
+          "selected": null,
+          "courtyard_verified": null
+        },
+        {
+          "type": "courtyard_scroll",
+          "page": null,
+          "via": null,
+          "selected": null,
+          "courtyard_verified": null
+        },
+        {
+          "type": "courtyard_return_started",
+          "page": null,
+          "via": null,
+          "selected": null,
+          "courtyard_verified": null
+        },
+        {
+          "type": "courtyard_return_step",
+          "page": null,
+          "via": "safe_back:I_UI_BACK_YELLOW",
+          "selected": "click:I_UI_BACK_YELLOW",
+          "courtyard_verified": null
+        },
+        {
+          "type": "courtyard_return_step",
+          "page": "page_bondling_fairyland",
+          "via": "oas_route:I_UI_BACK_YELLOW",
+          "selected": "click:I_UI_BACK_YELLOW",
+          "courtyard_verified": null
+        },
+        {
+          "type": "courtyard_return_step",
+          "page": "page_exploration",
+          "via": "oas_route:I_UI_BACK_YELLOW",
+          "selected": "click:I_UI_BACK_YELLOW",
+          "courtyard_verified": null
+        },
+        {
+          "type": "courtyard_scroll",
+          "page": null,
+          "via": null,
+          "selected": null,
+          "courtyard_verified": null
+        },
+        {
+          "type": "courtyard_return_verified",
+          "page": "page_main",
+          "via": null,
+          "selected": null,
+          "courtyard_verified": true
+        }
+      ],
+      "duration_s": 67.0
+    },
+    "EvoZone": {
+      "task": "EvoZone",
+      "run_id": "da37ee46",
+      "checked_at": "2026-12-02T18:07:59",
+      "run_status": "finished",
+      "reason": "battle_settled",
+      "error": null,
+      "actions": 8,
+      "end_page": "page_main",
+      "courtyard_verified": true,
+      "cleanup_state": "courtyard_observed",
+      "cleanup_at_courtyard": true,
+      "cleanup_actions": 0,
+      "esc_exit_battle": 0,
+      "battle_outcomes": [
+        "win",
+        "reward"
+      ],
+      "battle_auto_recovered": 0,
+      "emulator_launched": false,
+      "game_launched": false,
+      "game_login_entered": false,
+      "action_sources": {
+        "oas_llm_teacher": 4,
+        "battle_settlement_click": 2,
+        "return_to_courtyard": 2,
+        "stop": 1
+      },
+      "teacher_decisions": [
+        {
+          "page": "page_main",
+          "selected": "click:I_MAIN_GOTO_EXPLORATION",
+          "source": "oas_llm_teacher",
+          "model": "kilo/baidu/ernie-5.5-flash-preview:free"
+        },
+        {
+          "page": "page_exploration",
+          "selected": "click:I_EXPLORATION_GOTO_AWAKE_ZONE",
+          "source": "oas_llm_teacher",
+          "model": "kilo/kilo-auto/free"
+        },
+        {
+          "page": "page_awake_zones",
+          "selected": "click:I_LIGHTNING_KIRIN",
+          "source": "oas_llm_teacher",
+          "model": "kilo/kilo-auto/free"
+        },
+        {
+          "page": "page_awake_zones",
+          "selected": "click:I_EVOZONE_FIRE",
+          "source": "oas_llm_teacher",
+          "model": "kilo/kilo-auto/free"
+        }
+      ],
+      "teacher_distill": {
+        "task": "EvoZone",
+        "verdict_before": "NO_DATA",
+        "small_model_hits": 0,
+        "cfc_hits": 0,
+        "teacher_calls": 4,
+        "teacher_hits": 4,
+        "reference_lookups": 0,
+        "reference_hits": 0,
+        "oas_nav_fallbacks": 0,
+        "verified_teacher_steps": 4,
+        "archived": true,
+        "archive_snapshot": "snap-auto-teacher-20261202-180756-791439",
+        "expert_log": "F:\\tomoe-ai\\data\\expert_logs\\2026-12-02_tomoe2.txt"
+      },
+      "courtyard_events": [
+        {
+          "type": "courtyard_scroll",
+          "page": null,
+          "via": null,
+          "selected": null,
+          "courtyard_verified": null
+        },
+        {
+          "type": "courtyard_scroll",
+          "page": null,
+          "via": null,
+          "selected": null,
+          "courtyard_verified": null
+        },
+        {
+          "type": "courtyard_return_started",
+          "page": "page_awake_zones",
+          "via": null,
+          "selected": null,
+          "courtyard_verified": null
+        },
+        {
+          "type": "courtyard_return_step",
+          "page": "page_awake_zones",
+          "via": "oas_route:I_UI_BACK_YELLOW",
+          "selected": "click:I_UI_BACK_YELLOW",
+          "courtyard_verified": null
+        },
+        {
+          "type": "courtyard_return_step",
+          "page": "page_exploration",
+          "via": "oas_route:I_UI_BACK_YELLOW",
+          "selected": "click:I_UI_BACK_YELLOW",
+          "courtyard_verified": null
+        },
+        {
+          "type": "courtyard_scroll",
+          "page": null,
+          "via": null,
+          "selected": null,
+          "courtyard_verified": null
+        },
+        {
+          "type": "courtyard_return_verified",
+          "page": "page_main",
+          "via": null,
+          "selected": null,
+          "courtyard_verified": true
+        }
+      ],
+      "duration_s": 117.5
+    },
+    "GoryouRealm": {
+      "task": "GoryouRealm",
+      "run_id": "5b277a2f",
+      "checked_at": "2026-12-02T16:12:23",
+      "run_status": "finished",
+      "reason": "battle_settled",
+      "error": null,
+      "actions": 8,
+      "end_page": "page_main",
+      "courtyard_verified": true,
+      "cleanup_state": "courtyard_observed",
+      "cleanup_at_courtyard": true,
+      "cleanup_actions": 0,
+      "esc_exit_battle": 0,
+      "battle_outcomes": [],
+      "battle_auto_recovered": 0,
+      "emulator_launched": false,
+      "game_launched": false,
+      "game_login_entered": false,
+      "action_sources": {
+        "liquid_cfc": 3,
+        "prefer_gate": 1,
+        "battle_prepare_click": 1,
+        "battle_settlement_click": 1,
+        "return_to_courtyard": 2,
+        "stop": 1
+      },
+      "teacher_decisions": [],
+      "teacher_distill": {
+        "task": "GoryouRealm",
+        "verdict_before": "NO_DATA",
+        "small_model_hits": 3,
+        "cfc_hits": 3,
+        "teacher_calls": 1,
+        "teacher_hits": 0,
+        "reference_lookups": 1,
+        "reference_hits": 0,
+        "oas_nav_fallbacks": 0,
+        "verified_teacher_steps": 0,
+        "archived": false
+      },
+      "courtyard_events": [
+        {
+          "type": "courtyard_scroll",
+          "page": null,
+          "via": null,
+          "selected": null,
+          "courtyard_verified": null
+        },
+        {
+          "type": "courtyard_scroll",
+          "page": null,
+          "via": null,
+          "selected": null,
+          "courtyard_verified": null
+        },
+        {
+          "type": "courtyard_return_started",
+          "page": "page_goryou_realm",
+          "via": null,
+          "selected": null,
+          "courtyard_verified": null
+        },
+        {
+          "type": "courtyard_return_step",
+          "page": "page_goryou_realm",
+          "via": "oas_route:I_UI_BACK_YELLOW",
+          "selected": "click:I_UI_BACK_YELLOW",
+          "courtyard_verified": null
+        },
+        {
+          "type": "courtyard_return_step",
+          "page": "page_exploration",
+          "via": "oas_route:I_UI_BACK_YELLOW",
+          "selected": "click:I_UI_BACK_YELLOW",
+          "courtyard_verified": null
+        },
+        {
+          "type": "courtyard_scroll",
+          "page": null,
+          "via": null,
+          "selected": null,
+          "courtyard_verified": null
+        },
+        {
+          "type": "courtyard_return_verified",
+          "page": "page_main",
+          "via": null,
+          "selected": null,
+          "courtyard_verified": true
+        }
+      ],
+      "duration_s": 111.4
+    },
+    "Exploration": {
+      "task": "Exploration",
+      "run_id": "8a2b0693",
+      "checked_at": "2026-12-02T17:05:07",
+      "run_status": "finished",
+      "reason": "battle_settled",
+      "error": null,
+      "actions": 10,
+      "end_page": "page_main",
+      "courtyard_verified": true,
+      "cleanup_state": "courtyard_observed",
+      "cleanup_at_courtyard": true,
+      "cleanup_actions": 0,
+      "esc_exit_battle": 0,
+      "battle_outcomes": [
+        "win",
+        "reward"
+      ],
+      "battle_auto_recovered": 0,
+      "emulator_launched": false,
+      "game_launched": false,
+      "game_login_entered": false,
+      "action_sources": {
+        "liquid_cfc": 1,
+        "cooldown_rerank": 1,
+        "oas_modal_action": 2,
+        "battle_settlement_click": 2,
+        "return_to_courtyard": 4,
+        "stop": 1
+      },
+      "teacher_decisions": [
+        {
+          "page": "page_exploration",
+          "selected": "click:I_UI_BACK_YELLOW",
+          "source": "oas_code_reference_fallback",
+          "model": "kilo/nvidia/nemotron-3.5-lightning:free"
+        }
+      ],
+      "teacher_distill": {
+        "task": "Exploration",
+        "verdict_before": "NO_DATA",
+        "small_model_hits": 1,
+        "cfc_hits": 1,
+        "teacher_calls": 1,
+        "teacher_hits": 0,
+        "reference_lookups": 1,
+        "reference_hits": 1,
+        "oas_nav_fallbacks": 0,
+        "verified_teacher_steps": 1,
+        "archived": true,
+        "archive_snapshot": "snap-auto-teacher-20261202-170503-981347",
+        "expert_log": "F:\\tomoe-ai\\data\\expert_logs\\2026-12-02_tomoe2.txt"
+      },
+      "courtyard_events": [
+        {
+          "type": "courtyard_scroll",
+          "page": null,
+          "via": null,
+          "selected": null,
+          "courtyard_verified": null
+        },
+        {
+          "type": "courtyard_scroll",
+          "page": null,
+          "via": null,
+          "selected": null,
+          "courtyard_verified": null
+        },
+        {
+          "type": "courtyard_return_started",
+          "page": "page_exp_main",
+          "via": null,
+          "selected": null,
+          "courtyard_verified": null
+        },
+        {
+          "type": "courtyard_return_step",
+          "page": "page_exp_main",
+          "via": "oas_route:I_UI_BACK_YELLOW",
+          "selected": "click:I_UI_BACK_YELLOW",
+          "courtyard_verified": null
+        },
+        {
+          "type": "courtyard_return_step",
+          "page": "page_exp_exit",
+          "via": "modal_close",
+          "selected": "click:I_E_EXIT_CONFIRM",
+          "courtyard_verified": null
+        },
+        {
+          "type": "courtyard_return_step",
+          "page": "page_exp_entrance",
+          "via": "oas_route:I_UI_BACK_YELLOW",
+          "selected": "click:I_UI_BACK_YELLOW",
+          "courtyard_verified": null
+        },
+        {
+          "type": "courtyard_return_step",
+          "page": "page_exploration",
+          "via": "oas_route:I_UI_BACK_YELLOW",
+          "selected": "click:I_UI_BACK_YELLOW",
+          "courtyard_verified": null
+        },
+        {
+          "type": "courtyard_scroll",
+          "page": null,
+          "via": null,
+          "selected": null,
+          "courtyard_verified": null
+        },
+        {
+          "type": "courtyard_return_verified",
+          "page": "page_main",
+          "via": null,
+          "selected": null,
+          "courtyard_verified": true
+        }
+      ],
+      "duration_s": 183.6
+    },
+    "Hyakkiyakou": {
+      "task": "Hyakkiyakou",
+      "run_id": "9e2bc14a",
+      "checked_at": "2026-12-02T18:11:02",
+      "run_status": "finished",
+      "reason": "hyakkiyakou_round_done",
+      "error": null,
+      "actions": 10,
+      "end_page": "page_main",
+      "courtyard_verified": true,
+      "cleanup_state": "courtyard_observed",
+      "cleanup_at_courtyard": true,
+      "cleanup_actions": 0,
+      "esc_exit_battle": 0,
+      "battle_outcomes": [],
+      "battle_auto_recovered": 0,
+      "emulator_launched": false,
+      "game_launched": false,
+      "game_login_entered": false,
+      "action_sources": {
+        "oas_llm_teacher": 1,
+        "liquid_cfc": 1,
+        "reference_llm_fallback": 1,
+        "oas_modal_action": 5,
+        "return_to_courtyard": 2,
+        "stop": 1
+      },
+      "teacher_decisions": [
+        {
+          "page": "page_main",
+          "selected": "click:I_MAIN_GOTO_TOWN",
+          "source": "oas_llm_teacher",
+          "model": "kilo/baidu/ernie-5.5-flash-preview:free"
+        },
+        {
+          "page": "page_town",
+          "selected": "click:I_HACCESS",
+          "source": "reference_llm_fallback",
+          "model": "kilo/stealth/glyph-cluster"
+        }
+      ],
+      "teacher_distill": {
+        "task": "Hyakkiyakou",
+        "verdict_before": "NO_DATA",
+        "small_model_hits": 1,
+        "cfc_hits": 1,
+        "teacher_calls": 2,
+        "teacher_hits": 2,
+        "reference_lookups": 1,
+        "reference_hits": 1,
+        "oas_nav_fallbacks": 0,
+        "verified_teacher_steps": 2,
+        "archived": true,
+        "archive_snapshot": "snap-auto-teacher-20261202-181058-100879",
+        "expert_log": "F:\\tomoe-ai\\data\\expert_logs\\2026-12-02_tomoe2.txt"
+      },
+      "courtyard_events": [
+        {
+          "type": "courtyard_scroll",
+          "page": null,
+          "via": null,
+          "selected": null,
+          "courtyard_verified": null
+        },
+        {
+          "type": "courtyard_scroll",
+          "page": null,
+          "via": null,
+          "selected": null,
+          "courtyard_verified": null
+        },
+        {
+          "type": "courtyard_return_started",
+          "page": "page_town",
+          "via": null,
+          "selected": null,
+          "courtyard_verified": null
+        },
+        {
+          "type": "courtyard_return_step",
+          "page": "page_town",
+          "via": "modal_close",
+          "selected": "click:I_HCLOSE_RED",
+          "courtyard_verified": null
+        },
+        {
+          "type": "courtyard_return_step",
+          "page": "page_town",
+          "via": "oas_route:I_TOWN_GOTO_MAIN",
+          "selected": "click:I_TOWN_GOTO_MAIN",
+          "courtyard_verified": null
+        },
+        {
+          "type": "courtyard_scroll",
+          "page": null,
+          "via": null,
+          "selected": null,
+          "courtyard_verified": null
+        },
+        {
+          "type": "courtyard_return_verified",
+          "page": "page_main",
+          "via": null,
+          "selected": null,
+          "courtyard_verified": true
+        }
+      ],
+      "duration_s": 180.7
+    },
+    "HeroTest": {
+      "task": "HeroTest",
+      "run_id": "faa10786",
+      "checked_at": "2026-12-02T17:10:57",
+      "run_status": "finished",
+      "reason": "battle_settled",
+      "error": null,
+      "actions": 7,
+      "end_page": "page_main",
+      "courtyard_verified": true,
+      "cleanup_state": "courtyard_observed",
+      "cleanup_at_courtyard": true,
+      "cleanup_actions": 0,
+      "esc_exit_battle": 0,
+      "battle_outcomes": [
+        "result",
+        "reward"
+      ],
+      "battle_auto_recovered": 0,
+      "emulator_launched": false,
+      "game_launched": false,
+      "game_login_entered": false,
+      "action_sources": {
+        "oas_modal_action": 3,
+        "battle_prepare_click": 1,
+        "battle_settlement_click": 2,
+        "return_to_courtyard": 1,
+        "stop": 1
+      },
+      "teacher_decisions": [],
+      "teacher_distill": {},
+      "courtyard_events": [
+        {
+          "type": "courtyard_scroll",
+          "page": null,
+          "via": null,
+          "selected": null,
+          "courtyard_verified": null
+        },
+        {
+          "type": "courtyard_return_started",
+          "page": "page_hero_mode",
+          "via": null,
+          "selected": null,
+          "courtyard_verified": null
+        },
+        {
+          "type": "courtyard_return_step",
+          "page": "page_hero_mode",
+          "via": "safe_back:I_WT_TF_GOTO_MAIN",
+          "selected": "click:I_WT_TF_GOTO_MAIN",
+          "courtyard_verified": null
+        },
+        {
+          "type": "courtyard_scroll",
+          "page": null,
+          "via": null,
+          "selected": null,
+          "courtyard_verified": null
+        },
+        {
+          "type": "courtyard_return_verified",
+          "page": "page_main",
+          "via": null,
+          "selected": null,
+          "courtyard_verified": true
+        }
+      ],
+      "duration_s": 69.3
+    },
+    "FindJade": {
+      "task": "FindJade",
+      "run_id": "ef4ac94d",
+      "checked_at": "2026-12-02T16:22:16",
+      "run_status": "finished",
+      "reason": "no_sub_accounts",
+      "error": null,
+      "actions": 0,
+      "end_page": "page_main",
+      "courtyard_verified": true,
+      "cleanup_state": "courtyard_observed",
+      "cleanup_at_courtyard": true,
+      "cleanup_actions": 0,
+      "esc_exit_battle": 0,
+      "battle_outcomes": [],
+      "battle_auto_recovered": 0,
+      "emulator_launched": false,
+      "game_launched": false,
+      "game_login_entered": false,
+      "action_sources": {
+        "stop": 1
+      },
+      "teacher_decisions": [],
+      "teacher_distill": {},
+      "courtyard_events": [
+        {
+          "type": "courtyard_scroll",
+          "page": null,
+          "via": null,
+          "selected": null,
+          "courtyard_verified": null
+        },
+        {
+          "type": "courtyard_scroll",
+          "page": null,
+          "via": null,
+          "selected": null,
+          "courtyard_verified": null
+        },
+        {
+          "type": "courtyard_return_verified",
+          "page": "page_main",
+          "via": null,
+          "selected": null,
+          "courtyard_verified": true
+        }
+      ],
+      "duration_s": 6.1
+    },
+    "MemoryScrolls": {
+      "task": "MemoryScrolls",
+      "run_id": "7bc4079c",
+      "checked_at": "2026-12-02T15:37:34",
+      "run_status": "finished",
+      "reason": "not_open",
+      "error": null,
+      "actions": 0,
+      "end_page": "page_main",
+      "courtyard_verified": true,
+      "cleanup_state": "courtyard_observed",
+      "cleanup_at_courtyard": true,
+      "cleanup_actions": 0,
+      "esc_exit_battle": 0,
+      "battle_outcomes": [],
+      "battle_auto_recovered": 0,
+      "emulator_launched": false,
+      "game_launched": false,
+      "game_login_entered": false,
+      "action_sources": {
+        "stop": 1
+      },
+      "teacher_decisions": [],
+      "teacher_distill": {},
+      "courtyard_events": [
+        {
+          "type": "courtyard_scroll",
+          "page": null,
+          "via": null,
+          "selected": null,
+          "courtyard_verified": null
+        },
+        {
+          "type": "courtyard_scroll",
+          "page": null,
+          "via": null,
+          "selected": null,
+          "courtyard_verified": null
+        },
+        {
+          "type": "courtyard_return_verified",
+          "page": "page_main",
+          "via": null,
+          "selected": null,
+          "courtyard_verified": true
+        }
+      ],
+      "duration_s": 9.1
+    },
+    "KekkaiUtilize": {
+      "task": "KekkaiUtilize",
+      "run_id": "2b3c1d0b",
+      "checked_at": "2026-12-02T13:24:08",
+      "run_status": "finished",
+      "reason": "hung",
+      "error": null,
+      "actions": 9,
+      "end_page": "page_main",
+      "courtyard_verified": true,
+      "cleanup_state": "courtyard_observed",
+      "cleanup_at_courtyard": true,
+      "cleanup_actions": 0,
+      "esc_exit_battle": 0,
+      "battle_outcomes": [],
+      "battle_auto_recovered": 0,
+      "emulator_launched": false,
+      "game_launched": false,
+      "game_login_entered": false,
+      "action_sources": {
+        "liquid_cfc": 3,
+        "hard_close": 4,
+        "return_to_courtyard": 2,
+        "stop": 1
+      },
+      "teacher_decisions": [],
+      "teacher_distill": {},
+      "courtyard_events": [
+        {
+          "type": "courtyard_scroll",
+          "page": null,
+          "via": null,
+          "selected": null,
+          "courtyard_verified": null
+        },
+        {
+          "type": "courtyard_scroll",
+          "page": null,
+          "via": null,
+          "selected": null,
+          "courtyard_verified": null
+        },
+        {
+          "type": "courtyard_return_started",
+          "page": "page_guild_realm_growth",
+          "via": null,
+          "selected": null,
+          "courtyard_verified": null
+        },
+        {
+          "type": "courtyard_return_step",
+          "page": "page_guild_realm_growth",
+          "via": "oas_route:I_UI_BACK_BLUE",
+          "selected": "click:I_UI_BACK_BLUE",
+          "courtyard_verified": null
+        },
+        {
+          "type": "courtyard_return_step",
+          "page": null,
+          "via": "safe_back:I_WT_TF_GOTO_MAIN",
+          "selected": "click:I_WT_TF_GOTO_MAIN",
+          "courtyard_verified": null
+        },
+        {
+          "type": "courtyard_scroll",
+          "page": null,
+          "via": null,
+          "selected": null,
+          "courtyard_verified": null
+        },
+        {
+          "type": "courtyard_return_verified",
+          "page": "page_main",
+          "via": null,
+          "selected": null,
+          "courtyard_verified": true
+        }
+      ],
+      "duration_s": 82.4
+    },
+    "KekkaiActivation": {
+      "task": "KekkaiActivation",
+      "run_id": "238fea09",
+      "checked_at": "2026-12-02T13:25:10",
+      "run_status": "finished",
+      "reason": "already_activated",
+      "error": null,
+      "actions": 10,
+      "end_page": "page_main",
+      "courtyard_verified": true,
+      "cleanup_state": "courtyard_observed",
+      "cleanup_at_courtyard": true,
+      "cleanup_actions": 0,
+      "esc_exit_battle": 0,
+      "battle_outcomes": [],
+      "battle_auto_recovered": 0,
+      "emulator_launched": false,
+      "game_launched": false,
+      "game_login_entered": false,
+      "action_sources": {
+        "liquid_cfc": 2,
+        "cooldown_rerank": 2,
+        "oas_modal_action": 3,
+        "return_to_courtyard": 3,
+        "stop": 1
+      },
+      "teacher_decisions": [],
+      "teacher_distill": {},
+      "courtyard_events": [
+        {
+          "type": "courtyard_scroll",
+          "page": null,
+          "via": null,
+          "selected": null,
+          "courtyard_verified": null
+        },
+        {
+          "type": "courtyard_scroll",
+          "page": null,
+          "via": null,
+          "selected": null,
+          "courtyard_verified": null
+        },
+        {
+          "type": "courtyard_return_started",
+          "page": "page_guild_card",
+          "via": null,
+          "selected": null,
+          "courtyard_verified": null
+        },
+        {
+          "type": "courtyard_return_step",
+          "page": "page_guild_card",
+          "via": "modal_close",
+          "selected": "click:I_CM_CLOSE",
+          "courtyard_verified": null
+        },
+        {
+          "type": "courtyard_return_step",
+          "page": "page_guild_realm",
+          "via": "oas_route:I_UI_BACK_YELLOW",
+          "selected": "click:I_UI_BACK_YELLOW",
+          "courtyard_verified": null
+        },
+        {
+          "type": "courtyard_return_step",
+          "page": "page_guild",
+          "via": "oas_route:I_UI_BACK_YELLOW",
+          "selected": "click:I_UI_BACK_YELLOW",
+          "courtyard_verified": null
+        },
+        {
+          "type": "courtyard_scroll",
+          "page": null,
+          "via": null,
+          "selected": null,
+          "courtyard_verified": null
+        },
+        {
+          "type": "courtyard_return_verified",
+          "page": "page_main",
+          "via": null,
+          "selected": null,
+          "courtyard_verified": true
+        }
+      ],
+      "duration_s": 60.3
+    },
+    "RealmRaid": {
+      "task": "RealmRaid",
+      "run_id": "544a0023",
+      "checked_at": "2026-12-02T18:30:57",
+      "run_status": "finished",
+      "reason": "battle_settled",
+      "error": null,
+      "actions": 10,
+      "end_page": "page_main",
+      "courtyard_verified": true,
+      "cleanup_state": "courtyard_observed",
+      "cleanup_at_courtyard": true,
+      "cleanup_actions": 0,
+      "esc_exit_battle": 0,
+      "battle_outcomes": [
+        "result",
+        "reward"
+      ],
+      "battle_auto_recovered": 0,
+      "emulator_launched": false,
+      "game_launched": false,
+      "game_login_entered": false,
+      "action_sources": {
+        "liquid_cfc": 2,
+        "oas_llm_teacher": 2,
+        "oas_modal_action": 1,
+        "battle_prepare_click": 1,
+        "battle_settlement_click": 2,
+        "return_to_courtyard": 2,
+        "stop": 1
+      },
+      "teacher_decisions": [
+        {
+          "page": "page_realm_raid",
+          "selected": "click:I_MEDAL_5",
+          "source": "oas_llm_teacher",
+          "model": "kilo/stealth/glyph-cluster"
+        },
+        {
+          "page": "page_realm_raid",
+          "selected": "click:I_MEDAL_5",
+          "source": "oas_llm_teacher",
+          "model": "kilo/stealth/glyph-cluster"
+        }
+      ],
+      "teacher_distill": {
+        "task": "RealmRaid",
+        "verdict_before": "NEEDS_WORK",
+        "small_model_hits": 2,
+        "cfc_hits": 2,
+        "teacher_calls": 2,
+        "teacher_hits": 2,
+        "reference_lookups": 0,
+        "reference_hits": 0,
+        "oas_nav_fallbacks": 0,
+        "verified_teacher_steps": 2,
+        "archived": true,
+        "archive_snapshot": "snap-auto-teacher-20261202-183055-825039",
+        "expert_log": "F:\\tomoe-ai\\data\\expert_logs\\2026-12-02_tomoe2.txt"
+      },
+      "courtyard_events": [
+        {
+          "type": "courtyard_scroll",
+          "page": null,
+          "via": null,
+          "selected": null,
+          "courtyard_verified": null
+        },
+        {
+          "type": "courtyard_scroll",
+          "page": null,
+          "via": null,
+          "selected": null,
+          "courtyard_verified": null
+        },
+        {
+          "type": "courtyard_return_started",
+          "page": "page_realm_raid",
+          "via": null,
+          "selected": null,
+          "courtyard_verified": null
+        },
+        {
+          "type": "courtyard_return_step",
+          "page": "page_realm_raid",
+          "via": "oas_route:I_UI_BACK_RED",
+          "selected": "click:I_UI_BACK_RED",
+          "courtyard_verified": null
+        },
+        {
+          "type": "courtyard_return_step",
+          "page": "page_exploration",
+          "via": "oas_route:I_UI_BACK_YELLOW",
+          "selected": "click:I_UI_BACK_YELLOW",
+          "courtyard_verified": null
+        },
+        {
+          "type": "courtyard_scroll",
+          "page": null,
+          "via": null,
+          "selected": null,
+          "courtyard_verified": null
+        },
+        {
+          "type": "courtyard_return_verified",
+          "page": "page_main",
+          "via": null,
+          "selected": null,
+          "courtyard_verified": true
+        }
+      ],
+      "duration_s": 114.3
+    },
+    "RyouToppa": {
+      "task": "RyouToppa",
+      "run_id": "99502acb",
+      "checked_at": "2026-12-02T13:49:14",
+      "run_status": "finished",
+      "reason": "already_done",
+      "error": null,
+      "actions": 5,
+      "end_page": "page_main",
+      "courtyard_verified": true,
+      "cleanup_state": "courtyard_observed",
+      "cleanup_at_courtyard": true,
+      "cleanup_actions": 0,
+      "esc_exit_battle": 0,
+      "battle_outcomes": [],
+      "battle_auto_recovered": 0,
+      "emulator_launched": false,
+      "game_launched": false,
+      "game_login_entered": false,
+      "action_sources": {
+        "liquid_cfc": 3,
+        "return_to_courtyard": 2,
+        "stop": 1
+      },
+      "teacher_decisions": [],
+      "teacher_distill": {},
+      "courtyard_events": [
+        {
+          "type": "courtyard_scroll",
+          "page": null,
+          "via": null,
+          "selected": null,
+          "courtyard_verified": null
+        },
+        {
+          "type": "courtyard_scroll",
+          "page": null,
+          "via": null,
+          "selected": null,
+          "courtyard_verified": null
+        },
+        {
+          "type": "courtyard_return_started",
+          "page": "page_kekkai_toppa",
+          "via": null,
+          "selected": null,
+          "courtyard_verified": null
+        },
+        {
+          "type": "courtyard_return_step",
+          "page": "page_kekkai_toppa",
+          "via": "oas_route:I_UI_BACK_RED",
+          "selected": "click:I_UI_BACK_RED",
+          "courtyard_verified": null
+        },
+        {
+          "type": "courtyard_return_step",
+          "page": "page_exploration",
+          "via": "oas_route:I_UI_BACK_YELLOW",
+          "selected": "click:I_UI_BACK_YELLOW",
+          "courtyard_verified": null
+        },
+        {
+          "type": "courtyard_scroll",
+          "page": null,
+          "via": null,
+          "selected": null,
+          "courtyard_verified": null
+        },
+        {
+          "type": "courtyard_return_verified",
+          "page": "page_main",
+          "via": null,
+          "selected": null,
+          "courtyard_verified": true
+        }
+      ],
+      "duration_s": 57.2
+    },
+    "Dokan": {
+      "task": "Dokan",
+      "run_id": "abc516ab",
+      "checked_at": "2026-12-02T13:48:16",
+      "run_status": "finished",
+      "reason": "not_open",
+      "error": null,
+      "actions": 4,
+      "end_page": "page_main",
+      "courtyard_verified": true,
+      "cleanup_state": "courtyard_observed",
+      "cleanup_at_courtyard": true,
+      "cleanup_actions": 0,
+      "esc_exit_battle": 0,
+      "battle_outcomes": [],
+      "battle_auto_recovered": 0,
+      "emulator_launched": false,
+      "game_launched": false,
+      "game_login_entered": false,
+      "action_sources": {
+        "liquid_cfc": 2,
+        "prefer_gate": 1,
+        "return_to_courtyard": 1,
+        "stop": 1
+      },
+      "teacher_decisions": [],
+      "teacher_distill": {
+        "task": "Dokan",
+        "verdict_before": "NO_DATA",
+        "small_model_hits": 2,
+        "cfc_hits": 2,
+        "teacher_calls": 1,
+        "teacher_hits": 0,
+        "reference_lookups": 1,
+        "reference_hits": 0,
+        "oas_nav_fallbacks": 0,
+        "verified_teacher_steps": 0,
+        "archived": false
+      },
+      "courtyard_events": [
+        {
+          "type": "courtyard_scroll",
+          "page": null,
+          "via": null,
+          "selected": null,
+          "courtyard_verified": null
+        },
+        {
+          "type": "courtyard_scroll",
+          "page": null,
+          "via": null,
+          "selected": null,
+          "courtyard_verified": null
+        },
+        {
+          "type": "courtyard_return_started",
+          "page": null,
+          "via": null,
+          "selected": null,
+          "courtyard_verified": null
+        },
+        {
+          "type": "courtyard_return_step",
+          "page": null,
+          "via": "safe_back:I_WT_TF_GOTO_MAIN",
+          "selected": "click:I_WT_TF_GOTO_MAIN",
+          "courtyard_verified": null
+        },
+        {
+          "type": "courtyard_scroll",
+          "page": null,
+          "via": null,
+          "selected": null,
+          "courtyard_verified": null
+        },
+        {
+          "type": "courtyard_return_verified",
+          "page": "page_main",
+          "via": null,
+          "selected": null,
+          "courtyard_verified": true
+        }
+      ],
+      "duration_s": 39.3
+    },
+    "CollectiveMissions": {
+      "task": "CollectiveMissions",
+      "run_id": "1428bcc5",
+      "checked_at": "2026-12-02T13:37:47",
+      "run_status": "finished",
+      "reason": "already_done",
+      "error": null,
+      "actions": 7,
+      "end_page": "page_main",
+      "courtyard_verified": true,
+      "cleanup_state": "courtyard_observed",
+      "cleanup_at_courtyard": true,
+      "cleanup_actions": 0,
+      "esc_exit_battle": 0,
+      "battle_outcomes": [],
+      "battle_auto_recovered": 0,
+      "emulator_launched": false,
+      "game_launched": false,
+      "game_login_entered": false,
+      "action_sources": {
+        "liquid_cfc": 3,
+        "oas_code_reference_fallback": 2,
+        "return_to_courtyard": 2,
+        "stop": 1
+      },
+      "teacher_decisions": [
+        {
+          "page": "page_collective_missions",
+          "selected": "click:I_CM_SWITCH",
+          "source": "oas_code_reference_fallback",
+          "model": null
+        },
+        {
+          "page": "page_collective_missions",
+          "selected": "click:I_UI_BACK_RED",
+          "source": "oas_code_reference_fallback",
+          "model": null
+        }
+      ],
+      "teacher_distill": {
+        "task": "CollectiveMissions",
+        "verdict_before": "NO_DATA",
+        "small_model_hits": 3,
+        "cfc_hits": 3,
+        "teacher_calls": 2,
+        "teacher_hits": 0,
+        "reference_lookups": 2,
+        "reference_hits": 2,
+        "oas_nav_fallbacks": 0,
+        "verified_teacher_steps": 2,
+        "archived": true,
+        "archive_snapshot": "snap-auto-teacher-20261202-133743-713130",
+        "expert_log": "F:\\tomoe-ai\\data\\expert_logs\\2026-12-02_tomoe2.txt"
+      },
+      "courtyard_events": [
+        {
+          "type": "courtyard_scroll",
+          "page": null,
+          "via": null,
+          "selected": null,
+          "courtyard_verified": null
+        },
+        {
+          "type": "courtyard_scroll",
+          "page": null,
+          "via": null,
+          "selected": null,
+          "courtyard_verified": null
+        },
+        {
+          "type": "courtyard_return_started",
+          "page": "page_shirin",
+          "via": null,
+          "selected": null,
+          "courtyard_verified": null
+        },
+        {
+          "type": "courtyard_return_step",
+          "page": "page_shirin",
+          "via": "oas_route:I_UI_BACK_YELLOW",
+          "selected": "click:I_UI_BACK_YELLOW",
+          "courtyard_verified": null
+        },
+        {
+          "type": "courtyard_return_step",
+          "page": "page_guild",
+          "via": "oas_route:I_UI_BACK_YELLOW",
+          "selected": "click:I_UI_BACK_YELLOW",
+          "courtyard_verified": null
+        },
+        {
+          "type": "courtyard_scroll",
+          "page": null,
+          "via": null,
+          "selected": null,
+          "courtyard_verified": null
+        },
+        {
+          "type": "courtyard_return_verified",
+          "page": "page_main",
+          "via": null,
+          "selected": null,
+          "courtyard_verified": true
+        }
+      ],
+      "duration_s": 93.3
+    },
+    "Hunt": {
+      "task": "Hunt",
+      "run_id": "25eebfb6",
+      "checked_at": "2026-12-02T13:43:52",
+      "run_status": "finished",
+      "reason": "no_actionable_target_left",
+      "error": null,
+      "actions": 9,
+      "end_page": "page_main",
+      "courtyard_verified": true,
+      "cleanup_state": "courtyard_observed",
+      "cleanup_at_courtyard": true,
+      "cleanup_actions": 0,
+      "esc_exit_battle": 0,
+      "battle_outcomes": [],
+      "battle_auto_recovered": 0,
+      "emulator_launched": false,
+      "game_launched": false,
+      "game_login_entered": false,
+      "action_sources": {
+        "oas_route_fallback": 2,
+        "liquid_cfc": 3,
+        "oas_code_reference_fallback": 2,
+        "prefer_gate": 1,
+        "hard": 1,
+        "return_to_courtyard": 2,
+        "stop": 1
+      },
+      "teacher_decisions": [
+        {
+          "page": "page_shirin",
+          "selected": "click:I_UI_BACK_YELLOW",
+          "source": "oas_route_fallback",
+          "model": null
+        },
+        {
+          "page": "page_guild",
+          "selected": "click:I_UI_BACK_YELLOW",
+          "source": "oas_route_fallback",
+          "model": null
+        },
+        {
+          "page": "page_hunt_kirin",
+          "selected": "click:I_KIRIN_CHALLAGE",
+          "source": "oas_code_reference_fallback",
+          "model": null
+        },
+        {
+          "page": "page_hunt_kirin",
+          "selected": "click:I_KIRIN_CHALLAGE",
+          "source": "oas_code_reference_fallback",
+          "model": null
+        }
+      ],
+      "teacher_distill": {
+        "task": "Hunt",
+        "verdict_before": "THIN",
+        "small_model_hits": 3,
+        "cfc_hits": 3,
+        "teacher_calls": 5,
+        "teacher_hits": 0,
+        "reference_lookups": 5,
+        "reference_hits": 2,
+        "oas_nav_fallbacks": 2,
+        "verified_teacher_steps": 4,
+        "archived": true,
+        "archive_snapshot": "snap-auto-teacher-20261202-134347-272596",
+        "expert_log": "F:\\tomoe-ai\\data\\expert_logs\\2026-12-02_tomoe2.txt"
+      },
+      "courtyard_events": [
+        {
+          "type": "courtyard_scroll",
+          "page": null,
+          "via": null,
+          "selected": null,
+          "courtyard_verified": null
+        },
+        {
+          "type": "courtyard_scroll",
+          "page": null,
+          "via": null,
+          "selected": null,
+          "courtyard_verified": null
+        },
+        {
+          "type": "courtyard_return_started",
+          "page": "page_hunt_kirin",
+          "via": null,
+          "selected": null,
+          "courtyard_verified": null
+        },
+        {
+          "type": "courtyard_return_step",
+          "page": "page_hunt_kirin",
+          "via": "oas_route:I_UI_BACK_YELLOW",
+          "selected": "click:I_UI_BACK_YELLOW",
+          "courtyard_verified": null
+        },
+        {
+          "type": "courtyard_return_step",
+          "page": "page_town",
+          "via": "oas_route:I_TOWN_GOTO_MAIN",
+          "selected": "click:I_TOWN_GOTO_MAIN",
+          "courtyard_verified": null
+        },
+        {
+          "type": "courtyard_scroll",
+          "page": null,
+          "via": null,
+          "selected": null,
+          "courtyard_verified": null
+        },
+        {
+          "type": "courtyard_return_verified",
+          "page": "page_main",
+          "via": null,
+          "selected": null,
+          "courtyard_verified": true
+        }
+      ],
+      "duration_s": 156.5
+    },
+    "AbyssShadows": {
+      "task": "AbyssShadows",
+      "run_id": "0ac69475",
+      "checked_at": "2026-12-02T13:49:55",
+      "run_status": "finished",
+      "reason": "not_open",
+      "error": null,
+      "actions": 4,
+      "end_page": "page_main",
+      "courtyard_verified": true,
+      "cleanup_state": "courtyard_observed",
+      "cleanup_at_courtyard": true,
+      "cleanup_actions": 0,
+      "esc_exit_battle": 0,
+      "battle_outcomes": [],
+      "battle_auto_recovered": 0,
+      "emulator_launched": false,
+      "game_launched": false,
+      "game_login_entered": false,
+      "action_sources": {
+        "liquid_cfc": 2,
+        "return_to_courtyard": 2,
+        "stop": 1
+      },
+      "teacher_decisions": [],
+      "teacher_distill": {},
+      "courtyard_events": [
+        {
+          "type": "courtyard_scroll",
+          "page": null,
+          "via": null,
+          "selected": null,
+          "courtyard_verified": null
+        },
+        {
+          "type": "courtyard_scroll",
+          "page": null,
+          "via": null,
+          "selected": null,
+          "courtyard_verified": null
+        },
+        {
+          "type": "courtyard_return_started",
+          "page": "page_shirin",
+          "via": null,
+          "selected": null,
+          "courtyard_verified": null
+        },
+        {
+          "type": "courtyard_return_step",
+          "page": "page_shirin",
+          "via": "oas_route:I_UI_BACK_YELLOW",
+          "selected": "click:I_UI_BACK_YELLOW",
+          "courtyard_verified": null
+        },
+        {
+          "type": "courtyard_return_step",
+          "page": "page_guild",
+          "via": "oas_route:I_UI_BACK_YELLOW",
+          "selected": "click:I_UI_BACK_YELLOW",
+          "courtyard_verified": null
+        },
+        {
+          "type": "courtyard_scroll",
+          "page": null,
+          "via": null,
+          "selected": null,
+          "courtyard_verified": null
+        },
+        {
+          "type": "courtyard_return_verified",
+          "page": "page_main",
+          "via": null,
+          "selected": null,
+          "courtyard_verified": true
+        }
+      ],
+      "duration_s": 39.2
+    },
+    "GuildBanquet": {
+      "task": "GuildBanquet",
+      "run_id": "5e169d56",
+      "checked_at": "2026-12-02T13:50:33",
+      "run_status": "finished",
+      "reason": "target_checked_returned",
+      "error": null,
+      "actions": 4,
+      "end_page": "page_main",
+      "courtyard_verified": true,
+      "cleanup_state": "courtyard_observed",
+      "cleanup_at_courtyard": true,
+      "cleanup_actions": 0,
+      "esc_exit_battle": 0,
+      "battle_outcomes": [],
+      "battle_auto_recovered": 0,
+      "emulator_launched": false,
+      "game_launched": false,
+      "game_login_entered": false,
+      "action_sources": {
+        "liquid_cfc": 4,
+        "stop": 1
+      },
+      "teacher_decisions": [],
+      "teacher_distill": {},
+      "courtyard_events": [
+        {
+          "type": "courtyard_scroll",
+          "page": null,
+          "via": null,
+          "selected": null,
+          "courtyard_verified": null
+        },
+        {
+          "type": "courtyard_scroll",
+          "page": null,
+          "via": null,
+          "selected": null,
+          "courtyard_verified": null
+        },
+        {
+          "type": "courtyard_scroll",
+          "page": null,
+          "via": null,
+          "selected": null,
+          "courtyard_verified": null
+        },
+        {
+          "type": "courtyard_scroll",
+          "page": null,
+          "via": null,
+          "selected": null,
+          "courtyard_verified": null
+        },
+        {
+          "type": "courtyard_return_verified",
+          "page": "page_main",
+          "via": null,
+          "selected": null,
+          "courtyard_verified": true
+        }
+      ],
+      "duration_s": 36.2
+    },
+    "DemonRetreat": {
+      "task": "DemonRetreat",
+      "run_id": "78e48e87",
+      "checked_at": "2026-12-02T13:51:10",
+      "run_status": "finished",
+      "reason": "not_open",
+      "error": null,
+      "actions": 4,
+      "end_page": "page_main",
+      "courtyard_verified": true,
+      "cleanup_state": "courtyard_observed",
+      "cleanup_at_courtyard": true,
+      "cleanup_actions": 0,
+      "esc_exit_battle": 0,
+      "battle_outcomes": [],
+      "battle_auto_recovered": 0,
+      "emulator_launched": false,
+      "game_launched": false,
+      "game_login_entered": false,
+      "action_sources": {
+        "liquid_cfc": 1,
+        "oas_modal_action": 1,
+        "return_to_courtyard": 2,
+        "stop": 1
+      },
+      "teacher_decisions": [],
+      "teacher_distill": {},
+      "courtyard_events": [
+        {
+          "type": "courtyard_scroll",
+          "page": null,
+          "via": null,
+          "selected": null,
+          "courtyard_verified": null
+        },
+        {
+          "type": "courtyard_scroll",
+          "page": null,
+          "via": null,
+          "selected": null,
+          "courtyard_verified": null
+        },
+        {
+          "type": "courtyard_return_started",
+          "page": "page_shirin",
+          "via": null,
+          "selected": null,
+          "courtyard_verified": null
+        },
+        {
+          "type": "courtyard_return_step",
+          "page": "page_shirin",
+          "via": "oas_route:I_UI_BACK_YELLOW",
+          "selected": "click:I_UI_BACK_YELLOW",
+          "courtyard_verified": null
+        },
+        {
+          "type": "courtyard_return_step",
+          "page": "page_guild",
+          "via": "oas_route:I_UI_BACK_YELLOW",
+          "selected": "click:I_UI_BACK_YELLOW",
+          "courtyard_verified": null
+        },
+        {
+          "type": "courtyard_scroll",
+          "page": null,
+          "via": null,
+          "selected": null,
+          "courtyard_verified": null
+        },
+        {
+          "type": "courtyard_return_verified",
+          "page": "page_main",
+          "via": null,
+          "selected": null,
+          "courtyard_verified": true
+        }
+      ],
+      "duration_s": 36.2
+    },
+    "TrueOrochi": {
+      "task": "TrueOrochi",
+      "run_id": "6aaab4e4",
+      "checked_at": "2026-12-02T16:40:39",
+      "run_status": "finished",
+      "reason": "battle_settled",
+      "error": null,
+      "actions": 10,
+      "end_page": "page_main",
+      "courtyard_verified": true,
+      "cleanup_state": "courtyard_observed",
+      "cleanup_at_courtyard": true,
+      "cleanup_actions": 0,
+      "esc_exit_battle": 0,
+      "battle_outcomes": [
+        "reward",
+        "result",
+        "reward"
+      ],
+      "battle_auto_recovered": 0,
+      "emulator_launched": false,
+      "game_launched": false,
+      "game_login_entered": false,
+      "action_sources": {
+        "prefer_gate": 1,
+        "oas_route_fallback": 1,
+        "liquid_cfc": 2,
+        "battle_prepare_click": 1,
+        "battle_settlement_click": 3,
+        "return_to_courtyard": 2,
+        "stop": 1
+      },
+      "teacher_decisions": [
+        {
+          "page": "page_exploration",
+          "selected": "click:I_EXPLORATION_GOTO_SOUL_ZONE",
+          "source": "oas_route_fallback",
+          "model": null
+        }
+      ],
+      "teacher_distill": {
+        "task": "TrueOrochi",
+        "verdict_before": "NO_DATA",
+        "small_model_hits": 2,
+        "cfc_hits": 2,
+        "teacher_calls": 2,
+        "teacher_hits": 0,
+        "reference_lookups": 2,
+        "reference_hits": 0,
+        "oas_nav_fallbacks": 1,
+        "verified_teacher_steps": 1,
+        "archived": true,
+        "archive_snapshot": "snap-auto-teacher-20261202-164036-685500",
+        "expert_log": "F:\\tomoe-ai\\data\\expert_logs\\2026-12-02_tomoe2.txt"
+      },
+      "courtyard_events": [
+        {
+          "type": "courtyard_scroll",
+          "page": null,
+          "via": null,
+          "selected": null,
+          "courtyard_verified": null
+        },
+        {
+          "type": "courtyard_return_started",
+          "page": "page_orochi",
+          "via": null,
+          "selected": null,
+          "courtyard_verified": null
+        },
+        {
+          "type": "courtyard_return_step",
+          "page": "page_orochi",
+          "via": "oas_route:I_UI_BACK_YELLOW",
+          "selected": "click:I_UI_BACK_YELLOW",
+          "courtyard_verified": null
+        },
+        {
+          "type": "courtyard_return_step",
+          "page": "page_exploration",
+          "via": "oas_route:I_UI_BACK_YELLOW",
+          "selected": "click:I_UI_BACK_YELLOW",
+          "courtyard_verified": null
+        },
+        {
+          "type": "courtyard_scroll",
+          "page": null,
+          "via": null,
+          "selected": null,
+          "courtyard_verified": null
+        },
+        {
+          "type": "courtyard_return_verified",
+          "page": "page_main",
+          "via": null,
+          "selected": null,
+          "courtyard_verified": true
+        }
+      ],
+      "duration_s": 123.4
+    },
+    "WeeklyPurchase": {
+      "task": "WeeklyPurchase",
+      "run_id": "55791d9d",
+      "checked_at": "2026-12-02T18:24:25",
+      "run_status": "finished",
+      "reason": "target_checked_returned",
+      "error": null,
+      "actions": 4,
+      "end_page": "page_main",
+      "courtyard_verified": true,
+      "cleanup_state": "courtyard_observed",
+      "cleanup_at_courtyard": true,
+      "cleanup_actions": 0,
+      "esc_exit_battle": 0,
+      "battle_outcomes": [],
+      "battle_auto_recovered": 0,
+      "emulator_launched": false,
+      "game_launched": false,
+      "game_login_entered": false,
+      "action_sources": {
+        "oas_llm_teacher": 3,
+        "prefer_gate": 1,
+        "stop": 1
+      },
+      "teacher_decisions": [
+        {
+          "page": "page_main",
+          "selected": "click:I_MAIN_GOTO_TRAVEL",
+          "source": "oas_llm_teacher",
+          "model": "kilo/kilo-auto/free"
+        },
+        {
+          "page": "page_travel",
+          "selected": "click:I_TT_ENTER",
+          "source": "oas_llm_teacher",
+          "model": "kilo/kilo-auto/free"
+        },
+        {
+          "page": "page_collective_missions",
+          "selected": "click:I_CM_CLOSE",
+          "source": "oas_llm_teacher",
+          "model": "kilo/kilo-auto/free"
+        }
+      ],
+      "teacher_distill": {
+        "task": "WeeklyPurchase",
+        "verdict_before": "NO_DATA",
+        "small_model_hits": 0,
+        "cfc_hits": 0,
+        "teacher_calls": 4,
+        "teacher_hits": 3,
+        "reference_lookups": 1,
+        "reference_hits": 0,
+        "oas_nav_fallbacks": 0,
+        "verified_teacher_steps": 3,
+        "archived": true,
+        "archive_snapshot": "snap-auto-teacher-20261202-182423-574751",
+        "expert_log": "F:\\tomoe-ai\\data\\expert_logs\\2026-12-02_tomoe2.txt"
+      },
+      "courtyard_events": [
+        {
+          "type": "courtyard_scroll",
+          "page": null,
+          "via": null,
+          "selected": null,
+          "courtyard_verified": null
+        },
+        {
+          "type": "courtyard_scroll",
+          "page": null,
+          "via": null,
+          "selected": null,
+          "courtyard_verified": null
+        },
+        {
+          "type": "courtyard_scroll",
+          "page": null,
+          "via": null,
+          "selected": null,
+          "courtyard_verified": null
+        },
+        {
+          "type": "courtyard_return_verified",
+          "page": "page_main",
+          "via": null,
+          "selected": null,
+          "courtyard_verified": true
+        }
+      ],
+      "duration_s": 123.4
+    },
+    "Secret": {
+      "task": "Secret",
+      "run_id": "f99ae085",
+      "checked_at": "2026-12-02T18:29:02",
+      "run_status": "finished",
+      "reason": "battle_settled",
+      "error": null,
+      "actions": 9,
+      "end_page": "page_main",
+      "courtyard_verified": true,
+      "cleanup_state": "courtyard_observed",
+      "cleanup_at_courtyard": true,
+      "cleanup_actions": 0,
+      "esc_exit_battle": 0,
+      "battle_outcomes": [
+        "win"
+      ],
+      "battle_auto_recovered": 0,
+      "emulator_launched": false,
+      "game_launched": false,
+      "game_login_entered": false,
+      "action_sources": {
+        "liquid_cfc": 3,
+        "reference_llm_fallback": 1,
+        "battle_prepare_click": 1,
+        "battle_settlement_click": 1,
+        "return_to_courtyard": 3,
+        "stop": 1
+      },
+      "teacher_decisions": [
+        {
+          "page": null,
+          "selected": "click:I_SE_FIRE",
+          "source": "reference_llm_fallback",
+          "model": "kilo/baidu/ernie-5.5-flash-preview:free"
+        }
+      ],
+      "teacher_distill": {
+        "task": "Secret",
+        "verdict_before": "NO_DATA",
+        "small_model_hits": 3,
+        "cfc_hits": 3,
+        "teacher_calls": 1,
+        "teacher_hits": 1,
+        "reference_lookups": 1,
+        "reference_hits": 1,
+        "oas_nav_fallbacks": 0,
+        "verified_teacher_steps": 1,
+        "archived": true,
+        "archive_snapshot": "snap-auto-teacher-20261202-182900-035098",
+        "expert_log": "F:\\tomoe-ai\\data\\expert_logs\\2026-12-02_tomoe2.txt"
+      },
+      "courtyard_events": [
+        {
+          "type": "courtyard_scroll",
+          "page": null,
+          "via": null,
+          "selected": null,
+          "courtyard_verified": null
+        },
+        {
+          "type": "courtyard_scroll",
+          "page": null,
+          "via": null,
+          "selected": null,
+          "courtyard_verified": null
+        },
+        {
+          "type": "courtyard_return_started",
+          "page": null,
+          "via": null,
+          "selected": null,
+          "courtyard_verified": null
+        },
+        {
+          "type": "courtyard_return_step",
+          "page": null,
+          "via": "safe_back:I_UI_BACK_BLUE",
+          "selected": "click:I_UI_BACK_BLUE",
+          "courtyard_verified": null
+        },
+        {
+          "type": "courtyard_return_step",
+          "page": "page_secret_zones",
+          "via": "oas_route:I_UI_BACK_YELLOW",
+          "selected": "click:I_UI_BACK_YELLOW",
+          "courtyard_verified": null
+        },
+        {
+          "type": "courtyard_return_step",
+          "page": "page_exploration",
+          "via": "oas_route:I_UI_BACK_YELLOW",
+          "selected": "click:I_UI_BACK_YELLOW",
+          "courtyard_verified": null
+        },
+        {
+          "type": "courtyard_scroll",
+          "page": null,
+          "via": null,
+          "selected": null,
+          "courtyard_verified": null
+        },
+        {
+          "type": "courtyard_return_verified",
+          "page": "page_main",
+          "via": null,
+          "selected": null,
+          "courtyard_verified": true
+        }
+      ],
+      "duration_s": 75.2
+    },
+    "WeeklyTrifles": {
+      "task": "WeeklyTrifles",
+      "run_id": "54d68f8b",
+      "checked_at": "2026-12-02T14:21:30",
+      "run_status": "finished",
+      "reason": "already_done",
+      "error": null,
+      "actions": 2,
+      "end_page": "page_main",
+      "courtyard_verified": true,
+      "cleanup_state": "courtyard_observed",
+      "cleanup_at_courtyard": true,
+      "cleanup_actions": 0,
+      "esc_exit_battle": 0,
+      "battle_outcomes": [],
+      "battle_auto_recovered": 0,
+      "emulator_launched": false,
+      "game_launched": false,
+      "game_login_entered": true,
+      "action_sources": {
+        "battle_settlement_click": 1,
+        "wait": 19,
+        "return_to_courtyard": 1,
+        "stop": 1
+      },
+      "teacher_decisions": [],
+      "teacher_distill": {},
+      "courtyard_events": [
+        {
+          "type": "courtyard_scroll",
+          "page": null,
+          "via": null,
+          "selected": null,
+          "courtyard_verified": null
+        },
+        {
+          "type": "courtyard_return_started",
+          "page": "page_touch_fish",
+          "via": null,
+          "selected": null,
+          "courtyard_verified": null
+        },
+        {
+          "type": "courtyard_return_step",
+          "page": "page_touch_fish",
+          "via": "oas_route:I_WT_TF_GOTO_MAIN",
+          "selected": "click:I_WT_TF_GOTO_MAIN",
+          "courtyard_verified": null
+        },
+        {
+          "type": "courtyard_scroll",
+          "page": null,
+          "via": null,
+          "selected": null,
+          "courtyard_verified": null
+        },
+        {
+          "type": "courtyard_return_verified",
+          "page": "page_main",
+          "via": null,
+          "selected": null,
+          "courtyard_verified": true
+        }
+      ],
+      "duration_s": 246.9
+    },
+    "MysteryShop": {
+      "task": "MysteryShop",
+      "run_id": "dbf6554e",
+      "checked_at": "2026-12-02T18:22:20",
+      "run_status": "finished",
+      "reason": "not_open",
+      "error": null,
+      "actions": 10,
+      "end_page": "page_main",
+      "courtyard_verified": true,
+      "cleanup_state": "courtyard_observed",
+      "cleanup_at_courtyard": true,
+      "cleanup_actions": 0,
+      "esc_exit_battle": 0,
+      "battle_outcomes": [],
+      "battle_auto_recovered": 0,
+      "emulator_launched": false,
+      "game_launched": false,
+      "game_login_entered": false,
+      "action_sources": {
+        "oas_llm_teacher": 1,
+        "oas_modal_action": 3,
+        "reference_llm_fallback": 2,
+        "oas_code_reference_fallback": 1,
+        "prefer_gate": 2,
+        "return_to_courtyard": 1,
+        "stop": 1
+      },
+      "teacher_decisions": [
+        {
+          "page": "page_shikigami_records",
+          "selected": "click:I_DT_COURTYARD_BACK",
+          "source": "oas_llm_teacher",
+          "model": "kilo/kilo-auto/free"
+        },
+        {
+          "page": null,
+          "selected": "click:I_MS_SHARE",
+          "source": "reference_llm_fallback",
+          "model": "kilo/kilo-auto/free"
+        },
+        {
+          "page": null,
+          "selected": "click:I_MS_SHARE",
+          "source": "oas_code_reference_fallback",
+          "model": null
+        },
+        {
+          "page": null,
+          "selected": "click:I_MS_REWARD_3",
+          "source": "reference_llm_fallback",
+          "model": "kilo/stealth/glyph-cluster"
+        }
+      ],
+      "teacher_distill": {
+        "task": "MysteryShop",
+        "verdict_before": "NO_DATA",
+        "small_model_hits": 0,
+        "cfc_hits": 0,
+        "teacher_calls": 6,
+        "teacher_hits": 3,
+        "reference_lookups": 5,
+        "reference_hits": 3,
+        "oas_nav_fallbacks": 0,
+        "verified_teacher_steps": 4,
+        "archived": true,
+        "archive_snapshot": "snap-auto-teacher-20261202-182218-320285",
+        "expert_log": "F:\\tomoe-ai\\data\\expert_logs\\2026-12-02_tomoe2.txt"
+      },
+      "courtyard_events": [
+        {
+          "type": "courtyard_scroll",
+          "page": null,
+          "via": null,
+          "selected": null,
+          "courtyard_verified": null
+        },
+        {
+          "type": "courtyard_scroll",
+          "page": null,
+          "via": null,
+          "selected": null,
+          "courtyard_verified": null
+        },
+        {
+          "type": "courtyard_return_started",
+          "page": "page_mall",
+          "via": null,
+          "selected": null,
+          "courtyard_verified": null
+        },
+        {
+          "type": "courtyard_return_step",
+          "page": "page_mall",
+          "via": "oas_route:I_UI_BACK_YELLOW",
+          "selected": "click:I_UI_BACK_YELLOW",
+          "courtyard_verified": null
+        },
+        {
+          "type": "courtyard_scroll",
+          "page": null,
+          "via": null,
+          "selected": null,
+          "courtyard_verified": null
+        },
+        {
+          "type": "courtyard_return_verified",
+          "page": "page_main",
+          "via": null,
+          "selected": null,
+          "courtyard_verified": true
+        }
+      ],
+      "duration_s": 162.6
+    },
+    "Duel": {
+      "task": "Duel",
+      "run_id": "ef1d3b60",
+      "checked_at": "2026-12-02T18:14:13",
+      "run_status": "finished",
+      "reason": "battle_settled",
+      "error": null,
+      "actions": 9,
+      "end_page": "page_main",
+      "courtyard_verified": true,
+      "cleanup_state": "courtyard_observed",
+      "cleanup_at_courtyard": true,
+      "cleanup_actions": 0,
+      "esc_exit_battle": 0,
+      "battle_outcomes": [
+        "lose",
+        "lose"
+      ],
+      "battle_auto_recovered": 1,
+      "emulator_launched": false,
+      "game_launched": false,
+      "game_login_entered": false,
+      "action_sources": {
+        "liquid_cfc": 2,
+        "oas_llm_teacher": 1,
+        "reference_llm_fallback": 1,
+        "battle_auto_recover": 1,
+        "battle_settlement_click": 2,
+        "return_to_courtyard": 2,
+        "stop": 1
+      },
+      "teacher_decisions": [
+        {
+          "page": "page_duel",
+          "selected": "click:I_D_BATTLE",
+          "source": "oas_llm_teacher",
+          "model": "kilo/kilo-auto/free"
+        },
+        {
+          "page": null,
+          "selected": "click:I_D_AUTO_ENTRY",
+          "source": "reference_llm_fallback",
+          "model": "kilo/kilo-auto/free"
+        }
+      ],
+      "teacher_distill": {
+        "task": "Duel",
+        "verdict_before": "NO_DATA",
+        "small_model_hits": 2,
+        "cfc_hits": 2,
+        "teacher_calls": 2,
+        "teacher_hits": 2,
+        "reference_lookups": 1,
+        "reference_hits": 1,
+        "oas_nav_fallbacks": 0,
+        "verified_teacher_steps": 2,
+        "archived": true,
+        "archive_snapshot": "snap-auto-teacher-20261202-181409-851946",
+        "expert_log": "F:\\tomoe-ai\\data\\expert_logs\\2026-12-02_tomoe2.txt"
+      },
+      "courtyard_events": [
+        {
+          "type": "courtyard_scroll",
+          "page": null,
+          "via": null,
+          "selected": null,
+          "courtyard_verified": null
+        },
+        {
+          "type": "courtyard_scroll",
+          "page": null,
+          "via": null,
+          "selected": null,
+          "courtyard_verified": null
+        },
+        {
+          "type": "courtyard_return_started",
+          "page": "page_duel",
+          "via": null,
+          "selected": null,
+          "courtyard_verified": null
+        },
+        {
+          "type": "courtyard_return_step",
+          "page": "page_duel",
+          "via": "oas_route:I_UI_BACK_YELLOW",
+          "selected": "click:I_UI_BACK_YELLOW",
+          "courtyard_verified": null
+        },
+        {
+          "type": "courtyard_return_step",
+          "page": "page_town",
+          "via": "oas_route:I_TOWN_GOTO_MAIN",
+          "selected": "click:I_TOWN_GOTO_MAIN",
+          "courtyard_verified": null
+        },
+        {
+          "type": "courtyard_scroll",
+          "page": null,
+          "via": null,
+          "selected": null,
+          "courtyard_verified": null
+        },
+        {
+          "type": "courtyard_return_verified",
+          "page": "page_main",
+          "via": null,
+          "selected": null,
+          "courtyard_verified": true
+        }
+      ],
+      "duration_s": 189.7
+    },
+    "Chess": {
+      "task": "Chess",
+      "run_id": "77a3abfe",
+      "checked_at": "2026-12-02T17:52:17",
+      "run_status": "finished",
+      "reason": "time_budget_courtyard_return",
+      "error": null,
+      "actions": 11,
+      "end_page": "page_main",
+      "courtyard_verified": true,
+      "cleanup_state": "courtyard_observed",
+      "cleanup_at_courtyard": true,
+      "cleanup_actions": 0,
+      "esc_exit_battle": 0,
+      "battle_outcomes": [],
+      "battle_auto_recovered": 0,
+      "emulator_launched": false,
+      "game_launched": false,
+      "game_login_entered": false,
+      "action_sources": {
+        "oas_llm_teacher": 2,
+        "oas_code_reference_fallback": 2,
+        "prefer_gate": 4,
+        "wait": 1,
+        "return_to_courtyard": 4,
+        "stop": 1
+      },
+      "teacher_decisions": [
+        {
+          "page": "page_chess_battle",
+          "selected": "click:I_MODE_PREPARE",
+          "source": "oas_llm_teacher",
+          "model": "kilo/nvidia/nemotron-3.5-super-vl:free"
+        },
+        {
+          "page": "page_chess_battle",
+          "selected": "click:I_SELECT_GRIGRI",
+          "source": "oas_llm_teacher",
+          "model": "kilo/nvidia/nemotron-3.5-super-vl:free"
+        },
+        {
+          "page": "page_chess_battle",
+          "selected": "click:I_REFRESH",
+          "source": "oas_code_reference_fallback",
+          "model": null
+        },
+        {
+          "page": "page_chess_battle",
+          "selected": "click:I_REFRESH",
+          "source": "oas_code_reference_fallback",
+          "model": null
+        }
+      ],
+      "teacher_distill": {
+        "task": "Chess",
+        "verdict_before": "NEEDS_WORK",
+        "small_model_hits": 0,
+        "cfc_hits": 0,
+        "teacher_calls": 9,
+        "teacher_hits": 2,
+        "reference_lookups": 7,
+        "reference_hits": 2,
+        "oas_nav_fallbacks": 0,
+        "verified_teacher_steps": 4,
+        "archived": true,
+        "archive_snapshot": "snap-auto-teacher-20261202-175212-375900",
+        "expert_log": "F:\\tomoe-ai\\data\\expert_logs\\2026-12-02_tomoe2.txt"
+      },
+      "courtyard_events": [
+        {
+          "type": "courtyard_scroll",
+          "page": null,
+          "via": null,
+          "selected": null,
+          "courtyard_verified": null
+        },
+        {
+          "type": "courtyard_return_started",
+          "page": "page_chess_battle",
+          "via": null,
+          "selected": null,
+          "courtyard_verified": null
+        },
+        {
+          "type": "courtyard_return_step",
+          "page": "page_chess_battle",
+          "via": "chess_battle_open_exit_dialog",
+          "selected": "click:I_UI_BACK_CIRCLE",
+          "courtyard_verified": null
+        },
+        {
+          "type": "courtyard_return_step",
+          "page": "page_chess_battle",
+          "via": "chess_leave_match_lobby",
+          "selected": "click:I_EXIT_ENSURE_NEW",
+          "courtyard_verified": null
+        },
+        {
+          "type": "courtyard_return_step",
+          "page": "page_chess",
+          "via": "oas_handle_chess_result_page",
+          "selected": null,
+          "courtyard_verified": null
+        },
+        {
+          "type": "courtyard_return_step",
+          "page": "page_chess",
+          "via": "oas_route:I_UI_BACK_YELLOW",
+          "selected": "click:I_UI_BACK_YELLOW",
+          "courtyard_verified": null
+        },
+        {
+          "type": "courtyard_return_step",
+          "page": "page_town",
+          "via": "oas_route:I_TOWN_GOTO_MAIN",
+          "selected": "click:I_TOWN_GOTO_MAIN",
+          "courtyard_verified": null
+        },
+        {
+          "type": "courtyard_scroll",
+          "page": null,
+          "via": null,
+          "selected": null,
+          "courtyard_verified": null
+        },
+        {
+          "type": "courtyard_return_verified",
+          "page": "page_main",
+          "via": null,
+          "selected": null,
+          "courtyard_verified": true
+        }
+      ],
+      "duration_s": 298.0
+    },
+    "DraftDuel": {
+      "task": "DraftDuel",
+      "run_id": "c03e821d",
+      "checked_at": "2026-12-02T17:37:53",
+      "run_status": "finished",
+      "reason": "battle_settled",
+      "error": null,
+      "actions": 6,
+      "end_page": "page_main",
+      "courtyard_verified": true,
+      "cleanup_state": "courtyard_observed",
+      "cleanup_at_courtyard": true,
+      "cleanup_actions": 0,
+      "esc_exit_battle": 0,
+      "battle_outcomes": [
+        "lose"
+      ],
+      "battle_auto_recovered": 0,
+      "emulator_launched": false,
+      "game_launched": false,
+      "game_login_entered": false,
+      "action_sources": {
+        "oas_modal_action": 1,
+        "hard": 1,
+        "battle_settlement_click": 1,
+        "return_to_courtyard": 4,
+        "stop": 1
+      },
+      "teacher_decisions": [],
+      "teacher_distill": {},
+      "courtyard_events": [
+        {
+          "type": "courtyard_scroll",
+          "page": null,
+          "via": null,
+          "selected": null,
+          "courtyard_verified": null
+        },
+        {
+          "type": "courtyard_return_started",
+          "page": "page_draft_duel",
+          "via": null,
+          "selected": null,
+          "courtyard_verified": null
+        },
+        {
+          "type": "courtyard_return_step",
+          "page": "page_draft_duel",
+          "via": "oas_route:I_UI_BACK_YELLOW",
+          "selected": "click:I_UI_BACK_YELLOW",
+          "courtyard_verified": null
+        },
+        {
+          "type": "courtyard_return_step",
+          "page": "page_draft_duel",
+          "via": "oas_route:I_UI_BACK_YELLOW",
+          "selected": "click:I_UI_BACK_YELLOW",
+          "courtyard_verified": null
+        },
+        {
+          "type": "courtyard_return_step",
+          "page": "page_draft_duel",
+          "via": "oas_route:I_UI_BACK_YELLOW",
+          "selected": "click:I_UI_BACK_YELLOW",
+          "courtyard_verified": null
+        },
+        {
+          "type": "courtyard_return_step",
+          "page": "page_town",
+          "via": "oas_route:I_TOWN_GOTO_MAIN",
+          "selected": "click:I_TOWN_GOTO_MAIN",
+          "courtyard_verified": null
+        },
+        {
+          "type": "courtyard_scroll",
+          "page": null,
+          "via": null,
+          "selected": null,
+          "courtyard_verified": null
+        },
+        {
+          "type": "courtyard_return_verified",
+          "page": "page_main",
+          "via": null,
+          "selected": null,
+          "courtyard_verified": true
+        }
+      ],
+      "duration_s": 156.6
+    }
+  },
+  "updated_at": "2026-12-02T18:33:05"
+}

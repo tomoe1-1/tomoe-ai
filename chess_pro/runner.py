@@ -1,0 +1,2344 @@
+"""Live Championship 百鬼棋局 Runner & Multi-Lineup Campaign Controller for tomoe1.
+
+Strictly bound to tomoe1 (127.0.0.1:16384, MuMu VM 0).
+Zero interference with tomoe2 (16448 / VM 2) or frozen models.
+"""
+from __future__ import annotations
+
+import argparse
+from collections import Counter
+from datetime import datetime
+import json
+from pathlib import Path
+import re
+import sys
+import time
+import traceback
+from typing import Callable, Optional
+import urllib.request
+import uuid
+
+import cv2
+import numpy as np
+
+ROOT = Path(__file__).resolve().parents[1]
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+if hasattr(sys.stdout, "reconfigure"):
+    sys.stdout.reconfigure(encoding="utf-8", newline="\n", line_buffering=True)
+
+from chess_pro import AUTO_LINEUP, MATCH_TIME_LIMIT_S
+from chess_pro.brain import BOSS_ROUNDS, ChessBrain
+from chess_pro.catalog import (
+    PLAYBOOKS, UNIT_BY_ROMAJI, choose_opening_playbook, extract_bond_from_badge, get_playbook, preferred_slot_for_unit,
+)
+from chess_pro.device import ALLOWED_INSTANCE, ALLOWED_SERIAL, StopRequested, Tomoe1Device
+from chess_pro.postmortem import record_postmortem
+from chess_pro.vision import (
+    CHESS_START_XY,
+    CLOSE_SPECIFICS_XY,
+    EXPERIENCE_XY,
+    MARKET_TOGGLE_XY,
+    REFRESH_XY,
+    SELL_DROP_XY,
+    SET_POSITIONS,
+    SHOP_SLOTS,
+    ChessObservation,
+    ChessVision,
+    HandCard,
+)
+
+DATA_DIR = ROOT / "data" / "chess_pro"
+SHOTS_DIR = DATA_DIR / "shots"
+S4_TMPL_DIR = DATA_DIR / "s4_templates"
+GAMES_LOG = DATA_DIR / "games.jsonl"
+EVENTS_LOG = DATA_DIR / "events.jsonl"
+LEDGER_PATH = ROOT / "models" / "chess_pro_ledger.json"
+
+DEFAULT_CAMPAIGN = [
+    "arakawa",
+    "mingfu",
+    "haiguo",
+    "hanshuang",
+    "dajiangshan",
+    "pinganjing",
+    "huyao",
+    "liuhuo",
+    "qijiaoshan",
+]
+
+
+def _now_iso() -> str:
+    return datetime.now().isoformat(timespec="seconds")
+
+
+def _append_jsonl(path: Path, row: dict) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with path.open("a", encoding="utf-8") as f:
+        f.write(json.dumps(row, ensure_ascii=False) + "\n")
+
+
+def load_ledger() -> dict:
+    if LEDGER_PATH.is_file():
+        try:
+            return json.loads(LEDGER_PATH.read_text(encoding="utf-8"))
+        except Exception:
+            pass
+    return {
+        "schema_version": 1,
+        "device": ALLOWED_SERIAL,
+        "updated_at": _now_iso(),
+        "total_games": 0,
+        "total_first_places": 0,
+        "lineups_won_first": [],
+        "by_lineup": {},
+        "recent_games": [],
+    }
+
+
+def update_ledger(record: dict) -> dict:
+    ledger = load_ledger()
+    key = record["lineup"]
+    rank = record.get("rank")
+    by_lu = ledger.setdefault("by_lineup", {})
+    entry = by_lu.setdefault(
+        key,
+        {
+            "display_name": get_playbook(key).display_name,
+            "games": 0,
+            "first_places": 0,
+            "top4": 0,
+            "best_rank": None,
+            "ranks": [],
+            "first_place_proofs": [],
+        },
+    )
+    entry["games"] += 1
+    if isinstance(rank, int) and 1 <= rank <= 8:
+        entry["ranks"].append(rank)
+        if entry["best_rank"] is None or rank < entry["best_rank"]:
+            entry["best_rank"] = rank
+        if rank <= 4:
+            entry["top4"] += 1
+        if rank == 1:
+            entry["first_places"] += 1
+            entry["first_place_proofs"].append(
+                {
+                    "game_id": record["game_id"],
+                    "finished_at": record["finished_at"],
+                    "rounds": record.get("max_round"),
+                    "screenshot": record.get("rank_screenshot"),
+                }
+            )
+
+    ledger["total_games"] = int(ledger.get("total_games", 0)) + 1
+    ledger["total_first_places"] = sum(v.get("first_places", 0) for v in by_lu.values())
+    ledger["lineups_won_first"] = sorted(k for k, v in by_lu.items() if v.get("first_places", 0) > 0)
+    recent = ledger.setdefault("recent_games", [])
+    recent.append(
+        {
+            "game_id": record["game_id"],
+            "lineup": key,
+            "display_name": get_playbook(key).display_name,
+            "rank": rank,
+            "max_round": record.get("max_round"),
+            "realm": record.get("realm"),
+            "finished_at": record["finished_at"],
+            "rank_screenshot": record.get("rank_screenshot"),
+        }
+    )
+    ledger["recent_games"] = recent[-80:]
+    ledger["updated_at"] = _now_iso()
+
+    LEDGER_PATH.parent.mkdir(parents=True, exist_ok=True)
+    LEDGER_PATH.write_text(json.dumps(ledger, ensure_ascii=False, indent=2), encoding="utf-8")
+    return ledger
+
+
+def load_top2_cleared_lineups() -> set[str]:
+    """Return all lineup keys that have ALREADY achieved at least 2nd place (rank <= 2) in live games."""
+    cleared: set[str] = set()
+    if not GAMES_LOG.is_file():
+        return cleared
+    try:
+        with GAMES_LOG.open("r", encoding="utf-8") as f:
+            for line in f:
+                line = line.strip()
+                if not line:
+                    continue
+                rec = json.loads(line)
+                lu = rec.get("lineup")
+                rk = rec.get("rank")
+                if lu in PLAYBOOKS and isinstance(rk, int) and 1 <= rk <= 2:
+                    cleared.add(lu)
+    except Exception:
+        pass
+    return cleared
+
+
+class LiveChessRunner:
+    """Real-time championship 百鬼棋局 agent executing on tomoe1."""
+
+    def __init__(
+        self,
+        device: Tomoe1Device,
+        vision: ChessVision,
+        debug_shots: bool = True,
+        *,
+        device_leased: bool = False,
+        target_top2: bool = False,
+    ) -> None:
+        self.device = device
+        self.vision = vision
+        self.debug_shots = bool(debug_shots)
+        self.device_leased = device_leased
+        self.target_top2 = bool(target_top2)
+        self._load_extra_s4_templates()
+        self._stale_slot_misses: Counter[int] = Counter()
+        self._round_state_no: int = -1
+        self._round_touched_slots: set[int] = set()
+        self._round_swaps_done: int = 0
+        self._round_recalls_done: int = 0
+        self._round_board_pop_full: bool = False
+        self._round_bench_recoveries: int = 0
+        self._round_carry_sell_recoveries: int = 0
+        self._round_stripped_slots: set[int] = set()
+        self._slot_soul_bounces: Counter[int] = Counter()
+        self._saved_specifics_shot: bool = False
+        self._round_bounced_equips: dict[str, set[int]] = {}
+        self._round_full_equip_slots: set[int] = set()
+        self._last_hand_shiki: Counter[str] = Counter()
+        self._bought_since_hand: Counter[str] = Counter()
+        self._match_events: list[dict] = []
+        self._active_game_id: str = ""
+        if hasattr(self.device, "on_wanted_invite") and getattr(self.device, "on_wanted_invite", None) is None:
+            self.device.on_wanted_invite = self._on_device_wanted_invite
+
+    def _on_device_wanted_invite(self, row: dict) -> None:
+        ev_name = "accepted_wanted_invite" if row.get("action") == "accept" else "handled_wanted_invite"
+        print(
+            f"[chess_pro] global wanted invite #{row.get('invite_index')}: "
+            f"action={row.get('action')} policy={row.get('policy')} "
+            f"reward={row.get('reward_kind')} xy={row.get('xy')} "
+            f"vanished={row.get('vanished')} replaced={row.get('replaced')}"
+        )
+        if self._active_game_id:
+            self._log_event(
+                self._active_game_id,
+                ev_name,
+                round=max(0, int(self._round_state_no)),
+                action=row.get("action"),
+                policy=row.get("policy"),
+                reward_kind=row.get("reward_kind"),
+                xy=row.get("xy"),
+                vanished=row.get("vanished"),
+                replaced=row.get("replaced"),
+            )
+
+    def _load_extra_s4_templates(self) -> None:
+        if not S4_TMPL_DIR.is_dir():
+            return
+        for png in sorted(S4_TMPL_DIR.glob("store_*.png")):
+            rom = png.stem[len("store_") :]
+            if rom not in self.vision.store_shiki:
+                bgr = cv2.imread(str(png), cv2.IMREAD_COLOR)
+                if bgr is not None:
+                    rgb = cv2.cvtColor(bgr, cv2.COLOR_BGR2RGB)
+                    self.vision.store_shiki[rom] = rgb
+                    g = cv2.cvtColor(rgb, cv2.COLOR_RGB2GRAY)
+                    self.vision.store_shiki_half[rom] = cv2.resize(g, (max(4, g.shape[1] // 2), max(4, g.shape[0] // 2)))
+
+    def _maybe_cache_s4_template(self, rgb: np.ndarray, slot: int, romaji: str) -> None:
+        if romaji in self.vision.store_shiki:
+            return
+        sx, sy, sw, sh = SHOP_SLOTS[slot]
+        # Inner portrait crop (stable across highlights)
+        crop = rgb[sy + 14 : sy + sh - 18, sx + 18 : sx + sw - 18]
+        if crop.size == 0:
+            return
+        S4_TMPL_DIR.mkdir(parents=True, exist_ok=True)
+        out = S4_TMPL_DIR / f"store_{romaji}.png"
+        cv2.imwrite(str(out), cv2.cvtColor(crop, cv2.COLOR_RGB2BGR))
+        self.vision.store_shiki[romaji] = crop.copy()
+        g = cv2.cvtColor(crop, cv2.COLOR_RGB2GRAY)
+        self.vision.store_shiki_half[romaji] = cv2.resize(g, (max(4, g.shape[1] // 2), max(4, g.shape[0] // 2)))
+        if romaji not in self.vision.hand_shiki_left_half:
+            sub = g[: max(8, int(g.shape[0] * 0.82)), :]
+            resized = cv2.resize(sub, (40, max(8, int(sub.shape[0] * 40 / max(1, sub.shape[1])))))
+            lw = max(8, int(40 * 0.65))
+            self.vision.hand_shiki_left_half[romaji] = np.ascontiguousarray(resized[:, :lw])
+
+    def _log_event(self, game_id: str, event: str, **fields) -> None:
+        row = {"ts": _now_iso(), "game_id": game_id, "event": event, **fields}
+        self._match_events.append(row)
+        _append_jsonl(EVENTS_LOG, row)
+
+    # --- Co-op Wanted Invite Handling (OAS FriendInvitation semantics) -------
+
+    def _handle_wanted_invite(
+        self,
+        rgb: np.ndarray,
+        game_id: str = "",
+        round_no: int = 0,
+    ) -> tuple[bool, np.ndarray]:
+        """Accept (or apply configured policy to) any '协助悬赏封印' popup(s) including queued cards."""
+        if not self.vision.is_wanted_invite_open(rgb):
+            return False, rgb
+        try:
+            from standalone.wanted_invite import handle_wanted_invite
+
+            def _on_ev(row: dict) -> None:
+                ev_name = "accepted_wanted_invite" if row.get("action") == "accept" else "handled_wanted_invite"
+                print(
+                    f"[chess_pro] wanted invite #{row.get('invite_index')}: "
+                    f"action={row.get('action')} policy={row.get('policy')} "
+                    f"reward={row.get('reward_kind')} xy={row.get('xy')} "
+                    f"vanished={row.get('vanished')} replaced={row.get('replaced')}"
+                )
+                if game_id:
+                    self._log_event(
+                        game_id,
+                        ev_name,
+                        round=round_no,
+                        action=row.get("action"),
+                        policy=row.get("policy"),
+                        reward_kind=row.get("reward_kind"),
+                        xy=row.get("xy"),
+                        vanished=row.get("vanished"),
+                        replaced=row.get("replaced"),
+                    )
+
+            res = handle_wanted_invite(
+                screenshot_fn=self.device.screenshot,
+                tap_fn=lambda x, y: self.device.tap(x, y, after_s=0.35),
+                initial_image=rgb,
+                input_color="rgb",
+                profile="tomoe1",
+                max_invites=5,
+                verify_timeout_s=2.6,
+                poll_interval_s=0.22,
+                stable_frames=1,
+                allow_ocr=True,
+                ocr_fn=lambda bgr, roi: self.vision.ocr_rec_only(
+                    cv2.cvtColor(bgr, cv2.COLOR_BGR2RGB), roi, min_score=0.40
+                ),
+                on_event=_on_ev,
+            )
+            last_img = res.get("last_image")
+            return bool(res.get("handled")), (last_img if last_img is not None else self.device.screenshot())
+        except Exception:
+            info = self.vision.detect_wanted_invite(rgb)
+            if info.get("present") and info.get("click_xy"):
+                cx, cy = info["click_xy"]
+                self.device.tap(int(cx), int(cy), after_s=0.38)
+                if game_id:
+                    self._log_event(
+                        game_id,
+                        "accepted_wanted_invite" if info.get("action") == "accept" else "handled_wanted_invite",
+                        round=round_no,
+                        action=info.get("action"),
+                        xy=[int(cx), int(cy)],
+                    )
+                return True, self.device.screenshot()
+            return False, rgb
+
+    # --- Shop Open / Close Control -------------------------------------------
+
+    def ensure_shop_state(self, want_open: bool, max_tries: int = 3) -> bool:
+        for _ in range(max_tries):
+            rgb = self.device.screenshot()
+            handled_wi, rgb = self._handle_wanted_invite(rgb)
+            if handled_wi:
+                rgb = self.device.screenshot()
+            if self.vision.is_specifics_open(rgb):
+                self.device.tap(*CLOSE_SPECIFICS_XY, after_s=0.14)
+                rgb = self.device.screenshot()
+            is_open = self.vision.is_shop_open(rgb)
+            if is_open == want_open:
+                return True
+            if self.vision.is_game_over(rgb) or self.vision.is_grigri_visible(rgb):
+                return False
+            # Tap ONCE, then poll up to ~0.85s for slow late-game shop slide animation to settle
+            # BEFORE ever tapping again (prevents double-tapping the shop closed on itself!).
+            self.device.tap(*MARKET_TOGGLE_XY, after_s=0.35)
+            for _poll in range(3):
+                rgb = self.device.screenshot()
+                if self.vision.is_shop_open(rgb) == want_open:
+                    return True
+                if self.vision.is_game_over(rgb) or self.vision.is_grigri_visible(rgb):
+                    return False
+                time.sleep(0.18)
+        rgb = self.device.screenshot()
+        return self.vision.is_shop_open(rgb) == want_open
+
+    # --- Navigation to Lobby & Courtyard -------------------------------------
+
+    def ensure_chess_lobby_or_game(self, timeout_s: float = 90.0) -> str:
+        """Navigate safely from courtyard/town/entertainment/result to Chess lobby or active game."""
+        deadline = time.monotonic() + timeout_s
+        while time.monotonic() < deadline:
+            rgb = self.device.screenshot()
+            handled_wi, rgb = self._handle_wanted_invite(rgb)
+            if handled_wi:
+                continue
+            obs = self.vision.observe(rgb)
+            if obs.screen in ("lobby", "in_game", "grigri", "discover", "hyakki", "realm_vote", "matchmaking"):
+                return obs.screen
+
+            if obs.screen == "game_over":
+                self._dismiss_game_over(rgb)
+                continue
+
+            if obs.screen == "result_rank":
+                self._exit_result_rank(rgb)
+                continue
+
+            # Courtyard -> Town -> Entertainment -> Chess (strictly safe nav templates)
+            for nav_key, roi, thr in (
+                ("page_entertainment_goto_chess", (0, 0, 1280, 720), 0.71),
+                ("page_town_goto_entertainment", (0, 0, 1280, 720), 0.71),
+                ("page_main_goto_town", (0, 0, 1280, 720), 0.71),
+            ):
+                pos = self.vision.appear_ui(rgb, nav_key, roi, thr)
+                if pos is not None:
+                    self.device.tap(*pos, after_s=1.0)
+                    break
+            else:
+                # Check OCR fallback for courtyard/town/settlement/rank-up buttons
+                boxes = self.vision.ocr_boxes(rgb, (0, 0, 1280, 720), min_score=0.65)
+                joined = "".join(t for t, _, _ in boxes)
+                clicked = False
+                # Escape safely back to courtyard if inside Shop / Pavilion sub-menu!
+                if any(k in joined for k in ("热门推荐", "魂玉屋", "皮肤屋", "周边屋", "寄售屋", "神秘商店", "礼包屋", "杂货铺")):
+                    back_pos = (
+                        self.vision.appear_ui(rgb, "page_back_yollow", (0, 0, 220, 160), 0.70)
+                        or self.vision.appear_ui(rgb, "page_back_y", (0, 0, 220, 160), 0.70)
+                    )
+                    if back_pos is not None:
+                        self.device.tap(*back_pos, after_s=1.2)
+                        clicked = True
+                if not clicked:
+                    for kw in ("百鬼棋局", "鼬乐园", "町中", "开始匹配", "返回大厅", "退出"):
+                        for text, _, (x0, y0, x1, y1) in boxes:
+                            if kw in text:
+                                self.device.tap((x0 + x1) // 2, (y0 + y1) // 2, after_s=0.9)
+                                clicked = True
+                                break
+                        if clicked:
+                            break
+                if not clicked and "进入游戏" in joined and ("用户协议" in joined or "遥远之忆" in joined or "隐私政策" in joined):
+                    for text, _, (x0, y0, x1, y1) in boxes:
+                        if "进入游戏" in text:
+                            self.device.tap((x0 + x1) // 2, (y0 + y1) // 2, after_s=2.5)
+                            clicked = True
+                            break
+                # Strictly guard celebration tap so Courtyard marquee ("获得了...") NEVER taps Shop at (640, 610)!
+                in_courtyard = any(k in joined for k in ("探索", "召唤", "阴阳寮", "花合战", "式神录"))
+                if not clicked and not in_courtyard and (
+                    any(
+                        k in joined
+                        for k in (
+                            "初心", "初段", "通艺", "卓绝", "名士", "大名士", "无双",
+                            "段位", "百鬼积分", "/100", "/200", "/300",
+                            "点击空白", "点击任意", "点击继续",
+                        )
+                    )
+                    or re.search(r"\d+/(?:100|200|300)", joined)
+                ):
+                    self.device.tap(640, 500, after_s=1.0)
+                    clicked = True
+                if not clicked:
+                    time.sleep(0.8)
+        rgb = self.device.screenshot()
+        return self.vision.observe(rgb).screen
+
+    def _dismiss_game_over(self, rgb: np.ndarray) -> None:
+        # On game-over banner ("第X名 恭喜大人获得"), click "返回大厅" (468, 616) or matched template
+        boxes = self.vision.ocr_boxes(rgb, (260, 560, 420, 110), min_score=0.65)
+        for text, _, (x0, y0, x1, y1) in boxes:
+            if "返回大厅" in text:
+                self.device.tap((x0 + x1) // 2, (y0 + y1) // 2, after_s=1.2)
+                return
+        pos = (
+            self.vision.appear_ui(rgb, "c_game_over_1", (535, 390, 225, 55), 0.72)
+            or self.vision.appear_ui(rgb, "c_game_over_2", (535, 390, 225, 55), 0.72)
+        )
+        if pos is not None:
+            self.device.tap(*pos, after_s=1.2)
+        else:
+            self.device.tap(468, 616, after_s=1.2)
+
+    def _exit_result_rank(self, rgb: np.ndarray) -> None:
+        # If share overlay (pink X at top-right or 朋友圈/微信 bar) is open, close it first!
+        boxes_bot = self.vision.ocr_boxes(rgb, (160, 650, 960, 70), min_score=0.60)
+        if any(k in t for t, _, _ in boxes_bot for k in ("朋友圈", "微信", "小红书", "存到本地")):
+            self.device.tap(1219, 60, after_s=1.0)
+            rgb = self.device.screenshot()
+        for key, roi in (
+            ("page_chess_rank_goto_lobby", (0, 0, 1280, 720)),
+            ("page_chess_exit_to_lobby", (0, 0, 1280, 720)),
+            ("page_chess_exit_to_lobby_2", (0, 0, 1280, 720)),
+            ("c_back", (0, 0, 1280, 720)),
+            ("page_back_yollow", (0, 0, 220, 160)),
+            ("page_back_y", (0, 0, 220, 160)),
+        ):
+            pos = self.vision.appear_ui(rgb, key, roi, 0.74)
+            if pos is not None:
+                self.device.tap(*pos, after_s=0.9)
+                return
+        # OCR fallback for "返回大厅" / "返回" / "退出" / "确认" / "点击继续"
+        boxes = self.vision.ocr_boxes(rgb, (0, 580, 1280, 140), min_score=0.65)
+        for kw in ("返回大厅", "返回", "退出", "继续", "确定"):
+            for text, _, (x0, y0, x1, y1) in boxes:
+                if kw in text:
+                    self.device.tap((x0 + x1) // 2, (y0 + y1) // 2, after_s=0.9)
+                    return
+        self.device.tap(135, 667, after_s=0.9)
+
+    def wait_until_tomoe1_free(self, timeout_s: float = 1800.0) -> None:
+        """Ensure run_server.py has no active worker on tomoe1 before sending input."""
+        # Ensure we wait until any run_server worker finishes + 5s settle
+        deadline = time.monotonic() + timeout_s
+        warned = False
+        while time.monotonic() < deadline:
+            busy = False
+            try:
+                with urllib.request.urlopen("http://127.0.0.1:22271/tomoe-ai/runs", timeout=2) as r:
+                    data = json.loads(r.read().decode("utf-8", "replace"))
+                    for run in data.get("runs") or []:
+                        if run.get("config") == "tomoe1" and run.get("status") == "running":
+                            busy = True
+                            if not warned:
+                                print(
+                                    f"[chess_pro] Waiting for run_server worker {run.get('id')} "
+                                    f"({run.get('task')}) on tomoe1 to finish..."
+                                )
+                                warned = True
+                            break
+            except Exception:
+                busy = False
+            if not busy:
+                if warned:
+                    time.sleep(5.0)
+                return
+            time.sleep(3.0)
+        raise RuntimeError("Timed out waiting for concurrent run_server worker on tomoe1")
+
+    def return_to_courtyard(self) -> bool:
+        """After settlement, follow the visible lobby → entertainment → town → courtyard route."""
+        last_click_at: dict[str, float] = {}
+        courtyard_frames = 0
+        for _ in range(30):
+            self.device.check_stop()
+            rgb = self.device.screenshot()
+            handled_wi, rgb = self._handle_wanted_invite(rgb)
+            if handled_wi:
+                continue
+            match = self.vision.appear_ui
+            if self.vision.is_lobby(rgb):
+                page = "lobby"
+                back = match(rgb, "ui_ui_back_yellow", (0, 0, 100, 100), 0.78)
+            elif match(rgb, "page_check_entertainment", (151, 18, 102, 40), 0.78):
+                page = "entertainment"
+                back = match(rgb, "ui_ui_back_yellow", (0, 0, 100, 100), 0.78)
+            elif match(rgb, "page_check_town", (765, 98, 402, 96), 0.78):
+                page = "town"
+                back = match(rgb, "page_town_goto_main", (302, 216, 868, 127), 0.78)
+            else:
+                page, back = "unknown", None
+                if (match(rgb, "page_check_main", (49, 98, 1033, 70), 0.90)
+                        or match(rgb, "page_main_scroll_close", (1162, 595, 77, 112), 0.78)
+                        or (match(rgb, "page_main_goto_shikigami_records", (1080, 590, 120, 100), 0.78)
+                            and match(rgb, "page_main_goto_team", (395, 590, 120, 100), 0.78))):
+                    courtyard_frames += 1
+                    if courtyard_frames == 2:
+                        return True
+                    time.sleep(0.25)
+                    continue
+                # Dismiss post-settlement / reward / confirmation overlays safely
+                back = (
+                    match(rgb, "ui_ui_back_yellow", (0, 0, 100, 100), 0.80)
+                    or match(rgb, "ui_ui_back_blue", (0, 0, 120, 120), 0.80)
+                    or match(rgb, "ui_ui_back_red", (1050, 0, 230, 200), 0.80)
+                )
+                if back is not None:
+                    page = "overlay_back"
+            courtyard_frames = 0
+            now = time.monotonic()
+            if back is not None and (now - last_click_at.get(page, 0.0)) >= 2.2:
+                self.device.tap(*back, jitter=0, after_s=1.2)
+                last_click_at[page] = now
+            else:
+                time.sleep(0.6)
+        return False
+
+    # --- Event Resolvers (Grigri, Discover, Hyakki, Realm) -------------------
+
+    def _handle_grigri(self, game_id: str, brain: ChessBrain, rgb: np.ndarray) -> None:
+        # Wait cleanly while Grigri cards finish fly-in / white-flash fade-in animation before OCR!
+        # Require real Chinese titles (>= 2 chars with CJK), never counting mid-animation noise like 'R1'/'7'/'·'!
+        def _valid_grigri_name(nm: str) -> bool:
+            s = str(nm or "").strip()
+            return len(s) >= 2 and any("\u4e00" <= ch <= "\u9fff" for ch in s)
+
+        options = self.vision.scan_grigri(rgb)
+        for _ in range(4):
+            card_bright = float(rgb[360:420, 270:1010].mean())
+            named_cnt = sum(1 for o in options if _valid_grigri_name(o.name))
+            if named_cnt >= 3 and card_bright < 205.0:
+                break
+            if named_cnt >= 2 and card_bright < 185.0:
+                break
+            time.sleep(0.55)
+            rgb2 = self.device.screenshot()
+            if not self.vision.is_grigri_visible(rgb2):
+                return
+            rgb = rgb2
+            options2 = self.vision.scan_grigri(rgb2)
+            if sum(1 for o in options2 if _valid_grigri_name(o.name)) >= named_cnt:
+                options = options2
+        if not options:
+            self.device.tap(643, 270, after_s=0.45)
+            return
+        action, chosen = brain.choose_grigri_action(options)
+        self._log_event(
+            game_id,
+            "grigri_decision",
+            round=brain.round_no,
+            action=action,
+            chosen=chosen.name,
+            options=[{"idx": o.index, "name": o.name, "raw": o.raw_ocr, "ref": o.refresh_left} for o in options],
+        )
+        if action == "refresh":
+            self.device.tap(*chosen.refresh_xy, after_s=0.65)
+            rgb2 = self.device.screenshot()
+            if self.vision.is_grigri_visible(rgb2):
+                options2 = self.vision.scan_grigri(rgb2)
+                if options2:
+                    # Force pick best after refresh (or allow 2nd weak refresh if still available)
+                    act2, chosen2 = brain.choose_grigri_action(options2)
+                    if act2 == "refresh" and chosen2.refresh_left > 0:
+                        self.device.tap(*chosen2.refresh_xy, after_s=0.65)
+                        rgb3 = self.device.screenshot()
+                        if self.vision.is_grigri_visible(rgb3):
+                            options3 = self.vision.scan_grigri(rgb3)
+                            if options3:
+                                _, chosen3 = brain.choose_grigri_action(options3)
+                                self.device.tap(*chosen3.click_xy, after_s=1.15)
+                                brain.record_grigri_picked(chosen3.name)
+                                brain.stats["grigri_picks"] += 1
+                                self._log_event(
+                                    game_id, "grigri_picked", round=brain.round_no, picked=chosen3.name,
+                                    after_refreshes=2, options=[o.name for o in options3],
+                                )
+                                return
+                    self.device.tap(*chosen2.click_xy, after_s=1.15)
+                    brain.record_grigri_picked(chosen2.name)
+                    brain.stats["grigri_picks"] += 1
+                    self._log_event(
+                        game_id, "grigri_picked", round=brain.round_no, picked=chosen2.name,
+                        after_refreshes=1, options=[o.name for o in options2],
+                    )
+                    return
+        self.device.tap(*chosen.click_xy, after_s=1.15)
+        brain.record_grigri_picked(chosen.name)
+        brain.stats["grigri_picks"] += 1
+        self._log_event(
+            game_id, "grigri_picked", round=brain.round_no, picked=chosen.name,
+            after_refreshes=0, options=[o.name for o in options],
+        )
+
+    def _handle_discover_popup(self, game_id: str, brain: ChessBrain, rgb: np.ndarray) -> None:
+        options = self.vision.scan_discover_options(rgb)
+        if not options:
+            self.device.tap(640, 343, after_s=0.35)
+            return
+        best = brain.choose_discover_option(options)
+        self._log_event(
+            game_id,
+            "discover_pick",
+            round=brain.round_no,
+            picked={"idx": best.index, "kind": best.kind, "name": best.name, "display": best.display},
+            options=[{"idx": o.index, "kind": o.kind, "name": o.name, "display": o.display} for o in options],
+        )
+        self.device.tap(*best.click_xy, after_s=0.40)
+        brain.stats["discover_picks"] += 1
+
+    def _use_discover_cards_in_hand(self, game_id: str, brain: ChessBrain, hand_cards: list[HandCard]) -> bool:
+        """Click any '发现御魂/发现纹章/发现式神' cards in hand and make smart 3-choice picks."""
+        acted = False
+        for card in hand_cards:
+            if card.kind != "discover":
+                continue
+            self.device.tap(*card.xy, after_s=0.30)
+            rgb = self.device.screenshot()
+            use_pos = self.vision.appear_ui(rgb, "c_use_soul", (995, 135, 195, 65), 0.72)
+            if use_pos is not None:
+                self.device.tap(*use_pos, after_s=0.45)
+                rgb = self.device.screenshot()
+            if len(self.vision.discover_choices_visible(rgb)) >= 2:
+                self._handle_discover_popup(game_id, brain, rgb)
+                acted = True
+            elif self.vision.is_specifics_open(rgb):
+                self.device.tap(*CLOSE_SPECIFICS_XY, after_s=0.14)
+        return acted
+
+    # --- Board, Deploy, Equip & Cleanup Actions ------------------------------
+
+    def _sync_board_with_observation(self, brain: ChessBrain, obs: ChessObservation) -> set[int]:
+        """Reconcile tracked brain.board with visually observed jade stars (NEVER amnesia-wipe valid units!)."""
+        obs_slots = set(obs.board_stars.keys())
+        if obs_slots:
+            brain.sync_board_stars(obs.board_stars)
+            for slot in list(brain.board.keys()):
+                if slot in obs_slots:
+                    self._stale_slot_misses[slot] = 0
+                else:
+                    self._stale_slot_misses[slot] += 1
+            # Prune phantom ghosts absent from >= 3 consecutive flat board scans (e.g. unit sold or moved)!
+            if len(obs_slots) >= 2:
+                for slot in list(brain.board.keys()):
+                    if self._stale_slot_misses[slot] >= 3:
+                        brain.record_recall(slot)
+                        self._stale_slot_misses[slot] = 0
+            # Also prune if tracked count exceeds max possible board population!
+            max_cap = brain.level + (1 if brain.goldfish_slot else 0)
+            while len(brain.board) > max_cap:
+                stale = max(brain.board.keys(), key=lambda s: (self._stale_slot_misses[s], -brain.board[s].star))
+                if self._stale_slot_misses[stale] < 2:
+                    break
+                brain.record_recall(stale)
+                self._stale_slot_misses[stale] = 0
+
+        return obs_slots | set(brain.board.keys())
+
+    def _reconcile_auto_deploys(
+        self, game_id: str, brain: ChessBrain, obs: ChessObservation, hand_cards: list[HandCard]
+    ) -> None:
+        """Detect units the game auto-deployed at combat start (copy-equivalent hand diff -> new board slots).
+
+        Tracks BOTH unique auto-deploys AND duplicate auto-deploys (`allow_duplicate=True`) so
+        `plan_worker_swap` can immediately replace 0-synergy duplicate units on board!
+        """
+        if not obs.board_stars:
+            return
+        new_slots = [s for s in sorted(obs.board_stars.keys()) if s not in brain.board]
+        if not new_slots:
+            return
+        cur_shiki: Counter[str] = Counter()
+        for c in hand_cards:
+            if c.kind == "shikigami" and c.name:
+                cur_shiki[c.name] += 3 ** (max(1, min(3, getattr(c, "star", 1))) - 1)
+        expected = self._last_hand_shiki + self._bought_since_hand
+        missing_copies = expected - cur_shiki
+        candidates: list[tuple[int, str]] = []
+        for rom, cnt in missing_copies.items():
+            if cnt <= 0:
+                continue
+            already_on = any(bu.romaji == rom for bu in brain.board.values())
+            # Ignore a 2-copy delta on a unit already 2*+ on board (came from merging onto board, not auto-deploy!)
+            if already_on and cnt == 2 and any(bu.romaji == rom and bu.star >= 2 for bu in brain.board.values()):
+                continue
+            n_units = min(len(new_slots), 1 if cnt in (1, 3) else max(1, min(2, int(cnt))))
+            for i in range(n_units):
+                is_dup_cand = 1 if (already_on or i > 0) else 0
+                candidates.append((is_dup_cand, rom))
+        if not candidates:
+            return
+        # Prioritize non-duplicate lineup units first, then auto-deployed duplicates so Tier-0 swap catches them!
+        candidates.sort(
+            key=lambda item: (
+                item[0],
+                0 if item[1] in brain.playbook.unit_map else 1,
+                -(UNIT_BY_ROMAJI[item[1]].cost if item[1] in UNIT_BY_ROMAJI else 1),
+            )
+        )
+        avail = set(new_slots)
+        for _, rom in candidates:
+            if not avail:
+                break
+            plan = brain.playbook.unit_map.get(rom)
+            u = UNIT_BY_ROMAJI.get(rom)
+            want_front = bool(u and u.role in ("front_tank", "front_bruiser"))
+            if plan is not None and plan.position in avail:
+                slot = plan.position
+            else:
+                row_matches = [s for s in sorted(avail) if ((s % 2 == 1) == want_front)]
+                slot = row_matches[0] if row_matches else min(avail)
+            avail.discard(slot)
+            star = obs.board_stars.get(slot, 1)
+            is_worker = not brain.is_lineup_unit(rom)
+            brain.record_deploy(rom, slot, is_worker=is_worker, star=star, allow_duplicate=True)
+            self._log_event(
+                game_id, "auto_deploy_tracked", round=brain.round_no, unit=rom, star=star, slot=slot
+            )
+
+    def _do_board_management(
+        self,
+        game_id: str,
+        brain: ChessBrain,
+        allow_deploy: bool = True,
+        read_bonds: bool = True,
+        pre_shop: bool = False,
+    ) -> list[HandCard]:
+        """With shop closed: discover cards -> deploy/swap -> equip souls/emblems -> sell junk."""
+        if not self.ensure_shop_state(want_open=False):
+            return []
+
+        rgb = self.device.screenshot()
+        handled_wi, rgb = self._handle_wanted_invite(rgb, game_id=game_id, round_no=brain.round_no)
+        if handled_wi:
+            rgb = self.device.screenshot()
+        if self.vision.is_grigri_visible(rgb):
+            self._handle_grigri(game_id, brain, rgb)
+            rgb = self.device.screenshot()
+        if len(self.vision.discover_choices_visible(rgb)) >= 2:
+            self._handle_discover_popup(game_id, brain, rgb)
+            rgb = self.device.screenshot()
+
+        obs = self.vision.observe(rgb, read_hp=True, read_board=allow_deploy, read_bonds=read_bonds)
+        # Wait cleanly while units finish cloud-spawning or boss intro camera settles (e.g. R15 逢魔 / R17 符咒 / R20)
+        if allow_deploy and obs.mode == "备":
+            r_cur = obs.round_no or brain.round_no
+            max_waits = 4 if r_cur in (5, 9, 11, 15, 17, 21) else 3
+            for _ in range(max_waits):
+                need_wait = (
+                    (not obs.board_stars and r_cur >= 2)
+                    or (
+                        obs.remaining_s is not None
+                        and obs.remaining_s >= 22
+                        and len(obs.board_stars) < min(brain.level, max(2, brain.level - 1))
+                    )
+                )
+                if not need_wait:
+                    break
+                time.sleep(0.75)
+                rgb = self.device.screenshot()
+                if self.vision.is_grigri_visible(rgb):
+                    self._handle_grigri(game_id, brain, rgb)
+                    rgb = self.device.screenshot()
+                obs.board_stars = self.vision.read_board_stars(rgb)
+                _, _, rem_now = self.vision.read_round_mode_time(rgb)
+                if rem_now is not None:
+                    obs.remaining_s = rem_now
+        if obs.left_bonds:
+            brain.update_observed_bonds(obs.left_bonds)
+        brain.update_hud(
+            round_no=obs.round_no,
+            gold=obs.gold,
+            level=obs.level,
+            exp_cur=obs.exp_cur,
+            exp_max=obs.exp_max,
+            hp=obs.own_hp,
+            alive_players=obs.alive_players,
+            streak=obs.streak,
+        )
+        # Reset per-round anti-ping-pong locks cleanly on every new round
+        if brain.round_no != self._round_state_no:
+            self._round_state_no = brain.round_no
+            self._round_touched_slots = set()
+            self._round_swaps_done = 0
+            self._round_recalls_done = 0
+            self._round_board_pop_full = False
+            self._round_bench_recoveries = 0
+            self._round_carry_sell_recoveries = 0
+            self._round_stripped_slots = set()
+            self._round_bounced_equips = {}
+            self._round_full_equip_slots = set()
+
+        hand_cards = self.vision.scan_hand(rgb)
+        brain.sync_hand(hand_cards)
+
+        # Reconcile any units the game auto-deployed onto the board since our last hand snapshot!
+        if allow_deploy and obs.mode == "备":
+            self._reconcile_auto_deploys(game_id, brain, obs, hand_cards)
+            self._bought_since_hand.clear()
+
+        # 1. Activate discover cards first so newly gained souls/emblems get equipped immediately!
+        if any(c.kind == "discover" for c in hand_cards):
+            if self._use_discover_cards_in_hand(game_id, brain, hand_cards):
+                rgb = self.device.screenshot()
+                hand_cards = self.vision.scan_hand(rgb)
+                brain.sync_hand(hand_cards)
+
+        if allow_deploy and obs.mode == "备":
+            occupied = self._sync_board_with_observation(brain, obs)
+            # On Boss rounds (R9/R15/R21/R27 逢魔之战), when tilted 3D camera hides jade stars (board_stars empty),
+            # skip blind recalls/swaps and cap deploy/equip bounces so we don't burn prep time!
+            is_boss_tilted = brain.round_no in BOSS_ROUNDS and not obs.board_stars
+
+            # 2a. Recall AT MOST 1 untracked 1* unit per round ONLY when a 3* or 2* core waits in hand!
+            failed_recalls: set[int] = set()
+            while self._round_recalls_done < 1 and not is_boss_tilted:
+                unknown_slots = sorted(
+                    s
+                    for s, st in obs.board_stars.items()
+                    if s not in brain.board
+                    and s not in failed_recalls
+                    and s not in self._round_touched_slots
+                    and st == 1  # NEVER recall an unknown 2* or 3* unit!
+                )
+                waiting_strong = [
+                    c for c in hand_cards
+                    if c.kind == "shikigami"
+                    and (
+                        c.star >= 3
+                        or (
+                            c.star >= 2
+                            and c.name in brain.playbook.unit_map
+                            and max((bu.star for bu in brain.board.values() if bu.romaji == c.name), default=0) < c.star
+                        )
+                    )
+                ]
+                if not (unknown_slots and waiting_strong and len(obs.board_stars) >= brain.level):
+                    break
+                recall_slot = unknown_slots[-1]
+                before_n = len(hand_cards)
+                self.device.press_and_drag(SET_POSITIONS[recall_slot], (640, 625), hold_s=0.18, drag_s=0.30, after_s=0.15)
+                rgb = self.device.screenshot()
+                hand_after = self.vision.scan_hand(rgb, scan_badges=False)
+                stars_after = self.vision.read_board_stars(rgb)
+                if len(hand_after) > before_n or recall_slot not in stars_after:
+                    occupied.discard(recall_slot)
+                    obs.board_stars.pop(recall_slot, None)
+                    self._round_board_pop_full = False
+                    self._round_recalls_done += 1
+                    self._log_event(game_id, "recall_unknown", round=brain.round_no, slot=recall_slot)
+                else:
+                    failed_recalls.add(recall_slot)
+                hand_cards = hand_after
+                brain.sync_hand(hand_cards)
+
+            # 2b. VERIFIED Deploy (reads ground-truth N/M floor population so a full board NEVER spam-bounces!)
+            if (len(occupied) < brain.level or is_boss_tilted) and not self._round_board_pop_full:
+                pop_cur, pop_cap = self.vision.read_board_population(rgb, expected_level=brain.level)
+                if pop_cur is not None and pop_cap is not None:
+                    brain.observed_board_count = max(brain.observed_board_count, pop_cur)
+                    if pop_cur >= pop_cap:
+                        self._round_board_pop_full = True
+            bounced_slots: set[int] = set()
+            consecutive_bounces = 0
+            max_dep_ops = 0 if self._round_board_pop_full else (1 if is_boss_tilted else 6)
+            for _ in range(max_dep_ops):
+                deploys = brain.plan_deployments(
+                    hand_cards,
+                    occupied_slots=occupied,
+                    blocked_slots=bounced_slots | self._round_touched_slots,
+                )
+                if not deploys:
+                    break
+                card, slot, is_worker = deploys[0]
+                before_cnt = sum(1 for c in hand_cards if c.kind == "shikigami" and c.name == card.name)
+                shiki_before = [c for c in hand_cards if c.kind == "shikigami"]
+                before_total = len(shiki_before)
+                before_high_stars = Counter((c.name, c.star) for c in shiki_before if c.star >= 2)
+
+                # Use OAS-proven slower drag (0.22s hold + 0.46s drag) for reliable card pickup!
+                self.device.press_and_drag(card.xy, SET_POSITIONS[slot], hold_s=0.22, drag_s=0.46, after_s=0.18)
+                rgb_after = self.device.screenshot()
+                hand_after = self.vision.scan_hand(rgb_after, scan_badges=False)
+                after_cnt = sum(1 for c in hand_after if c.kind == "shikigami" and c.name == card.name)
+                shiki_after = [c for c in hand_after if c.kind == "shikigami"]
+                after_total = len(shiki_after)
+
+                # If bounced on a non-full board (e.g. 2/3, 4/5, 7/8 after level-up), verify floor population
+                # and retry ONCE with firmer drag at slightly higher card center before declaring board full!
+                if after_cnt >= before_cnt and not is_boss_tilted:
+                    pop_cur2, pop_cap2 = self.vision.read_board_population(rgb_after, expected_level=brain.level)
+                    stars_chk = self.vision.read_board_stars(rgb_after)
+                    truly_full = (
+                        (pop_cur2 is not None and pop_cap2 is not None and pop_cur2 >= pop_cap2)
+                        or len(stars_chk) >= brain.level
+                    )
+                    if not truly_full:
+                        tx_r, ty_r = SET_POSITIONS[slot]
+                        retry_src = (min(1250, card.xy[0] + 6), max(595, card.xy[1] - 10))
+                        self.device.press_and_drag(retry_src, (tx_r, max(120, ty_r - 6)), hold_s=0.25, drag_s=0.50, after_s=0.20)
+                        rgb_after = self.device.screenshot()
+                        hand_after = self.vision.scan_hand(rgb_after, scan_badges=False)
+                        after_cnt = sum(1 for c in hand_after if c.kind == "shikigami" and c.name == card.name)
+                        shiki_after = [c for c in hand_after if c.kind == "shikigami"]
+                        after_total = len(shiki_after)
+
+                if after_cnt < before_cnt:
+                    consecutive_bounces = 0
+                    self._round_touched_slots.add(slot)
+                    if after_total < before_total:
+                        # TRUE deploy into an empty board slot!
+                        brain.record_deploy(card.name, slot, is_worker=is_worker, star=card.star)
+                        occupied.add(slot)
+                        brain.stats["deploys"] += 1
+                        self._log_event(
+                            game_id, "deploy", round=brain.round_no, unit=card.name, star=card.star, slot=slot, is_worker=is_worker
+                        )
+                        hand_cards = hand_after
+                        brain.sync_hand(hand_cards)
+                    else:
+                        # UNINTENDED SWAP onto an already-occupied slot (board is FULL)!
+                        # Identify exact card kicked from board back into hand & purge any stale phantom in brain.board!
+                        self._round_board_pop_full = True
+                        before_all = Counter((c.name, c.star) for c in shiki_before)
+                        after_all = Counter((c.name, c.star) for c in shiki_after)
+                        kicked_all = [
+                            c for c in shiki_after
+                            if after_all[(c.name, c.star)] > before_all[(c.name, c.star)]
+                        ]
+                        for kc in kicked_all:
+                            for sl_k, bu_k in list(brain.board.items()):
+                                if bu_k.romaji == kc.name and bu_k.star <= kc.star:
+                                    brain.record_recall(sl_k)
+                        kicked = [c for c in kicked_all if c.star > card.star]
+                        if kicked:
+                            restore = max(kicked, key=lambda c: c.star)
+                            self.device.press_and_drag(restore.xy, SET_POSITIONS[slot], hold_s=0.20, drag_s=0.34, after_s=0.18)
+                            rgb_undo = self.device.screenshot()
+                            hand_cards = self.vision.scan_hand(rgb_undo, scan_badges=False)
+                            brain.record_deploy(restore.name, slot, is_worker=False, star=restore.star)
+                            occupied.add(slot)
+                            self._log_event(
+                                game_id, "deploy_swap_reverted", round=brain.round_no, restored=restore.name, star=restore.star, slot=slot
+                            )
+                        else:
+                            brain.record_deploy(card.name, slot, is_worker=is_worker, star=card.star)
+                            occupied.add(slot)
+                            brain.stats["deploys"] += 1
+                            self._log_event(
+                                game_id, "deploy_swapped_full", round=brain.round_no, unit=card.name, star=card.star, slot=slot
+                            )
+                            hand_cards = hand_after
+                        brain.sync_hand(hand_cards)
+                        bounced_slots.add(slot)
+                        break
+                else:
+                    # Drag to empty slot bounced during prep -> board population is ALREADY full!
+                    # Immediately mark _round_board_pop_full so we skip empty-slot spam & proceed to worker_swap!
+                    obs.board_stars = self.vision.read_board_stars(rgb_after)
+                    occupied = set(obs.board_stars.keys()) | set(brain.board.keys())
+                    bounced_slots.add(slot)
+                    consecutive_bounces += 1
+                    self._round_board_pop_full = True
+                    brain.observed_board_count = max(brain.observed_board_count, brain.level)
+                    self._log_event(
+                        game_id, "deploy_bounced", round=brain.round_no, unit=card.name, star=card.star, slot=slot
+                    )
+                    hand_cards = hand_after
+                    brain.sync_hand(hand_cards)
+                    break
+
+            # 2c. Controlled, VERIFIED swaps (MAX 2 attempts per prep round; skip on tilted boss camera!)
+            # Uses verified 2-step recall->deploy whenever bench has < 8 cards (frees pop slot first so full-board swaps
+            # NEVER bounce with '已达上阵上限'!), and falls back to direct 1-drag swap only when bench is 8/8 full!
+            for _swap_try in range(0 if is_boss_tilted else 2):
+                if self._round_swaps_done >= 2:
+                    break
+                swap = brain.plan_worker_swap(
+                    hand_cards, observed_stars=obs.board_stars, touched_slots=self._round_touched_slots
+                )
+                if swap is None:
+                    break
+                old_slot, new_card, should_sell_old = swap
+                old_unit = brain.board.get(old_slot)
+
+                # Guard against dragging a phantom slot that is NOT actually present on a flat board scan!
+                if len(obs.board_stars) >= 2 and old_slot not in obs.board_stars and old_slot in brain.board:
+                    brain.record_recall(old_slot)
+                    occupied.discard(old_slot)
+                    self._round_touched_slots.add(old_slot)
+                    continue
+
+                if not should_sell_old and len(hand_cards) >= 8:
+                    # Bench is 8/8 full -> try direct 1-drag atomic swap onto unit center (tx, ty - 16)!
+                    matching = [c for c in hand_cards if c.kind == "shikigami" and c.name == new_card.name]
+                    if not matching:
+                        break
+                    fresh_card = max(matching, key=lambda c: c.star)
+                    before_cnt = len(matching)
+                    tx, ty = SET_POSITIONS[old_slot]
+                    self.device.press_and_drag(fresh_card.xy, (tx, max(120, ty - 16)), hold_s=0.20, drag_s=0.34, after_s=0.18)
+                    rgb_after = self.device.screenshot()
+                    hand_after = self.vision.scan_hand(rgb_after, scan_badges=False)
+                    after_cnt = sum(1 for c in hand_after if c.kind == "shikigami" and c.name == fresh_card.name)
+                    self._round_touched_slots.add(old_slot)
+                    if after_cnt < before_cnt:
+                        brain.record_recall(old_slot)
+                        brain.record_deploy(fresh_card.name, old_slot, is_worker=False, star=fresh_card.star)
+                        occupied.add(old_slot)
+                        self._round_swaps_done += 1
+                        brain.stats["worker_swaps"] += 1
+                        self._log_event(
+                            game_id,
+                            "worker_swap",
+                            round=brain.round_no,
+                            sold=None,
+                            recalled_slot=old_slot,
+                            deployed=fresh_card.name,
+                            star=fresh_card.star,
+                            slot=old_slot,
+                        )
+                    else:
+                        self._log_event(
+                            game_id, "worker_swap_direct_bounced", round=brain.round_no, slot=old_slot, target=fresh_card.name
+                        )
+                    hand_cards = hand_after
+                    brain.sync_hand(hand_cards)
+                    continue
+
+                # Verified 2-step recall (to bench if keeping, or to SELL_DROP_XY if confirmed off-lineup worker) -> deploy!
+                # Matches OAS's proven slower drag (0.46s) + 1 retry at y-14 so units reliably lift off board!
+                before_hand_n = len(hand_cards)
+                before_gold = brain.gold
+                drop_dst = SELL_DROP_XY if should_sell_old else (640, 625)
+                ox, oy = SET_POSITIONS[old_slot]
+                recalled_ok = False
+                stars_after_rec = obs.board_stars
+                hand_after_rec = hand_cards
+                for rec_src in ((ox, oy), (ox, max(120, oy - 14))):
+                    self.device.press_and_drag(rec_src, drop_dst, hold_s=0.22, drag_s=0.46, after_s=0.18)
+                    rgb = self.device.screenshot()
+                    stars_after_rec = self.vision.read_board_stars(rgb)
+                    hand_after_rec = self.vision.scan_hand(rgb, scan_badges=False)
+                    gold_after_rec = self.vision.read_gold(rgb)
+                    if gold_after_rec is not None:
+                        brain.gold = gold_after_rec
+                    recalled_ok = (
+                        (old_slot in obs.board_stars and old_slot not in stars_after_rec)
+                        or (should_sell_old and gold_after_rec is not None and gold_after_rec > before_gold)
+                        or (not should_sell_old and len(hand_after_rec) > before_hand_n)
+                    )
+                    if recalled_ok:
+                        break
+                self._round_touched_slots.add(old_slot)
+                hand_cards = hand_after_rec
+                if not recalled_ok:
+                    self._log_event(
+                        game_id, "worker_swap_recall_bounced", round=brain.round_no, slot=old_slot, target=new_card.name
+                    )
+                    brain.sync_hand(hand_cards)
+                    continue
+
+                brain.record_recall(old_slot)
+                self._slot_soul_bounces.pop(old_slot, None)
+                if should_sell_old and old_unit is not None:
+                    brain.record_sell(old_unit.romaji, star=old_unit.star)
+                occupied.discard(old_slot)
+                obs.board_stars = stars_after_rec
+                obs.board_stars.pop(old_slot, None)
+                self._round_board_pop_full = False
+
+                target_slot = preferred_slot_for_unit(new_card.name, brain.playbook, occupied) or old_slot
+                matching = [c for c in hand_cards if c.kind == "shikigami" and c.name == new_card.name]
+                if not matching:
+                    brain.sync_hand(hand_cards)
+                    break
+                fresh_card = max(matching, key=lambda c: c.star)
+                before_cnt = len(matching)
+                self.device.press_and_drag(fresh_card.xy, SET_POSITIONS[target_slot], hold_s=0.20, drag_s=0.34, after_s=0.16)
+                rgb_after = self.device.screenshot()
+                hand_after = self.vision.scan_hand(rgb_after, scan_badges=False)
+                after_cnt = sum(1 for c in hand_after if c.kind == "shikigami" and c.name == fresh_card.name)
+                deployed_slot = target_slot
+                if after_cnt >= before_cnt and target_slot != old_slot:
+                    matching2 = [c for c in hand_after if c.kind == "shikigami" and c.name == fresh_card.name]
+                    if matching2:
+                        fresh2 = max(matching2, key=lambda c: c.star)
+                        self.device.press_and_drag(fresh2.xy, SET_POSITIONS[old_slot], hold_s=0.20, drag_s=0.34, after_s=0.16)
+                        rgb_after = self.device.screenshot()
+                        hand_after = self.vision.scan_hand(rgb_after, scan_badges=False)
+                        after_cnt = sum(1 for c in hand_after if c.kind == "shikigami" and c.name == fresh_card.name)
+                        deployed_slot = old_slot
+                if after_cnt < before_cnt:
+                    brain.record_deploy(fresh_card.name, deployed_slot, is_worker=False, star=fresh_card.star)
+                    occupied.add(deployed_slot)
+                    self._round_touched_slots.add(deployed_slot)
+                    self._round_swaps_done += 1
+                    brain.stats["worker_swaps"] += 1
+                    self._log_event(
+                        game_id,
+                        "worker_swap",
+                        round=brain.round_no,
+                        sold=(old_unit.romaji if (should_sell_old and old_unit) else None),
+                        recalled_slot=old_slot,
+                        deployed=fresh_card.name,
+                        star=fresh_card.star,
+                        slot=deployed_slot,
+                    )
+                hand_cards = hand_after
+                brain.sync_hand(hand_cards)
+
+            # 2d. Prep-phase Soul Strip ('➖' unequip): reclaim souls off 1-cost/worker fillers (e.g. 管狐/河童/山童)
+            #     so Step 3 immediately transfers them onto 3/4/5-cost cores & 3* carries!
+            #     Runs in BOTH Step A (pre_shop, max 1 donor when rem >= 16s) AND Step C (max 2 donors when rem >= 7s)!
+            strip_max_hand = 6 if pre_shop else 7
+            strip_min_rem = 16 if pre_shop else 7
+            strip_cap = 1 if pre_shop else 2
+            if not is_boss_tilted and len(hand_cards) <= strip_max_hand:
+                strip_slots = [
+                    sl for sl in brain.plan_soul_strips(observed_stars=obs.board_stars)
+                    if sl not in self._round_stripped_slots
+                ]
+                for sl in strip_slots[:strip_cap]:
+                    _, mode_st, rem_st = self.vision.read_round_mode_time(self.device.screenshot())
+                    if mode_st is not None and mode_st != "备":
+                        break
+                    if rem_st is not None and rem_st < strip_min_rem:
+                        break
+                    self._round_stripped_slots.add(sl)
+                    sx_u, sy_u = SET_POSITIONS[sl]
+                    # Tap unit torso first (more reliable than feet); fallback once to feet if panel didn't open
+                    self.device.tap(sx_u, max(120, sy_u - 15), after_s=0.30)
+                    rgb_sp = self.device.screenshot()
+                    if not self.vision.is_specifics_open(rgb_sp):
+                        self.device.tap(sx_u, sy_u, after_s=0.30)
+                        rgb_sp = self.device.screenshot()
+                    if not self.vision.is_specifics_open(rgb_sp):
+                        continue
+                    if self.debug_shots and not self._saved_specifics_shot:
+                        self._saved_specifics_shot = True
+                        self.device.save_screenshot(SHOTS_DIR / f"{game_id}_specifics_r{brain.round_no}_s{sl}.png", rgb_sp)
+                    unit_rom_sp, sp_items = self.vision.read_specifics_souls(rgb_sp)
+                    # Visually ground-truth sync: if specifics reveals a real P1 carry / 3*-chase unit
+                    # (e.g. after mid-game reconnect), update brain.board & NEVER strip souls off our own carry!
+                    if unit_rom_sp and sl in brain.board and brain.board[sl].romaji != unit_rom_sp:
+                        brain.board[sl].romaji = unit_rom_sp
+                        brain.board[sl].is_worker = not brain.is_lineup_unit(unit_rom_sp)
+                    sp_u = UNIT_BY_ROMAJI.get(unit_rom_sp) if unit_rom_sp else None
+                    sp_plan = brain.playbook.unit_map.get(unit_rom_sp) if unit_rom_sp else None
+                    is_protected_carry = bool(
+                        sp_plan is not None
+                        and (sp_plan.chase_3star or (sp_u is not None and sp_u.cost >= 3 and sp_plan.priority == 1))
+                    )
+                    self._log_event(
+                        game_id, "specifics_opened", round=brain.round_no, slot=sl,
+                        unit=(unit_rom_sp or (brain.board[sl].romaji if sl in brain.board else None)),
+                        items=[{"kind": it["kind"], "name": it["name"], "minus_xy": list(it["minus_xy"])} for it in sp_items],
+                    )
+                    # Only strip non-emblem souls off verified low-value donors (never strip a carry or bond emblem!)
+                    strip_targets = [] if is_protected_carry else [it for it in sp_items if it["kind"] == "soul"]
+                    stripped_any = False
+                    for it in reversed(strip_targets):
+                        mx, my = it["minus_xy"]
+                        self.device.tap(mx, my, after_s=0.28)
+                        rgb_sp2 = self.device.screenshot()
+                        _, sp_after = self.vision.read_specifics_souls(rgb_sp2)
+                        if len(sp_after) < len(sp_items):
+                            stripped_any = True
+                            sp_items = sp_after
+                            self._log_event(
+                                game_id, "soul_stripped", round=brain.round_no, slot=sl,
+                                unit=(unit_rom_sp or (brain.board[sl].romaji if sl in brain.board else None)),
+                                soul=it["name"], minus_xy=[mx, my],
+                            )
+                    self.device.tap(*CLOSE_SPECIFICS_XY, after_s=0.16)
+                    # Always sync slot soul ledger with visually verified specifics panel (clears stale '__full_' ghosts!)
+                    rem_names = [it["name"] for it in sp_items]
+                    brain.slot_souls[sl] = rem_names
+                    if sl in brain.board:
+                        brain.board[sl].souls = list(rem_names)
+                    if len(rem_names) < 2:
+                        self._round_full_equip_slots.discard(sl)
+                        self._slot_soul_bounces.pop(sl, None)
+
+            # 3. VERIFIED Equip ALL souls, emblems & protect cards!
+            # CRITICAL: Re-scan hand with scan_badges=True before Step 3 because Step 2a/2b/2c
+            # used scan_badges=False (which would otherwise hide emblems like 冥府纹章 from Step 3!).
+            rgb_pre_eq = self.device.screenshot()
+            hand_cards = self.vision.scan_hand(rgb_pre_eq, scan_badges=True)
+            brain.sync_hand(hand_cards)
+            if not obs.board_stars:
+                obs.board_stars = self.vision.read_board_stars(rgb_pre_eq)
+
+            # Step A (pre_shop=True) caps equip ops & enforces a prep-timer reserve when holding >=16g
+            # so Step B NEVER runs out of time and dies with unspent gold (Step C finishes remaining equips!).
+            max_eq_ops = 5 if (pre_shop and brain.gold >= 16) else 14
+            boss_bounces = 0
+            for eq_idx in range(max_eq_ops):
+                if pre_shop and brain.gold >= 16 and eq_idx >= 1:
+                    _, mode_eq, rem_eq = self.vision.read_round_mode_time(rgb_pre_eq if eq_idx == 0 else rgb_after)
+                    if mode_eq is not None and mode_eq != "备":
+                        break
+                    if rem_eq is not None and rem_eq <= 14:
+                        break
+                merged_excl = {k: (v | self._round_full_equip_slots) for k, v in self._round_bounced_equips.items()}
+                # Also exclude known 2/2 full slots for items not yet in _round_bounced_equips
+                for hc in hand_cards:
+                    if hc.kind in ("soul", "emblem", "protect") and hc.name not in merged_excl:
+                        merged_excl[hc.name] = set(self._round_full_equip_slots)
+                equips = brain.plan_soul_equips(
+                    hand_cards, observed_stars=obs.board_stars, excluded_slots=merged_excl
+                )
+                if not equips:
+                    break
+                card, slot = equips[0]
+                canon_key = (
+                    (extract_bond_from_badge(card.name) or card.name)
+                    if card.kind == "emblem"
+                    else card.name
+                )
+                max_bounces = 8 if card.kind == "emblem" else (1 if card.kind == "protect" else 3)
+                if len(self._round_bounced_equips.get(card.name, set())) >= max_bounces:
+                    self._round_bounced_equips.setdefault(card.name, set()).update(
+                        set(obs.board_stars.keys()) | set(brain.board.keys())
+                    )
+                    continue
+                before_cnt = sum(
+                    1
+                    for c in hand_cards
+                    if c.kind == card.kind
+                    and (((extract_bond_from_badge(c.name) or c.name) if c.kind == "emblem" else c.name) == canon_key)
+                )
+                # Apply verified OAS SOUL_ODD_SET_Y_OFFSET (-5px for front-row odd slots) + OAS-grade 0.44s drag
+                tx, ty = SET_POSITIONS[slot]
+                drop_xy = (tx, ty - 5 if slot % 2 == 1 else ty)
+                self.device.press_and_drag(card.xy, drop_xy, hold_s=0.22, drag_s=0.44, after_s=0.16)
+                rgb_after = self.device.screenshot()
+                # If a Grigri/Discover popup opened mid-drag, handle it cleanly and DO NOT falsely lock slot!
+                if self.vision.is_grigri_visible(rgb_after):
+                    self._handle_grigri(game_id, brain, rgb_after)
+                    rgb_after = self.device.screenshot()
+                    hand_cards = self.vision.scan_hand(rgb_after, scan_badges=True)
+                    brain.sync_hand(hand_cards)
+                    obs.board_stars = self.vision.read_board_stars(rgb_after) or obs.board_stars
+                    continue
+                if self.vision.is_game_over(rgb_after):
+                    break
+                need_badges = any(c.kind in ("emblem", "discover") for c in hand_cards)
+                hand_after = self.vision.scan_hand(rgb_after, scan_badges=need_badges)
+                after_cnt = sum(
+                    1
+                    for c in hand_after
+                    if c.kind == card.kind
+                    and (((extract_bond_from_badge(c.name) or c.name) if c.kind == "emblem" else c.name) == canon_key)
+                )
+                if after_cnt < before_cnt:
+                    if card.kind == "protect":
+                        if slot in brain.board:
+                            brain.board[slot].has_protect = True
+                        brain.mark_slot_protect_ineligible(slot)
+                        brain.protect_equipped_once = True
+                    else:
+                        brain.record_soul_equipped(slot, card.name, is_emblem=(card.kind == "emblem"))
+                    brain.stats["equips"] += 1
+                    self._log_event(
+                        game_id, "equip", round=brain.round_no, kind=card.kind, item=card.name, slot=slot
+                    )
+                else:
+                    self._round_bounced_equips.setdefault(card.name, set()).add(slot)
+                    if card.kind == "soul":
+                        # Always skip this slot for the rest of THIS round so remaining souls equip onto other units!
+                        self._round_full_equip_slots.add(slot)
+                    # Persist full/ineligible status whenever unit is confirmed present (either before or after drag)!
+                    stars_now = self.vision.read_board_stars(rgb_after)
+                    slot_confirmed_present = (slot in stars_now) or (slot in obs.board_stars)
+                    if slot_confirmed_present:
+                        if card.kind == "soul":
+                            self._slot_soul_bounces[slot] += 1
+                            bu_here = brain.board.get(slot)
+                            u_here = UNIT_BY_ROMAJI.get(bu_here.romaji) if bu_here else None
+                            real_eq_cnt = sum(1 for s in brain.slot_souls.get(slot, []) if not s.startswith("__full_"))
+                            is_high_carry_slot = bool(bu_here and (bu_here.star >= 3 or (u_here and u_here.cost >= 4)))
+                            # Never permanently lock a 0-soul 4/5-cost carry or 3* after ONE drag slip!
+                            if (not is_high_carry_slot) or real_eq_cnt >= 1 or self._slot_soul_bounces[slot] >= 2:
+                                brain.mark_slot_equips_full(slot)
+                        elif card.kind == "emblem":
+                            brain.mark_slot_emblem_ineligible(slot, card.name)
+                        elif card.kind == "protect":
+                            brain.mark_slot_protect_ineligible(slot)
+                            if len(brain.slot_protect_ineligible) >= 2:
+                                brain.protect_equipped_once = True
+                    elif len(stars_now) >= 2 and slot in brain.board:
+                        # Board is flat and visible, yet this tracked slot has no unit -> purge phantom ghost!
+                        brain.record_recall(slot)
+                    self._log_event(
+                        game_id, "equip_bounced", round=brain.round_no, kind=card.kind, item=card.name, slot=slot
+                    )
+                    if is_boss_tilted:
+                        boss_bounces += 1
+                        if boss_bounces >= 1:
+                            hand_cards = hand_after
+                            brain.sync_hand(hand_cards)
+                            break
+                hand_cards = hand_after
+                brain.sync_hand(hand_cards)
+
+        # 4. Bench cleanup (verified long drag to EXPERIENCE_XY; clears 14/10 chest overflow cleanly!)
+        failed_sells: Counter[str] = Counter()
+        max_sell_ops = 10 if len(hand_cards) >= 10 else 6
+        for _ in range(max_sell_ops):
+            sells = [c for c in brain.plan_bench_sells(hand_cards, urgent=len(hand_cards) >= 7) if failed_sells[c.name] < 2]
+            if not sells:
+                break
+            card = sells[0]
+            before_cnt = sum(1 for c in hand_cards if c.kind == "shikigami" and c.name == card.name)
+            self.device.press_and_drag(card.xy, EXPERIENCE_XY, hold_s=0.24, drag_s=0.46, after_s=0.18)
+            rgb = self.device.screenshot()
+            if self.vision.is_specifics_open(rgb):
+                self.device.tap(*CLOSE_SPECIFICS_XY, after_s=0.14)
+                rgb = self.device.screenshot()
+            hand_after = self.vision.scan_hand(rgb, scan_badges=False)
+            after_cnt = sum(1 for c in hand_after if c.kind == "shikigami" and c.name == card.name)
+            if after_cnt < before_cnt:
+                brain.record_sell(card.name, star=card.star)
+                brain.stats["sells"] += 1
+                self._log_event(game_id, "sell", round=brain.round_no, unit=card.name)
+            else:
+                failed_sells[card.name] += 1
+            hand_cards = hand_after
+            brain.sync_hand(hand_cards)
+            g_now = self.vision.read_gold(rgb)
+            if g_now is not None:
+                brain.gold = g_now
+
+        # 5. 卡利息卖卡: if gold is 1-3 short of 10g interest tier (e.g. 19/29/39/49), sell expendable bench card!
+        for _ in range(2):
+            int_sells = [c for c in brain.plan_interest_sells(hand_cards) if failed_sells[c.name] < 2]
+            if not int_sells:
+                break
+            card = int_sells[0]
+            before_cnt = sum(1 for c in hand_cards if c.kind == "shikigami" and c.name == card.name)
+            self.device.press_and_drag(card.xy, EXPERIENCE_XY, hold_s=0.24, drag_s=0.46, after_s=0.18)
+            rgb = self.device.screenshot()
+            if self.vision.is_specifics_open(rgb):
+                self.device.tap(*CLOSE_SPECIFICS_XY, after_s=0.14)
+                rgb = self.device.screenshot()
+            hand_after = self.vision.scan_hand(rgb, scan_badges=False)
+            after_cnt = sum(1 for c in hand_after if c.kind == "shikigami" and c.name == card.name)
+            if after_cnt < before_cnt:
+                brain.record_sell(card.name, star=card.star)
+                brain.stats["interest_sells"] += 1
+                self._log_event(
+                    game_id, "interest_sell", round=brain.round_no, unit=card.name, gold_before=brain.gold
+                )
+            else:
+                failed_sells[card.name] += 1
+            hand_cards = hand_after
+            brain.sync_hand(hand_cards)
+            g_now = self.vision.read_gold(rgb)
+            if g_now is not None:
+                brain.gold = g_now
+
+        self._last_hand_shiki = Counter()
+        for c in hand_cards:
+            if c.kind == "shikigami" and c.name:
+                self._last_hand_shiki[c.name] += 3 ** (max(1, min(3, getattr(c, "star", 1))) - 1)
+        return hand_cards
+
+    # --- Fast Shopping & Economy Loop ----------------------------------------
+
+    def _do_shop_and_economy(
+        self,
+        game_id: str,
+        brain: ChessBrain,
+        phase_mode: str = "备",
+        min_rem_s: int = 5,
+        hand_size_est: int = 0,
+    ) -> int:
+        """Open shop, buy all targets, level/refresh dynamically until done or timer low."""
+        if not self.ensure_shop_state(want_open=True):
+            return 0
+
+        actions_done = 0
+        if phase_mode == "备":
+            max_steps = 60 if (brain.hp <= 26 or brain.round_no >= 24) else 42
+        else:
+            max_steps = 24 if (brain.hp <= 36 or brain.round_no >= 22 or brain.gold >= 56) else 10
+        last_attempted_buys: set[tuple[int, Optional[str]]] = set()
+        last_refresh_sig: Optional[set[tuple[int, Optional[str]]]] = None
+        same_shop_refreshes = 0
+        bought_from_this_shop = 0
+        last_spend_gold: Optional[int] = None
+        last_spend_round: Optional[int] = None
+        for _ in range(max_steps):
+            rgb = self.device.screenshot()
+            handled_wi, rgb = self._handle_wanted_invite(rgb, game_id=game_id, round_no=brain.round_no)
+            if handled_wi:
+                continue
+            if self.vision.is_game_over(rgb) or self.vision.is_grigri_visible(rgb):
+                break
+            if not self.vision.is_shop_open(rgb):
+                break
+
+            rno, mode, rem = self.vision.read_round_mode_time(rgb)
+            gold = self.vision.read_gold(rgb)
+            lv = self.vision.read_level(rgb)
+            ecur, emax = self.vision.read_exp(rgb)
+            free_ref = self.vision.read_free_refresh(rgb)
+
+            # STALE-HUD ANTI-DOUBLE-SPEND GUARD: after tapping EXP or buying cards, MuMu's gold counter
+            # can take ~0.35-0.55s to finish animating down. If same-round OCR still reports higher gold
+            # than our post-spend balance, wait briefly and re-read so we NEVER double-tap past 50g!
+            if (
+                last_spend_gold is not None
+                and last_spend_round is not None
+                and (rno is None or rno == last_spend_round)
+                and gold is not None
+                and gold > last_spend_gold
+            ):
+                time.sleep(0.28)
+                rgb2 = self.device.screenshot()
+                if self.vision.is_shop_open(rgb2):
+                    rgb = rgb2
+                    rno2, mode2, rem2 = self.vision.read_round_mode_time(rgb)
+                    if rno2 is not None:
+                        rno = rno2
+                    if mode2 is not None:
+                        mode = mode2
+                    if rem2 is not None:
+                        rem = rem2
+                    gold2 = self.vision.read_gold(rgb)
+                    lv2 = self.vision.read_level(rgb)
+                    ecur2, emax2 = self.vision.read_exp(rgb)
+                    free_ref = self.vision.read_free_refresh(rgb)
+                    if lv2 is not None:
+                        lv = lv2
+                    if ecur2 is not None:
+                        ecur = ecur2
+                    if emax2 is not None:
+                        emax = emax2
+                    if gold2 is not None:
+                        gold = gold2
+                if (rno is None or rno == last_spend_round) and gold is not None and gold > last_spend_gold:
+                    gold = last_spend_gold
+            last_spend_gold = None
+            last_spend_round = None
+
+            brain.update_hud(round_no=rno, gold=gold, level=lv, exp_cur=ecur, exp_max=emax, in_shop=True)
+
+            if mode is not None and mode != phase_mode:
+                break
+            if rem is not None and rem <= min_rem_s:
+                break
+
+            shop = self.vision.scan_shop(rgb, ocr_unknowns=True)
+            # ANTI-ROLL-PAST GUARD: if fewer than 3 cards recognized and we haven't bought 3+ from this shop,
+            # cards may still be finishing flip animation — wait 0.45s and re-scan BEFORE ever clicking refresh!
+            if len(shop) + bought_from_this_shop < 4:
+                time.sleep(0.45)
+                rgb = self.device.screenshot()
+                if self.vision.is_shop_open(rgb):
+                    shop2 = self.vision.scan_shop(rgb, ocr_unknowns=True)
+                    if len(shop2) >= len(shop):
+                        shop = shop2
+
+            for sc in shop:
+                if sc.source == "ocr_name" and sc.romaji:
+                    self._maybe_cache_s4_template(rgb, sc.slot, sc.romaji)
+
+            # Detect full bench (same slot+unit failed to purchase on previous iteration) -> revert ledger & exit shop!
+            cur_shop_sig = {(c.slot, c.romaji) for c in shop}
+            if last_refresh_sig is not None:
+                if cur_shop_sig == last_refresh_sig:
+                    same_shop_refreshes += 1
+                    if same_shop_refreshes >= 2:
+                        self._log_event(game_id, "shop_unchanged_break", round=brain.round_no, gold=brain.gold)
+                        break
+                else:
+                    same_shop_refreshes = 0
+                    last_refresh_sig = None
+
+            failed_buys = last_attempted_buys & cur_shop_sig
+            if failed_buys:
+                for _, f_rom in failed_buys:
+                    if f_rom:
+                        brain.record_sell(f_rom, star=1)
+                        self._bought_since_hand[f_rom] = max(0, self._bought_since_hand[f_rom] - 1)
+                self._log_event(game_id, "shop_bench_full_break", round=brain.round_no)
+                # Auto-recover up to TWICE per prep round if enough time remains: free bench space & reopen shop!
+                if phase_mode == "备" and self._round_bench_recoveries < 2 and (rem is None or rem >= 8):
+                    self._round_bench_recoveries += 1
+                    cleaned_hand = self._do_board_management(game_id, brain, allow_deploy=False, read_bonds=False)
+                    hand_size_est = len(cleaned_hand)
+                    if len(cleaned_hand) < 8 and self.ensure_shop_state(want_open=True):
+                        last_attempted_buys = set()
+                        continue
+                break
+
+            # STEP 1 (v69): LEVEL UP (升阶) FIRST — BEFORE ordinary shop buys AND BEFORE refreshing!
+            # Investing excess gold above 50g into EXP first (a) strictly protects the 50g max-interest line
+            # and (b) unlocks higher-level 4/5-cost shop odds before any free/paid refresh!
+            # Leveling does NOT clear the 5 cards currently shown in the shop; only defer leveling if
+            # a rare low-gold urgent hit (instant 2*/3* merge or 4/5-cost P1 carry) would become unaffordable!
+            econ_lv = brain.decide_economy_action(free_refresh=0)
+            if econ_lv == "level_up":
+                exp_cost = brain.exp_click_cost
+                strict_int = (not brain.no_interest_realm) and brain.round_no <= 20 and brain.hp > 42
+                exp_needed = max(0, brain.exp_max - brain.exp_cur)
+                clicks_needed = (exp_needed + 3) // 4 if exp_needed > 0 else 1
+                eff_reserve = brain.level_up_floor(clicks_needed)
+                will_finish_burst = clicks_needed <= 12 and (brain.gold - clicks_needed * exp_cost >= eff_reserve)
+                eff_cap = brain.max_interest_gold if brain.hp >= 62 else min(50, brain.max_interest_gold)
+                # Partial EXP clicks while healthy MUST NEVER dip below eff_cap (50g)!
+                burst_floor = eff_reserve if will_finish_burst else (
+                    eff_reserve if (brain.gold_reserve() < eff_cap or (brain.level == 8 and brain.round_no >= 21)) else eff_cap
+                )
+                # When this click is ONLY partial EXP (won't finish a level this turn!), reserve enough
+                # above-50g excess to buy wanted core cards ALREADY sitting in the current shop so
+                # partial EXP never starves our R08-R16 board to 1x 2* while still holding >= 50g!
+                partial_shop_reserve = 0
+                if not will_finish_burst and burst_floor >= eff_cap:
+                    want_buys_now = brain.pick_shop_buys(shop, hand_size=hand_size_est)
+                    if want_buys_now:
+                        partial_shop_reserve = sum(c.price for c in want_buys_now)
+                eff_burst_floor = burst_floor + partial_shop_reserve
+                max_burst = clicks_needed if will_finish_burst else 5
+                planned_clicks = min(max_burst, max(0, (brain.gold - eff_burst_floor) // exp_cost))
+                if planned_clicks > 0:
+                    planned_cost = planned_clicks * exp_cost
+                    has_urgent_gold_conflict = False
+                    for sc in shop:
+                        if sc.price <= brain.gold and (brain.gold - planned_cost) < sc.price:
+                            sc_copies = min(8, brain.copies_owned(sc.romaji)) if sc.romaji else 0
+                            sc_merges = bool(getattr(sc, "is_merge_glow", False)) or sc_copies in (2, 5, 8)
+                            if (hand_size_est < 8 or sc_merges) and brain.is_interest_exempt_buy(
+                                sc, sc_copies, hand_size=hand_size_est
+                            ) and brain.score_shop_card(sc, hand_size=hand_size_est) >= 120.0:
+                                has_urgent_gold_conflict = True
+                                break
+                    if not has_urgent_gold_conflict:
+                        burst = 0
+                        leveled_now = False
+                        while burst < max_burst and brain.gold >= eff_burst_floor + exp_cost and brain.level < brain.playbook.final_level:
+                            will_level = (brain.exp_cur + 4) >= brain.exp_max
+                            if (
+                                strict_int
+                                and not will_finish_burst
+                                and not will_level
+                                and burst_floor >= eff_cap
+                                and brain.interest_for_gold(brain.gold - exp_cost) < brain.interest_for_gold(brain.gold)
+                            ):
+                                break
+                            self.device.tap(*EXPERIENCE_XY, after_s=0.14)
+                            brain.gold = max(0, brain.gold - exp_cost)
+                            brain.exp_cur += 4
+                            actions_done += 1
+                            burst += 1
+                            brain.stats["level_ups"] += 1
+                            if will_level:
+                                leveled_now = True
+                                self._round_board_pop_full = False
+                                break
+                        if burst > 0:
+                            self._log_event(
+                                game_id,
+                                "level_up",
+                                round=brain.round_no,
+                                clicks=burst,
+                                gold=brain.gold,
+                                level=brain.level,
+                                hp=brain.hp,
+                            )
+                            last_spend_gold = brain.gold
+                            last_spend_round = brain.round_no
+                            # Wait for MuMu HUD gold/exp/level animation to settle before next OCR read!
+                            time.sleep(0.50 if leveled_now else 0.38)
+                            continue
+
+            # STEP 2: Buy qualifying cards from the current shop (post-level-up, honoring 50g interest line)
+            buys = brain.pick_shop_buys(shop, hand_size=hand_size_est)
+            if buys:
+                last_refresh_sig = None
+                same_shop_refreshes = 0
+                last_attempted_buys = {(c.slot, c.romaji) for c in buys}
+                for card in buys:
+                    merges = bool(getattr(card, "is_merge_glow", False)) or bool(
+                        card.romaji and brain.copies_owned(card.romaji) in (2, 5, 8)
+                    )
+                    self.device.tap(*card.click_xy, after_s=0.14)
+                    brain.gold = max(0, brain.gold - card.price)
+                    brain.record_buy(card.romaji)
+                    if card.romaji:
+                        self._bought_since_hand[card.romaji] += 1
+                    # Merging 3 copies shrinks hand by >= 1 slot instead of inflating hand_size_est to 8!
+                    if merges:
+                        hand_size_est = max(0, hand_size_est - 1)
+                    else:
+                        hand_size_est += 1
+                    bought_from_this_shop += 1
+                    actions_done += 1
+                    brain.stats["buys"] += 1
+                    self._log_event(
+                        game_id,
+                        "buy",
+                        round=brain.round_no,
+                        unit=card.romaji or card.name,
+                        price=card.price,
+                        slot=card.slot,
+                        gold_after=brain.gold,
+                    )
+                last_spend_gold = brain.gold
+                last_spend_round = brain.round_no
+                time.sleep(0.26)
+                continue  # Re-scan after buys for updated gold/stars/free refresh
+            last_attempted_buys = set()
+
+            # STEP 3: Sell-to-buy rescue: if a 4/5-cost main_dps carry (e.g. 葛叶/言灵) is in shop and we're short 1-6g,
+            # close shop, sell expendable low-value bench fillers (e.g. 妖狐/御馔津/挂件), reopen shop and BUY IT!
+            if (
+                phase_mode == "备"
+                and self._round_carry_sell_recoveries < 1
+                and (rem is None or rem >= 9)
+                and any(c.price > brain.gold for c in shop)
+            ):
+                # Peek hand quickly by closing shop only if an unaffordable high-priority carry exists
+                probe_dummy = [HandCard("shikigami", "kanihime", "蟹姬", (200, 630), (170, 560, 60, 110), 0.99, star=1)]
+                has_unaffordable_carry = any(
+                    c.price > brain.gold
+                    and c.price - brain.gold <= 6
+                    and c.romaji
+                    and brain.playbook.unit_map.get(c.romaji) is not None
+                    and brain.playbook.unit_map[c.romaji].priority == 1
+                    and UNIT_BY_ROMAJI.get(c.romaji) is not None
+                    and UNIT_BY_ROMAJI[c.romaji].cost >= 4
+                    and brain.copies_owned(c.romaji) < 3
+                    for c in shop
+                )
+                if has_unaffordable_carry and self.ensure_shop_state(want_open=False):
+                    rgb_h = self.device.screenshot()
+                    cur_hand = self.vision.scan_hand(rgb_h, scan_badges=False)
+                    brain.sync_hand(cur_hand)
+                    plan_stb = brain.plan_sell_for_shop_carry(shop, cur_hand)
+                    if plan_stb is not None:
+                        target_carry, to_sell = plan_stb
+                        self._round_carry_sell_recoveries += 1
+                        for scard in to_sell:
+                            g_before_s = brain.gold
+                            self.device.press_and_drag(scard.xy, EXPERIENCE_XY, hold_s=0.24, drag_s=0.46, after_s=0.18)
+                            rgb_s = self.device.screenshot()
+                            g_s = self.vision.read_gold(rgb_s)
+                            if g_s is not None and g_s > g_before_s:
+                                brain.gold = g_s
+                                brain.record_sell(scard.name, star=scard.star)
+                                brain.stats["sells"] += 1
+                                self._log_event(
+                                    game_id, "sell_for_carry", round=brain.round_no,
+                                    sold=scard.name, target=target_carry.romaji, gold_after=brain.gold,
+                                )
+                        hand_size_est = max(0, len(cur_hand) - len(to_sell))
+                    if self.ensure_shop_state(want_open=True):
+                        if plan_stb is not None:
+                            continue
+
+            # STEP 4: Free/Paid Refresh (ONLY AFTER leveling up and buying everything wanted in current shop!)
+            econ = brain.decide_economy_action(free_refresh=free_ref)
+            if econ in ("free_refresh", "refresh"):
+                # NEVER pay 2g to roll past core cards when estimated hand is full (>= 8)!
+                # First try clearing/deploying/equipping bench space during prep; if still >= 8, stop rolling!
+                if econ == "refresh" and hand_size_est >= 8:
+                    if phase_mode == "备" and self._round_bench_recoveries < 2 and (rem is None or rem >= 8):
+                        self._round_bench_recoveries += 1
+                        cleaned_hand = self._do_board_management(game_id, brain, allow_deploy=True, read_bonds=False)
+                        hand_size_est = len(cleaned_hand)
+                        if len(cleaned_hand) < 8 and self.ensure_shop_state(want_open=True):
+                            continue
+                    # Even at 8/8 full bench, during desperate endgame/survival (hp <= 22 or R >= 24) with
+                    # 1-away merges waiting, KEEP ROLLING for instant 2*/3* merges (merges shrink bench instead of overflowing)!
+                    can_merge_roll = bool(
+                        (brain.hp <= 22 or brain.round_no >= 24)
+                        and brain.near_upgrade_units()
+                    )
+                    if not can_merge_roll:
+                        self._log_event(game_id, "shop_bench_full_no_roll", round=brain.round_no, gold=brain.gold)
+                        break
+                # Wait 0.65s after refresh tap so all 5 shop cards 100% finish flip animation before scanning!
+                self._log_event(
+                    game_id,
+                    econ,
+                    round=brain.round_no,
+                    gold=brain.gold,
+                    level=brain.level,
+                    hp=brain.hp,
+                    shop_seen=[c.romaji or c.name for c in shop],
+                )
+                self.device.tap(*REFRESH_XY, after_s=0.65)
+                last_refresh_sig = cur_shop_sig
+                if econ == "refresh":
+                    brain.refreshes_this_round += 1
+                    brain.gold = max(0, brain.gold - 2)
+                    last_spend_gold = brain.gold
+                    last_spend_round = brain.round_no
+                bought_from_this_shop = 0
+                actions_done += 1
+                brain.stats[econ] += 1
+            else:
+                break
+
+        return actions_done
+
+    # --- Full Single-Game Driver ---------------------------------------------
+
+    def _choose_opening_lineup(self, game_id: str, brain: ChessBrain, rgb: np.ndarray) -> str:
+        owned = [unit.romaji for unit in brain.board.values()]
+        owned.extend(card.name for card in self.vision.scan_hand(rgb, scan_badges=False)
+                     if card.kind == "shikigami")
+        # Detect auto-deployed free 5-cost legendaries (e.g. 香行域 R1 大岳丸/荒川之主/平将门) from left sidebar!
+        unique_bond_to_unit = {
+            "海国少主": "ootakemaru",
+            "荒川之主": "arakawa_no_nushi",
+            "冥府之主": "enma",
+            "狩日将军": "taira_no_masakado",
+            "九尾妖狐": "kuzu_no_ha",
+            "雪巫女": "yuki_gozen",
+            "鬼王": "shuten_douji",
+            "森林王者": "hiromori_shikaotoko",
+        }
+        left_bonds = self.vision.read_left_bonds(rgb)
+        opening_board_5costs: list[str] = []
+        for ub, rom in unique_bond_to_unit.items():
+            if left_bonds.get(ub, 0) >= 1 and rom not in owned:
+                owned.append(rom)
+                opening_board_5costs.append(rom)
+        if left_bonds.get("六道", 0) >= 1:
+            if left_bonds.get("鬼火", 0) >= 1 and "kotodama" not in owned:
+                owned.append("kotodama")
+                opening_board_5costs.append("kotodama")
+            elif left_bonds.get("遗念", 0) >= 1 and "tsukuyomi" not in owned:
+                owned.append("tsukuyomi")
+                opening_board_5costs.append("tsukuyomi")
+        # Immediately register auto-deployed R1 free 5-cost (e.g. 香行域 平将门/大岳丸) on brain.board
+        # so we equip BiS souls on it AND never break 6-bond later by swapping in a duplicate!
+        if opening_board_5costs:
+            r1_stars = self.vision.read_board_stars(rgb)
+            open_r1_slots = [s for s in sorted(r1_stars.keys()) if s not in brain.board]
+            for rom in opening_board_5costs:
+                brain.owned_copies_ledger[rom] = max(1, brain.owned_copies_ledger[rom])
+                if open_r1_slots:
+                    sl = open_r1_slots.pop(0)
+                    brain.record_deploy(rom, sl, is_worker=False, star=r1_stars.get(sl, 1))
+                    self._log_event(game_id, "auto_deploy_tracked", round=brain.round_no, unit=rom, star=r1_stars.get(sl, 1), slot=sl)
+        affordable = []
+        if self.ensure_shop_state(want_open=True, max_tries=1):
+            shop_frame = self.device.screenshot()
+            gold = self.vision.read_gold(shop_frame)
+            affordable = [
+                card.romaji for card in self.vision.scan_shop(shop_frame)
+                if card.romaji and card.price > 0 and (gold is None or card.price <= gold)
+            ]
+        if self.target_top2:
+            excl = load_top2_cleared_lineups()
+            if len(excl) >= len(PLAYBOOKS):
+                excl = set(load_ledger().get("lineups_won_first", []))
+        else:
+            excl = set(load_ledger().get("lineups_won_first", []))
+        brain.playbook = choose_opening_playbook(owned, affordable, exclude_lineups=excl)
+        lineup = brain.playbook.key
+        self._log_event(game_id, "lineup_selected", lineup=lineup, round=brain.round_no,
+                        owned=owned, affordable=affordable, excluded=sorted(excl))
+        return lineup
+
+    def play_single_game(
+        self,
+        lineup_key: str,
+        use_recommended_badge: bool = False,
+        policy_mode: str = "hybrid",
+        max_duration_s: float = MATCH_TIME_LIMIT_S,
+        *,
+        on_lineup_selected: Optional[Callable[[str], None]] = None,
+    ) -> dict:
+        """Play one complete 百鬼棋局 match from lobby to verified rank settlement."""
+        game_id = f"{datetime.now().strftime('%Y%m%d_%H%M%S')}_{lineup_key}_{uuid.uuid4().hex[:6]}"
+        brain = ChessBrain(
+            lineup_key=lineup_key,
+            use_recommended_badge=use_recommended_badge,
+            policy_mode=policy_mode,
+        )
+        started_at = _now_iso()
+        t0 = time.monotonic()
+        self._stale_slot_misses.clear()
+        self._round_state_no = -1
+        self._round_touched_slots = set()
+        self._round_swaps_done = 0
+        self._round_recalls_done = 0
+        self._round_board_pop_full = False
+        self._round_bench_recoveries = 0
+        self._round_carry_sell_recoveries = 0
+        self._round_stripped_slots = set()
+        self._slot_soul_bounces.clear()
+        self._saved_specifics_shot = False
+        self._round_bounced_equips = {}
+        self._round_full_equip_slots = set()
+        self._last_hand_shiki.clear()
+        self._bought_since_hand.clear()
+        self._match_events = []
+        self._active_game_id = game_id
+
+        active_mode = brain.policy_mode if brain.policy_net.loaded else "rule"
+        print(
+            f"[chess_pro] === Starting match {game_id} | lineup={lineup_key} ({brain.playbook.display_name}) "
+            f"| policy={active_mode} ==="
+        )
+        if not self.device_leased:
+            self.wait_until_tomoe1_free()
+        lineup_pending = lineup_key == AUTO_LINEUP
+        if not lineup_pending and on_lineup_selected is not None:
+            on_lineup_selected(brain.playbook.key)
+        self._log_event(
+            game_id, "game_start", lineup=lineup_key,
+            display="AI 自动选择" if lineup_pending else brain.playbook.display_name, policy_mode=active_mode,
+        )
+
+        screen = self.ensure_chess_lobby_or_game()
+        match_screens = {"in_game", "grigri", "discover", "hyakki", "realm_vote", "matchmaking"}
+        match_seen = screen in match_screens
+        if self.device_leased and not match_seen and screen != "lobby":
+            raise RuntimeError("chess_lobby_unavailable: 未能进入百鬼棋局，请确认游戏已登录且画面可操作")
+        if screen == "lobby":
+            rgb = self.device.screenshot()
+            start_pos = self.vision.appear_ui(rgb, "c_chess_start", (1140, 575, 105, 105), 0.72) or CHESS_START_XY
+            self.device.tap(*start_pos, after_s=1.2)
+            self._log_event(game_id, "clicked_start")
+
+        realm_voted = False
+        realm_detected = False
+        last_prep_round = 0
+        last_battle_shop_round = 0
+        max_round = 1
+        final_rank: Optional[int] = None
+        rank_shot_path: Optional[str] = None
+        last_shot_round = 0
+        idle_unknowns = 0
+
+        while time.monotonic() - t0 < max_duration_s:
+            rgb = self.device.screenshot()
+            handled_wi, rgb = self._handle_wanted_invite(rgb, game_id=game_id, round_no=brain.round_no)
+            if handled_wi:
+                continue
+            obs = self.vision.observe(rgb, read_hp=False, read_board=False)
+            match_seen = match_seen or obs.screen in match_screens
+
+            if obs.specifics_open:
+                self.device.tap(*CLOSE_SPECIFICS_XY, after_s=0.14)
+                continue
+
+            if obs.screen == "in_game" and self.vision.is_leave_confirm_open(rgb):
+                self.device.tap(525, 442, after_s=0.35)
+                self._log_event(game_id, "dismissed_leave_confirm")
+                continue
+
+            # 1. Game Over / Result Settlement
+            if obs.screen == "game_over":
+                if not match_seen:
+                    # Dismiss leftover result screen from previous match instead of logging a phantom duplicate!
+                    leave_pos = self.vision.appear_ui(rgb, "c_chess_leave", (550, 560, 260, 110), 0.72) or CHESS_LEAVE_XY
+                    self.device.tap(*leave_pos, after_s=1.2)
+                    continue
+                rank = obs.game_over_rank or self.vision.read_game_over_rank(rgb)
+                if rank is None:
+                    # Wait briefly for big calligraphy "第X名" banner to finish fading in!
+                    time.sleep(0.75)
+                    rgb = self.device.screenshot()
+                    rank = self.vision.read_game_over_rank(rgb)
+                if rank is not None:
+                    final_rank = rank
+                shot = SHOTS_DIR / f"{game_id}_gameover_rank{final_rank}.png"
+                self.device.save_screenshot(shot, rgb)
+                rank_shot_path = str(shot)
+                print(f"[chess_pro] GAME OVER detected! rank={final_rank} shot={shot}")
+                self._dismiss_game_over(rgb)
+                time.sleep(1.2)
+                # Also capture result_rank screen for double confirmation
+                rgb2 = self.device.screenshot()
+                if final_rank is None:
+                    final_rank = self.vision.read_game_over_rank(rgb2)
+                if self.vision.is_result_rank(rgb2):
+                    shot2 = SHOTS_DIR / f"{game_id}_result_rank{final_rank}.png"
+                    self.device.save_screenshot(shot2, rgb2)
+                    if rank_shot_path is None:
+                        rank_shot_path = str(shot2)
+                    self._exit_result_rank(rgb2)
+                self.ensure_chess_lobby_or_game(timeout_s=22.0)
+                break
+
+            if obs.screen == "result_rank":
+                if final_rank is None:
+                    final_rank = self.vision.read_game_over_rank(rgb)
+                if final_rank is None:
+                    time.sleep(0.75)
+                    rgb = self.device.screenshot()
+                    final_rank = self.vision.read_game_over_rank(rgb)
+                shot = SHOTS_DIR / f"{game_id}_result_rank{final_rank}.png"
+                self.device.save_screenshot(shot, rgb)
+                rank_shot_path = str(shot)
+                print(f"[chess_pro] RESULT RANK detected! rank={final_rank} shot={shot}")
+                self._exit_result_rank(rgb)
+                if final_rank is None:
+                    # Calligraphy banner ("第一名/第三名") can miss OCR; read crisp leaderboard rank right after tapping!
+                    time.sleep(1.3)
+                    rgb2 = self.device.screenshot()
+                    r2 = self.vision.read_game_over_rank(rgb2)
+                    if r2 is not None:
+                        final_rank = r2
+                        shot2 = SHOTS_DIR / f"{game_id}_leaderboard_rank{final_rank}.png"
+                        self.device.save_screenshot(shot2, rgb2)
+                        rank_shot_path = str(shot2)
+                        print(f"[chess_pro] LEADERBOARD RANK confirmed! rank={final_rank} shot={shot2}")
+                self.ensure_chess_lobby_or_game(timeout_s=22.0)
+                break
+
+            if obs.screen == "lobby":
+                # If we already played rounds and landed back in lobby, game finished!
+                if max_round >= 4 or (self.device_leased and match_seen):
+                    print(f"[chess_pro] Returned to lobby after round {max_round}, rank={final_rank}")
+                    break
+                # Still in lobby (e.g. match didn't start yet)
+                start_pos = self.vision.appear_ui(rgb, "c_chess_start", (1140, 575, 105, 105), 0.72) or CHESS_START_XY
+                self.device.tap(*start_pos, after_s=1.5)
+                continue
+
+            if obs.screen == "matchmaking":
+                time.sleep(0.8)
+                continue
+
+            # 2. Realm Vote
+            if obs.screen == "realm_vote":
+                if not realm_voted:
+                    opts = self.vision.scan_realm_vote(rgb)
+                    if opts:
+                        vote = brain.choose_realm_vote(opts)
+                        if vote:
+                            rname, rxy = vote
+                            self.device.tap(*rxy, after_s=0.5)
+                            realm_voted = True
+                            self._log_event(game_id, "realm_vote", voted=rname, options=list(opts.keys()))
+                            if self.debug_shots:
+                                self.device.save_screenshot(SHOTS_DIR / f"{game_id}_realm_vote.png", rgb)
+                time.sleep(0.6)
+                continue
+
+            # 3. Grigri & Discover popups
+            if obs.screen == "grigri":
+                if self.debug_shots:
+                    self.device.save_screenshot(SHOTS_DIR / f"{game_id}_grigri_r{brain.round_no}.png", rgb)
+                self._handle_grigri(game_id, brain, rgb)
+                continue
+
+            if obs.screen == "discover":
+                self._handle_discover_popup(game_id, brain, rgb)
+                continue
+
+            # 4. Hyakki Draft ('鬼' — R6/R12/R18/R24/R30 bean-throwing)
+            if obs.screen == "hyakki":
+                if obs.round_no:
+                    max_round = max(max_round, obs.round_no)
+                    brain.update_hud(round_no=obs.round_no)
+                our_turn, loot = self.vision.scan_hyakki(rgb)
+                if our_turn:
+                    if loot:
+                        best = brain.choose_hyakki_loot(loot)
+                        if best:
+                            # Rapid 2-tap bean burst so moving targets get hit cleanly before walking off!
+                            bx, by = best["xy"]
+                            self.device.tap(bx, by, after_s=0.14)
+                            self.device.tap(bx, by, after_s=0.22)
+                            brain.stats["hyakki_picks"] += 1
+                            self._log_event(game_id, "hyakki_pick", round=brain.round_no, picked=best)
+                    elif obs.remaining_s is not None and obs.remaining_s <= 6:
+                        # Emergency center grab if OCR missed loot text
+                        self.device.tap(540, 440, after_s=0.30)
+                time.sleep(0.18)
+                continue
+
+            # 5. Main In-Game Loop ('备' / '战' / '待')
+            if obs.screen == "in_game":
+                idle_unknowns = 0
+                if obs.round_no:
+                    max_round = max(max_round, obs.round_no)
+                brain.update_hud(
+                    round_no=obs.round_no,
+                    gold=obs.gold,
+                    level=obs.level,
+                    exp_cur=obs.exp_cur,
+                    exp_max=obs.exp_max,
+                )
+
+                # Detect confirmed realm during R1-R3
+                if not realm_detected and (obs.round_no is None or obs.round_no <= 3):
+                    conf_realm = self.vision.detect_confirmed_realm(rgb)
+                    if conf_realm:
+                        brain.set_realm(conf_realm)
+                        realm_detected = True
+                        self._log_event(
+                            game_id, "realm_confirmed", realm=conf_realm, no_interest=brain.no_interest_realm
+                        )
+                        print(f"[chess_pro] Confirmed realm: {conf_realm} (no_interest={brain.no_interest_realm})")
+
+                # Periodic milestone debug screenshots
+                if self.debug_shots and brain.round_no in (1, 5, 11, 15, 20, 25) and brain.round_no != last_shot_round:
+                    last_shot_round = brain.round_no
+                    self.device.save_screenshot(SHOTS_DIR / f"{game_id}_r{brain.round_no}.png", rgb)
+
+                if obs.mode == "备":
+                    if lineup_pending:
+                        if obs.remaining_s is not None and obs.remaining_s <= 5:
+                            time.sleep(0.25)
+                            continue
+                        lineup_key = self._choose_opening_lineup(game_id, brain, rgb)
+                        lineup_pending = False
+                        if on_lineup_selected is not None:
+                            on_lineup_selected(lineup_key)
+                    cur_r = obs.round_no or brain.round_no
+                    is_new_prep = cur_r != last_prep_round
+                    if is_new_prep:
+                        last_prep_round = cur_r
+                        # Step A: Board management, discover cards, initial deploy & bounded soul equips
+                        # Skip heavy read_left_bonds & cap equip ops in Step A so Step B has maximum prep time to level/roll!
+                        hand = self._do_board_management(game_id, brain, allow_deploy=True, read_bonds=False, pre_shop=True)
+                        # Step B: Open shop -> buy + dynamic economy (level / refresh / ALL-IN)
+                        bought_or_rolled = self._do_shop_and_economy(
+                            game_id, brain, phase_mode="备", min_rem_s=4, hand_size_est=len(hand)
+                        )
+                        # Step C: Final deploy, worker swap, soul equip & bench cleanup before combat!
+                        if bought_or_rolled > 0 or len(brain.board) < brain.level:
+                            self._do_board_management(game_id, brain, allow_deploy=True, read_bonds=True)
+                        else:
+                            self.ensure_shop_state(want_open=False)
+                            rgb_fin = self.device.screenshot()
+                            lb = self.vision.read_left_bonds(rgb_fin)
+                            if lb:
+                                brain.update_observed_bonds(lb)
+                        s = brain.board_strength_summary()
+                        bonds_str = " ".join(
+                            f"{b}={c}" for b, c in sorted(brain.active_bond_counts().items(), key=lambda x: -x[1])[:4]
+                        )
+                        p1st = int(round(brain.predict_win_prob() * 100.0))
+                        print(
+                            f"[chess_pro] R{brain.round_no:02d} prep done | Lv{brain.level} "
+                            f"G={brain.gold}/{brain.max_interest_gold} HP={brain.hp} "
+                            f"streak={brain.streak:+d} alive={brain.alive_players} "
+                            f"board={s['n_units']}({s['n_2star']}x2*,{s['n_3star']}x3*) "
+                            f"P1st={p1st}% [{bonds_str}]"
+                        )
+                    else:
+                        # Prep already completed for this round — NEVER loop board deploy/swap repeatedly!
+                        time.sleep(0.55)
+                    continue
+
+                if obs.mode == "战":
+                    if lineup_pending:
+                        time.sleep(0.55)
+                        continue
+                    cur_r = obs.round_no or brain.round_no
+                    if cur_r != last_battle_shop_round and (obs.remaining_s is None or obs.remaining_s >= 8):
+                        last_battle_shop_round = cur_r
+                        # Clean bench first if needed, then buy targets & close shop cleanly!
+                        hand_battle = self._do_board_management(game_id, brain, allow_deploy=False)
+                        self._do_shop_and_economy(
+                            game_id, brain, phase_mode="战", min_rem_s=6, hand_size_est=len(hand_battle)
+                        )
+                        self.ensure_shop_state(want_open=False)
+                    time.sleep(0.55)
+                    continue
+
+                time.sleep(0.45)
+                continue
+
+            # Unknown transitional frame (loading screen / animation / rank-up celebration)
+            idle_unknowns += 1
+            if idle_unknowns >= 10 and idle_unknowns % 6 == 0:
+                pos = self.vision.appear_ui(rgb, "c_use_soul", (995, 135, 195, 65), 0.72)
+                if pos is not None:
+                    self.device.tap(*pos, after_s=0.4)
+                else:
+                    boxes = self.vision.ocr_boxes(rgb, (160, 350, 960, 360), min_score=0.65)
+                    joined = "".join(t for t, _, _ in boxes)
+                    in_courtyard = any(k in joined for k in ("探索", "召唤", "阴阳寮", "花合战", "式神录"))
+                    if not in_courtyard and any(
+                        k in joined
+                        for k in (
+                            "初心", "初段", "通艺", "卓绝", "名士", "大名士", "无双",
+                            "段位", "百鬼积分", "/100", "/200", "/300",
+                            "点击", "返回大厅", "继续",
+                        )
+                    ):
+                        self.device.tap(640, 500, after_s=1.0)
+            time.sleep(0.5)
+
+        duration_s = round(time.monotonic() - t0, 1)
+        summary = brain.board_strength_summary()
+        record = {
+            "game_id": game_id,
+            "started_at": started_at,
+            "finished_at": _now_iso(),
+            "duration_s": duration_s,
+            "lineup": None if lineup_pending else lineup_key,
+            "display_name": None if lineup_pending else brain.playbook.display_name,
+            "realm": brain.realm,
+            "no_interest_realm": brain.no_interest_realm,
+            "rank": final_rank,
+            "max_round": max_round,
+            "final_level": brain.level,
+            "final_gold": brain.gold,
+            "final_hp": brain.hp,
+            "board_summary": summary,
+            "board_units": [
+                {"slot": s, "romaji": u.romaji, "star": u.star, "souls": u.souls}
+                for s, u in sorted(brain.board.items())
+            ],
+            "stats": dict(brain.stats),
+            "rank_screenshot": rank_shot_path,
+        }
+        if not lineup_pending:
+            postmortem_summary = None
+            if final_rank != 1:
+                try:
+                    pm = record_postmortem(record, self._match_events)
+                    if pm is not None:
+                        pm_metrics = pm.get("metrics") or {}
+                        postmortem_summary = {
+                            "findings": [f["code"] for f in (pm.get("findings") or [])[:5]],
+                            "top_actions": (pm.get("top_actions") or [])[:3],
+                            "deploy_bounce_rate": pm_metrics.get("deploy_bounce_rate"),
+                            "equip_bounce_rate": pm_metrics.get("equip_bounce_rate"),
+                            "est_wasted_prep_s": pm_metrics.get("est_wasted_prep_s"),
+                        }
+                        record["postmortem"] = postmortem_summary
+                        top_titles = "；".join(f["title"] for f in (pm.get("findings") or [])[:3]) or "无显著硬伤"
+                        print(
+                            f"[chess_pro] [自动复盘] rank={final_rank} 未登顶 | 问题={top_titles} "
+                            f"| 报告已写入 models/chess_pro_postmortem_latest.md"
+                        )
+                except Exception as pm_exc:  # noqa: BLE001
+                    print(f"[chess_pro] [自动复盘] 生成失败: {pm_exc}")
+            _append_jsonl(GAMES_LOG, record)
+            ledger = update_ledger(record)
+            print(
+                f"[chess_pro] === Match {game_id} finished | lineup={lineup_key} rank={final_rank} "
+                f"R{max_round} Lv{brain.level} {duration_s}s | total_1st={ledger['total_first_places']} "
+                f"lineups_1st={ledger['lineups_won_first']} ==="
+            )
+        return record
+
+
+def run_calibrate() -> int:
+    """Read-only live calibration check on tomoe1 (ZERO touches/clicks!)."""
+    with Tomoe1Device(serial=ALLOWED_SERIAL, instance=ALLOWED_INSTANCE, read_only=True) as dev:
+        ok_cal = dev.calibrate_color_order()
+        t0 = time.monotonic()
+        rgb = dev.screenshot()
+        cap_ms = (time.monotonic() - t0) * 1000.0
+        vis = ChessVision()
+        t1 = time.monotonic()
+        obs = vis.observe(rgb, read_hp=True, read_board=True)
+        obs_ms = (time.monotonic() - t1) * 1000.0
+        out_path = SHOTS_DIR / f"calibrate_{datetime.now().strftime('%Y%m%d_%H%M%S')}.png"
+        dev.save_screenshot(out_path, rgb)
+
+        print("=== CHESS_PRO LIVE CALIBRATION (READ-ONLY) ===")
+        print(f"  device         : {dev.serial} (VM {dev.instance})")
+        print(f"  nemu_handle    : {dev._handle} | color_calibrated={ok_cal} | is_rgba={dev._nemu_is_rgba}")
+        print(f"  capture_ms     : {cap_ms:.1f} ms | shape={rgb.shape}")
+        print(f"  observe_ms     : {obs_ms:.1f} ms")
+        print(f"  templates      : ui={len(vis.ui)} hand={len(vis.hand_shiki)} store={len(vis.store_shiki)} souls={len(vis.hand_souls)} grigri={len(vis.grigri_icons)} nav={len(vis.nav_ui)}")
+        print(f"  observation    : {obs}")
+        if obs.screen == "in_game":
+            if obs.shop_open:
+                shop = vis.scan_shop(rgb)
+                print(f"  shop_cards     : {[(c.slot, c.name, c.price, c.source, round(c.score, 2)) for c in shop]}")
+            else:
+                hand = vis.scan_hand(rgb)
+                print(f"  hand_cards     : {[(c.kind, c.display, c.xy) for c in hand]}")
+        print(f"  saved_shot     : {out_path}")
+    return 0
+
+
+def main(argv: Optional[list[str]] = None) -> int:
+    parser = argparse.ArgumentParser(description="Championship 百鬼棋局 AI Runner (tomoe1 only)")
+    parser.add_argument("--calibrate", action="store_true", help="Read-only live frame & OCR calibration check")
+    parser.add_argument("--lineup", type=str, default=None, help=f"Play a single lineup ({AUTO_LINEUP},{','.join(PLAYBOOKS)})")
+    parser.add_argument("--games", type=int, default=1, help="Number of games for --lineup mode")
+    parser.add_argument(
+        "--campaign",
+        type=str,
+        default=None,
+        help="Comma-separated lineups to win 1st place across (e.g. arakawa,mingfu,haiguo,hanshuang,dajiangshan)",
+    )
+    parser.add_argument("--max-per-lineup", type=int, default=4, help="Max attempts per lineup in --campaign mode")
+    parser.add_argument("--use-rec-badge", action="store_true", help="Honor in-game '荐' recommendation badges")
+    parser.add_argument(
+        "--target-top2",
+        action="store_true",
+        help="In --lineup auto mode, dynamically focus ONLY on lineups that have not yet achieved <= 2nd place",
+    )
+    parser.add_argument(
+        "--policy-mode",
+        type=str,
+        default="hybrid",
+        choices=("hybrid", "neural", "rule"),
+        help="Decision engine mode: hybrid (small-model + safety), neural (pure small-model), rule (baseline)",
+    )
+    args = parser.parse_args(argv)
+
+    if args.calibrate:
+        return run_calibrate()
+
+    # Single-instance OS mutex so two chess_pro.runner processes NEVER fight over tomoe1 touches!
+    import msvcrt
+    DATA_DIR.mkdir(parents=True, exist_ok=True)
+    lock_path = DATA_DIR / "runner.lock"
+    lock_fh = lock_path.open("a+b")
+    lock_fh.seek(0, 2)
+    if lock_fh.tell() == 0:
+        lock_fh.write(b"0")
+        lock_fh.flush()
+    lock_fh.seek(0)
+    try:
+        msvcrt.locking(lock_fh.fileno(), msvcrt.LK_NBLCK, 1)
+    except OSError:
+        lock_fh.close()
+        print(f"[chess_pro] Another chess_pro.runner already owns tomoe1 ({lock_path} locked); exiting cleanly.")
+        return 0
+
+    try:
+        with Tomoe1Device(serial=ALLOWED_SERIAL, instance=ALLOWED_INSTANCE, read_only=False) as dev:
+            dev.calibrate_color_order()
+            vis = ChessVision()
+            runner = LiveChessRunner(dev, vis, debug_shots=True, target_top2=args.target_top2)
+
+            if args.campaign:
+                keys = [k.strip() for k in args.campaign.split(",") if k.strip()]
+                for key in keys:
+                    get_playbook(key)  # Validate upfront
+                for key in keys:
+                    ledger = load_ledger()
+                    if ledger.get("by_lineup", {}).get(key, {}).get("first_places", 0) > 0:
+                        print(f"[chess_pro] Lineup {key} ALREADY has verified 1st place! Skipping to next.")
+                        continue
+                    for attempt in range(1, args.max_per_lineup + 1):
+                        for _retry in range(2):
+                            print(f"[chess_pro] Campaign target={key} attempt {attempt}/{args.max_per_lineup} mode={args.policy_mode}")
+                            rec = runner.play_single_game(
+                                key, use_recommended_badge=args.use_rec_badge, policy_mode=args.policy_mode
+                            )
+                            if not (rec.get("max_round", 0) <= 2 and rec.get("duration_s", 999) < 60.0):
+                                break
+                            print(f"[chess_pro] Settlement transition artifact skipped ({rec.get('duration_s')}s), retrying {key}...")
+                            time.sleep(2.0)
+                        if rec.get("rank") == 1:
+                            print(f"[chess_pro] VICTORY! {key} ({get_playbook(key).display_name}) WON 1ST PLACE!")
+                            break
+                        time.sleep(2.0)
+                return 0
+
+            key = args.lineup or "arakawa"
+            for i in range(args.games):
+                runner.play_single_game(key, use_recommended_badge=args.use_rec_badge, policy_mode=args.policy_mode)
+                if i + 1 < args.games:
+                    time.sleep(2.0)
+        return 0
+    finally:
+        try:
+            lock_fh.seek(0)
+            msvcrt.locking(lock_fh.fileno(), msvcrt.LK_UNLCK, 1)
+        except OSError:
+            pass
+        lock_fh.close()
+
+
+if __name__ == "__main__":
+    try:
+        raise SystemExit(main())
+    except StopRequested as exc:
+        print(f"[chess_pro] Stopped cleanly: {exc}")
+        raise SystemExit(0)
+    except Exception as exc:
+        print(f"[chess_pro] ERROR: {exc}", flush=True)
+        traceback.print_exc()
+        raise SystemExit(1)

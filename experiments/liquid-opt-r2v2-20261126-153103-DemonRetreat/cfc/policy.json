@@ -1,0 +1,151 @@
+{
+  "format_version": 1,
+  "mode": "shadow_only",
+  "execute": false,
+  "kind": "cfc",
+  "hidden": 96,
+  "feature_dim": 54,
+  "n_labels": 13,
+  "featurizer": {
+    "vocabs": {
+      "task": [
+        "__none__",
+        "DemonRetreat"
+      ],
+      "page": [
+        "__none__",
+        "page_main",
+        "page_guild",
+        "page_shirin",
+        "page_abyss"
+      ],
+      "context": [
+        "__none__",
+        "DemonRetreat|page_main",
+        "DemonRetreat|page_guild",
+        "DemonRetreat|page_shirin",
+        "DemonRetreat|page_abyss"
+      ],
+      "nav_goal": [
+        "__none__",
+        "page_guild",
+        "page_shirin",
+        "PAGE_MAIN",
+        "page_main"
+      ],
+      "prev_target": [
+        "__none__",
+        "PAGE_MAIN_GOTO_GUILD",
+        "DEMONRETREAT_SHRINE",
+        "DEMONRETREAT_HUNT",
+        "DEMONRETREAT_ENTER_FIRE",
+        "GB_PREPARE_HIGHLIGHT",
+        "GB_WIN",
+        "DEMONRETREAT_PRAY",
+        "DEMONRETREAT_REWARD_ALL",
+        "ui_reward",
+        "UI_UI_BACK_YELLOW",
+        "RECOVERY_EXIT_BACK_ARROW"
+      ],
+      "label": [
+        "__none__",
+        "click:PAGE_MAIN_GOTO_GUILD",
+        "click:DEMONRETREAT_SHRINE",
+        "click:DEMONRETREAT_HUNT",
+        "click:DEMONRETREAT_ENTER_FIRE",
+        "click:GB_PREPARE_HIGHLIGHT",
+        "click:GB_WIN",
+        "click:DEMONRETREAT_PRAY",
+        "click:DEMONRETREAT_REWARD_ALL",
+        "click:ui_reward",
+        "click:UI_UI_BACK_YELLOW",
+        "click:RECOVERY_EXIT_BACK_ARROW",
+        "click:GUILD_FALLBACK_UI_UI_BACK_YELLOW"
+      ],
+      "battle_bucket": [
+        "__none__",
+        "b0",
+        "b1",
+        "b2",
+        "b3",
+        "b4",
+        "b5",
+        "b6",
+        "b7",
+        "b8",
+        "b9",
+        "b10",
+        "b11",
+        "b12"
+      ]
+    },
+    "alias_map": {
+      "MAIN17_MAIN_GOTO_GUILD_17": "PAGE_MAIN_GOTO_GUILD"
+    },
+    "drop": [
+      "chip_round",
+      "has_chip",
+      "has_ocr",
+      "nav_goal",
+      "ocr_miss_in_page",
+      "ocr_value"
+    ]
+  },
+  "time_config": {
+    "min_delta_s": 0.01,
+    "max_delta_s": 60.0,
+    "first_delta_s": 1.0,
+    "reset_gap_s": 300.0,
+    "scale_s": 1.0
+  },
+  "temperature": 0.9572606524632311,
+  "weights_sha256": "58111521b65de035efc557b21599c5b26f5acda9edf0d92c3a9509bce406ed70",
+  "data": {
+    "tasks": [
+      "DemonRetreat"
+    ],
+    "snapshot_path": "F:\\tomoe-ai\\datasets\\snap-2026-11-26-17d021eb",
+    "instances": [
+      "tomoe2"
+    ],
+    "snapshot_id": "snap-2026-11-26-17d021eb",
+    "snapshot_content_sha256": "17d021ebf1ffce2fc4a01797eca1f1b23d29335c54d6f78ad3b7c3a42c71e989",
+    "days": {
+      "train": [
+        "2026-10-24",
+        "2026-10-31"
+      ],
+      "val": [
+        "2026-11-07"
+      ],
+      "test": [
+        "2026-11-14",
+        "2026-11-21"
+      ]
+    },
+    "episodes": {
+      "train": [
+        "2026-10-24_tomoe2.txt|DemonRetreat|2026-10-24T10:30:48.058000",
+        "2026-10-31_tomoe2.txt|DemonRetreat|2026-10-31T14:09:29.202000"
+      ],
+      "val": [
+        "2026-11-07_tomoe2.txt|DemonRetreat|2026-11-07T10:35:28.166000"
+      ],
+      "test": [
+        "2026-11-14_tomoe2.txt|DemonRetreat|2026-11-14T12:27:16.574000",
+        "2026-11-21_tomoe2.txt|DemonRetreat|2026-11-21T11:00:09.900000"
+      ]
+    },
+    "code_sha256": "caf33128284ab6573b6af774801c3543cf159e8df357b78450c743e6a74aedf1",
+    "seed": 0,
+    "training_identity": "7e30343215ad56d0918ab250b80c2e05e9b3fccde8b487b0b1a14cfd363185ab",
+    "training_identity_version": 2,
+    "best_epoch": 18,
+    "confidence": 0.85,
+    "cadence": "one pre-action observation per actual controller decision"
+  },
+  "arch": "v2",
+  "dropout": 0.15,
+  "cfc_mode": "default",
+  "backbone_layers": 2
+}

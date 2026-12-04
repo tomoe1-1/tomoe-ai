@@ -1,0 +1,47 @@
+[
+  {
+    "itemName": "rac_goto_act",
+    "imageName": "rac_goto_act.png",
+    "roiFront": "1005,650,240,69",
+    "roiBack": "990,635,280,84",
+    "method": "Template matching",
+    "threshold": 0.8,
+    "description": "前往活动按钮"
+  },
+  {
+    "itemName": "rac_check_home",
+    "imageName": "rac_check_home.png",
+    "roiFront": "95,25,305,165",
+    "roiBack": "80,15,335,190",
+    "method": "Template matching",
+    "threshold": 0.8,
+    "description": "飞羽凌云活动主页标志"
+  },
+  {
+    "itemName": "rac_paizi",
+    "imageName": "rac_paizi.png",
+    "roiFront": "730,170,445,195",
+    "roiBack": "710,155,485,225",
+    "method": "Template matching",
+    "threshold": 0.8,
+    "description": "围场赛事探索牌子"
+  },
+  {
+    "itemName": "rac_check_racing",
+    "imageName": "rac_check_racing.png",
+    "roiFront": "110,15,290,80",
+    "roiBack": "95,5,320,100",
+    "method": "Template matching",
+    "threshold": 0.8,
+    "description": "围场赛事探索地图标志"
+  },
+  {
+    "itemName": "rac_to_home",
+    "imageName": "rac_to_home.png",
+    "roiFront": "0,5,90,95",
+    "roiBack": "0,0,110,115",
+    "method": "Template matching",
+    "threshold": 0.8,
+    "description": "返回按钮"
+  }
+]

@@ -1,0 +1,208 @@
+{
+  "format_version": 1,
+  "mode": "shadow_only",
+  "execute": false,
+  "kind": "cfc",
+  "hidden": 96,
+  "feature_dim": 54,
+  "n_labels": 13,
+  "featurizer": {
+    "vocabs": {
+      "task": [
+        "__none__",
+        "EvoZone"
+      ],
+      "page": [
+        "__none__",
+        "page_main",
+        "page_exploration",
+        "page_awake_zones",
+        "page_battle_prepare",
+        "page_reward",
+        "page_battle_result"
+      ],
+      "context": [
+        "__none__",
+        "EvoZone|page_main",
+        "EvoZone|page_exploration",
+        "EvoZone|page_awake_zones",
+        "EvoZone|page_battle_prepare",
+        "EvoZone|page_reward",
+        "EvoZone|page_battle_result"
+      ],
+      "nav_goal": [
+        "__none__"
+      ],
+      "prev_target": [
+        "__none__",
+        "PAGE_MAIN_GOTO_EXPLORATION",
+        "PAGE_EXPLORATION_GOTO_AWAKE_ZONE",
+        "O_LIGHTNING_KIRIN",
+        "O_EVOZONE_FIRE",
+        "GB_PREPARE_HIGHLIGHT",
+        "SETTLEMENT_RESULT_CONTINUE",
+        "UI_UI_BACK_YELLOW",
+        "I_MAIN_GOTO_EXPLORATION",
+        "I_EXPLORATION_GOTO_AWAKE_ZONE",
+        "O_EVOZONE_UNLOCK",
+        "I_UI_BACK_YELLOW"
+      ],
+      "label": [
+        "__none__",
+        "click:PAGE_MAIN_GOTO_EXPLORATION",
+        "click:PAGE_EXPLORATION_GOTO_AWAKE_ZONE",
+        "click:O_LIGHTNING_KIRIN",
+        "click:O_EVOZONE_FIRE",
+        "click:GB_PREPARE_HIGHLIGHT",
+        "click:SETTLEMENT_RESULT_CONTINUE",
+        "click:UI_UI_BACK_YELLOW",
+        "click:UI_UI_BACK_BLUE",
+        "click:I_MAIN_GOTO_EXPLORATION",
+        "click:I_EXPLORATION_GOTO_AWAKE_ZONE",
+        "click:O_EVOZONE_UNLOCK",
+        "click:I_UI_BACK_YELLOW"
+      ],
+      "battle_bucket": [
+        "__none__",
+        "b0",
+        "b1",
+        "b2",
+        "b3",
+        "b4",
+        "b5",
+        "b6",
+        "b7",
+        "b8",
+        "b9",
+        "b10",
+        "b11",
+        "b12"
+      ]
+    },
+    "alias_map": {
+      "MAIN17_MAIN_GOTO_EXPLORATION_17": "PAGE_MAIN_GOTO_EXPLORATION"
+    },
+    "drop": [
+      "chip_round",
+      "has_chip",
+      "has_ocr",
+      "nav_goal",
+      "ocr_miss_in_page",
+      "ocr_value"
+    ]
+  },
+  "time_config": {
+    "min_delta_s": 0.01,
+    "max_delta_s": 60.0,
+    "first_delta_s": 1.0,
+    "reset_gap_s": 300.0,
+    "scale_s": 1.0
+  },
+  "temperature": 0.9340006877482235,
+  "weights_sha256": "a5d82de486bd04c3bfb924e84670220e1352e1fd1c64669c82c2b957697b61d7",
+  "data": {
+    "tasks": [
+      "EvoZone"
+    ],
+    "snapshot_path": "F:\\tomoe-ai\\datasets\\tomoe1-distill-20261126-231007",
+    "instances": [
+      "2026-11-21_tomoe1distill.txt",
+      "2026-11-22_tomoe1distill.txt",
+      "2026-11-23_tomoe1distill.txt",
+      "2026-11-24_tomoe1distill.txt",
+      "2026-11-25_tomoe1distill.txt",
+      "2026-11-26_tomoe1distill.txt"
+    ],
+    "snapshot_id": "tomoe1-distill-20261126-231007",
+    "snapshot_content_sha256": "edc8e97023d424abd81c9b6766cbe3ba062418f95952295d30f540b4e7fc72aa",
+    "days": {
+      "train": [
+        "2026-11-21",
+        "2026-11-22",
+        "2026-11-23",
+        "2026-11-24"
+      ],
+      "val": [
+        "2026-11-25"
+      ],
+      "test": [
+        "2026-11-26"
+      ]
+    },
+    "episodes": {
+      "train": [
+        "2026-11-21_tomoe1distill.txt|EvoZone|2026-11-21T09:26:21.030000",
+        "2026-11-21_tomoe1distill.txt|EvoZone|2026-11-21T09:26:57.641000",
+        "2026-11-21_tomoe1distill.txt|EvoZone|2026-11-21T09:27:39.830000",
+        "2026-11-21_tomoe1distill.txt|EvoZone|2026-11-21T09:28:15.034000",
+        "2026-11-21_tomoe1distill.txt|EvoZone|2026-11-21T09:28:45.417000",
+        "2026-11-21_tomoe1distill.txt|EvoZone|2026-11-21T09:29:24.499000",
+        "2026-11-22_tomoe1distill.txt|EvoZone|2026-11-22T09:25:27.253000",
+        "2026-11-22_tomoe1distill.txt|EvoZone|2026-11-22T09:26:14.897000",
+        "2026-11-22_tomoe1distill.txt|EvoZone|2026-11-22T09:26:58.456000",
+        "2026-11-22_tomoe1distill.txt|EvoZone|2026-11-22T09:27:36.377000",
+        "2026-11-22_tomoe1distill.txt|EvoZone|2026-11-22T09:28:08.740000",
+        "2026-11-22_tomoe1distill.txt|EvoZone|2026-11-22T09:28:40.300000",
+        "2026-11-23_tomoe1distill.txt|EvoZone|2026-11-23T09:26:05.257000",
+        "2026-11-23_tomoe1distill.txt|EvoZone|2026-11-23T09:26:41.420000",
+        "2026-11-23_tomoe1distill.txt|EvoZone|2026-11-23T09:27:14.656000",
+        "2026-11-23_tomoe1distill.txt|EvoZone|2026-11-23T09:27:56.885000",
+        "2026-11-23_tomoe1distill.txt|EvoZone|2026-11-23T09:28:30.165000",
+        "2026-11-23_tomoe1distill.txt|EvoZone|2026-11-23T09:28:52.204000",
+        "2026-11-24_tomoe1distill.txt|EvoZone|2026-11-24T09:26:28.079000",
+        "2026-11-24_tomoe1distill.txt|EvoZone|2026-11-24T09:27:04.421000",
+        "2026-11-24_tomoe1distill.txt|EvoZone|2026-11-24T09:27:35.695000",
+        "2026-11-24_tomoe1distill.txt|EvoZone|2026-11-24T09:28:19.295000",
+        "2026-11-24_tomoe1distill.txt|EvoZone|2026-11-24T09:28:57.129000",
+        "2026-11-24_tomoe1distill.txt|EvoZone|2026-11-24T09:29:20.465000"
+      ],
+      "val": [
+        "2026-11-25_tomoe1distill.txt|EvoZone|2026-11-25T09:34:22.259000",
+        "2026-11-25_tomoe1distill.txt|EvoZone|2026-11-25T09:35:02.286000",
+        "2026-11-25_tomoe1distill.txt|EvoZone|2026-11-25T09:35:36.382000",
+        "2026-11-25_tomoe1distill.txt|EvoZone|2026-11-25T09:36:06.207000",
+        "2026-11-25_tomoe1distill.txt|EvoZone|2026-11-25T09:36:32.958000",
+        "2026-11-25_tomoe1distill.txt|EvoZone|2026-11-25T09:37:09.573000",
+        "2026-11-25_tomoe1distill.txt|EvoZone|2026-11-25T09:37:52.508000",
+        "2026-11-25_tomoe1distill.txt|EvoZone|2026-11-25T09:38:33.805000"
+      ],
+      "test": [
+        "2026-11-26_tomoe1distill.txt|EvoZone|2026-11-26T10:44:16.698000",
+        "2026-11-26_tomoe1distill.txt|EvoZone|2026-11-26T10:44:55.624000",
+        "2026-11-26_tomoe1distill.txt|EvoZone|2026-11-26T10:45:27.715000",
+        "2026-11-26_tomoe1distill.txt|EvoZone|2026-11-26T10:46:08.345000",
+        "2026-11-26_tomoe1distill.txt|EvoZone|2026-11-26T10:46:35.369000",
+        "2026-11-26_tomoe1distill.txt|EvoZone|2026-11-26T10:47:04.874000",
+        "2026-11-26_tomoe1distill.txt|EvoZone|2026-11-26T10:47:40.330000",
+        "2026-11-26_tomoe1distill.txt|EvoZone|2026-11-26T10:48:11.373000",
+        "2026-11-26_tomoe1distill.txt|EvoZone|2026-11-26T10:48:47.848000",
+        "2026-11-26_tomoe1distill.txt|EvoZone|2026-11-26T10:49:12.745000",
+        "2026-11-26_tomoe1distill.txt|EvoZone|2026-11-26T10:49:45.054000",
+        "2026-11-26_tomoe1distill.txt|EvoZone|2026-11-26T10:50:26.320000",
+        "2026-11-26_tomoe1distill.txt|EvoZone|2026-11-26T10:51:08.434000",
+        "2026-11-26_tomoe1distill.txt|EvoZone|2026-11-26T10:51:39.538000",
+        "2026-11-26_tomoe1distill.txt|EvoZone|2026-11-26T10:52:10.042000",
+        "2026-11-26_tomoe1distill.txt|EvoZone|2026-11-26T10:52:34.172000",
+        "2026-11-26_tomoe1distill.txt|EvoZone|2026-11-26T10:53:05.991000",
+        "2026-11-26_tomoe1distill.txt|EvoZone|2026-11-26T10:53:33.260000",
+        "2026-11-26_tomoe1distill.txt|EvoZone|2026-11-26T10:54:05.574000",
+        "2026-11-26_tomoe1distill.txt|EvoZone|2026-11-26T10:54:36.071000",
+        "2026-11-26_tomoe1distill.txt|EvoZone|2026-11-26T10:54:56.560000",
+        "2026-11-26_tomoe1distill.txt|EvoZone|2026-11-26T10:55:39.280000",
+        "2026-11-26_tomoe1distill.txt|EvoZone|2026-11-26T10:56:05.778000",
+        "2026-11-26_tomoe1distill.txt|EvoZone|2026-11-26T10:56:32.731000"
+      ]
+    },
+    "code_sha256": "b3f417222e41698bda7d480f5968e5b17088f17e8346f6f9a3f4d683c72f914d",
+    "seed": 0,
+    "training_identity": "2063af11ac173a831a97458c3b9ff12876b498b68d7f68c1af2bc7ba60c85d9e",
+    "training_identity_version": 2,
+    "best_epoch": 12,
+    "confidence": 0.85,
+    "cadence": "one pre-action observation per actual controller decision"
+  },
+  "arch": "v3",
+  "dropout": 0.15,
+  "cfc_mode": "no_gate",
+  "backbone_layers": 2
+}

@@ -1,0 +1,152 @@
+{
+  "format_version": 1,
+  "mode": "shadow_only",
+  "execute": false,
+  "kind": "cfc",
+  "hidden": 96,
+  "feature_dim": 53,
+  "n_labels": 10,
+  "featurizer": {
+    "vocabs": {
+      "task": [
+        "__none__",
+        "Secret"
+      ],
+      "page": [
+        "__none__",
+        "page_delegation",
+        "page_exploration",
+        "page_secret_zones",
+        "page_battle_prepare",
+        "page_battle_result",
+        "page_main"
+      ],
+      "context": [
+        "__none__",
+        "Secret|page_delegation",
+        "Secret|page_exploration",
+        "Secret|page_secret_zones",
+        "Secret|page_battle_prepare",
+        "Secret|page_battle_result",
+        "Secret|page_main"
+      ],
+      "nav_goal": [
+        "__none__",
+        "page_exploration",
+        "page_secret_zones"
+      ],
+      "prev_target": [
+        "__none__",
+        "UI_UI_BACK_YELLOW",
+        "PAGE_EXPLORATION_GOTO_SECRET_ZONES",
+        "SE_SE_ENTER",
+        "se_click_layer",
+        "SE_SE_FIRE",
+        "GB_PREPARE_HIGHLIGHT",
+        "SETTLEMENT_RESULT_CONTINUE",
+        "PAGE_MAIN_GOTO_EXPLORATION"
+      ],
+      "label": [
+        "__none__",
+        "click:UI_UI_BACK_YELLOW",
+        "click:PAGE_EXPLORATION_GOTO_SECRET_ZONES",
+        "click:SE_SE_ENTER",
+        "click:se_click_layer",
+        "click:SE_SE_FIRE",
+        "click:GB_PREPARE_HIGHLIGHT",
+        "click:SETTLEMENT_RESULT_CONTINUE",
+        "swipe:None",
+        "click:PAGE_MAIN_GOTO_EXPLORATION"
+      ],
+      "battle_bucket": [
+        "__none__",
+        "b0",
+        "b1",
+        "b2",
+        "b3",
+        "b4",
+        "b5",
+        "b6",
+        "b7",
+        "b8",
+        "b9",
+        "b10",
+        "b11",
+        "b12"
+      ]
+    },
+    "alias_map": {
+      "MAIN17_MAIN_GOTO_EXPLORATION_17": "PAGE_MAIN_GOTO_EXPLORATION"
+    },
+    "drop": [
+      "chip_round",
+      "has_chip",
+      "has_ocr",
+      "nav_goal",
+      "ocr_miss_in_page",
+      "ocr_value"
+    ]
+  },
+  "time_config": {
+    "min_delta_s": 0.01,
+    "max_delta_s": 60.0,
+    "first_delta_s": 1.0,
+    "reset_gap_s": 300.0,
+    "scale_s": 1.0
+  },
+  "temperature": 0.9000000000000007,
+  "weights_sha256": "e2179e018e85ca7dafb3c0afc7e6e3f5edd2b571d2c0c73d310409c1a2f606ba",
+  "data": {
+    "tasks": [
+      "Secret"
+    ],
+    "snapshot_path": "F:\\tomoe-ai\\datasets\\snap-2026-11-26-34c74a44",
+    "instances": [
+      "tomoe2"
+    ],
+    "snapshot_id": "snap-2026-11-26-34c74a44",
+    "snapshot_content_sha256": "34c74a4416bdc7155d4078640ffbde40117714577d6557eb45547838e90528e5",
+    "days": {
+      "train": [
+        "2026-10-21",
+        "2026-10-22",
+        "2026-10-29"
+      ],
+      "val": [
+        "2026-11-03"
+      ],
+      "test": [
+        "2026-11-10",
+        "2026-11-18",
+        "2026-11-25"
+      ]
+    },
+    "episodes": {
+      "train": [
+        "2026-10-21_tomoe2.txt|Secret|2026-10-21T04:45:10.381000",
+        "2026-10-21_tomoe2.txt|Secret|2026-10-21T19:52:33.477000",
+        "2026-10-22_tomoe2.txt|Secret|2026-10-22T01:13:06.051000",
+        "2026-10-29_tomoe2.txt|Secret|2026-10-29T12:36:22.578000"
+      ],
+      "val": [
+        "2026-11-03_tomoe2.txt|Secret|2026-11-03T16:24:17.345000"
+      ],
+      "test": [
+        "2026-11-10_tomoe2.txt|Secret|2026-11-10T22:54:38.959000",
+        "2026-11-18_tomoe2.txt|Secret|2026-11-18T11:31:47.110000",
+        "2026-11-25_tomoe2.txt|Secret|2026-11-25T16:47:20.987000"
+      ]
+    },
+    "code_sha256": "8e2d8635b686ac2282f893978387145b837786f53718e16f0fb5c0280242b45f",
+    "seed": 0,
+    "training_identity": "c18f2e45d4ef8ba6c9257af54867df4fdff3d647d43d906ccba51a5fc0cea9c6",
+    "training_identity_version": 2,
+    "best_epoch": 15,
+    "confidence": 0.85,
+    "cadence": "one pre-action observation per actual controller decision"
+  },
+  "arch": "v3",
+  "dropout": 0.22,
+  "cfc_mode": "default",
+  "backbone_layers": 2
+}

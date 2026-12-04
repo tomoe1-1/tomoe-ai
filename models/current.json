@@ -1,0 +1,183 @@
+{
+ "variant": "model_v2",
+ "experiment": "run-cycle0330-20261025-221816",
+ "snapshot": "snap-2026-10-25-642a31be",
+ "promoted_at": "2026-10-25T22:42:34",
+ "val_days": [
+  "2026-10-24"
+ ],
+ "test_days": [
+  "2026-10-25"
+ ],
+ "metrics": {
+  "n": 1279,
+  "top1": 0.8014,
+  "top3": 0.8624,
+  "macro_top1": 0.8178,
+  "unknown_labels": 94,
+  "precision_at_conf": 0.9148,
+  "coverage_at_conf": 0.7889,
+  "ece": 0.0509,
+  "tasks": {
+   "AreaBoss": {
+    "name": "地域鬼王",
+    "n": 50,
+    "top1": 0.96,
+    "safe_n": 40,
+    "precision": 1.0,
+    "coverage": 0.8
+   },
+   "KekkaiActivation": {
+    "name": "结界挂卡",
+    "n": 33,
+    "top1": 0.9091,
+    "safe_n": 21,
+    "precision": 1.0,
+    "coverage": 0.6364
+   },
+   "RealmRaid": {
+    "name": "个人突破",
+    "n": 221,
+    "top1": 0.7828,
+    "safe_n": 180,
+    "precision": 0.9222,
+    "coverage": 0.8145
+   },
+   "GoldYoukai": {
+    "name": "金币妖怪",
+    "n": 15,
+    "top1": 0.9333,
+    "safe_n": 11,
+    "precision": 1.0,
+    "coverage": 0.7333
+   },
+   "Nian": {
+    "name": "年兽",
+    "n": 19,
+    "top1": 0.8947,
+    "safe_n": 15,
+    "precision": 0.9333,
+    "coverage": 0.7895
+   },
+   "RyouToppa": {
+    "name": "寮突破",
+    "n": 417,
+    "top1": 0.9544,
+    "safe_n": 410,
+    "precision": 0.9634,
+    "coverage": 0.9832
+   },
+   "Pets": {
+    "name": "小猫咪",
+    "n": 14,
+    "top1": 0.7857,
+    "safe_n": 8,
+    "precision": 1.0,
+    "coverage": 0.5714
+   },
+   "DraftDuel": {
+    "name": "协同对弈",
+    "n": 23,
+    "top1": 0.6087,
+    "safe_n": 9,
+    "precision": 0.7778,
+    "coverage": 0.3913
+   },
+   "Delegation": {
+    "name": "式神委派",
+    "n": 15,
+    "top1": 0.6,
+    "safe_n": 6,
+    "precision": 1.0,
+    "coverage": 0.4
+   },
+   "WantedQuests": {
+    "name": "悬赏封印",
+    "n": 76,
+    "top1": 0.8158,
+    "safe_n": 54,
+    "precision": 0.9074,
+    "coverage": 0.7105
+   },
+   "Chess": {
+    "name": "百鬼棋局",
+    "n": 259,
+    "top1": 0.5174,
+    "safe_n": 163,
+    "precision": 0.7239,
+    "coverage": 0.6293
+   },
+   "DemonEncounter": {
+    "name": "逢魔之时",
+    "n": 41,
+    "top1": 0.8049,
+    "safe_n": 26,
+    "precision": 1.0,
+    "coverage": 0.6341
+   },
+   "KekkaiUtilize": {
+    "name": "结界蹭卡",
+    "n": 36,
+    "top1": 0.8611,
+    "safe_n": 26,
+    "precision": 1.0,
+    "coverage": 0.7222
+   },
+   "Hunt": {
+    "name": "狩猎战",
+    "n": 13,
+    "top1": 0.9231,
+    "safe_n": 6,
+    "precision": 1.0,
+    "coverage": 0.4615
+   },
+   "SoulsTidy": {
+    "name": "御魂整理",
+    "n": 14,
+    "top1": 0.7857,
+    "safe_n": 7,
+    "precision": 0.8571,
+    "coverage": 0.5
+   },
+   "AbyssShadows": {
+    "name": "狭间暗域",
+    "n": 8,
+    "top1": 1.0,
+    "safe_n": 6,
+    "precision": 1.0,
+    "coverage": 0.75
+   },
+   "TalismanPass": {
+    "name": "花合战",
+    "n": 14,
+    "top1": 0.8571,
+    "safe_n": 14,
+    "precision": 0.8571,
+    "coverage": 1.0
+   },
+   "Sougenbi": {
+    "name": "业原火",
+    "n": 11,
+    "top1": 0.7273,
+    "safe_n": 7,
+    "precision": 0.8571,
+    "coverage": 0.6364
+   }
+  }
+ },
+ "gate": {
+  "conf_threshold": 0.7,
+  "overall": {
+   "n": 1279,
+   "top1": 0.8014,
+   "macro_top1": 0.8178,
+   "precision_at_conf": 0.9148,
+   "coverage_at_conf": 0.7889,
+   "ece": 0.0509,
+   "unknown_labels": 94
+  },
+  "certified": 5,
+  "eligible": 1
+ },
+ "backup": "F:\\tomoe-ai\\models\\backups\\pre-20261025-224234-run-cycle0330-20261025-221816"
+}

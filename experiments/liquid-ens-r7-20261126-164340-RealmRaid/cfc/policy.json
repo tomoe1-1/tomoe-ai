@@ -1,0 +1,269 @@
+{
+  "format_version": 1,
+  "mode": "shadow_only",
+  "execute": false,
+  "kind": "cfc",
+  "hidden": 96,
+  "feature_dim": 79,
+  "n_labels": 26,
+  "featurizer": {
+    "vocabs": {
+      "task": [
+        "__none__",
+        "RealmRaid"
+      ],
+      "page": [
+        "__none__",
+        "page_main",
+        "page_exploration",
+        "page_realm_raid",
+        "page_reward",
+        "page_battle_result",
+        "page_battle_prepare",
+        "page_chess",
+        "page_town",
+        "page_summon"
+      ],
+      "context": [
+        "__none__",
+        "RealmRaid|page_main",
+        "RealmRaid|page_exploration",
+        "RealmRaid|page_realm_raid",
+        "RealmRaid|page_reward",
+        "RealmRaid|page_battle_result",
+        "RealmRaid|page_battle_prepare",
+        "RealmRaid|page_chess",
+        "RealmRaid|page_town",
+        "RealmRaid|page_summon",
+        "RealmRaid|__none__"
+      ],
+      "nav_goal": [
+        "__none__",
+        "page_exploration",
+        "page_realm_raid",
+        "PAGE_REALM_RAID",
+        "page_entertainment",
+        "page_main"
+      ],
+      "prev_target": [
+        "__none__",
+        "PAGE_MAIN_GOTO_EXPLORATION",
+        "PAGE_EXPLORATION_GOTO_REALM_RAID",
+        "partition_4",
+        "RES_FIRE",
+        "SETTLEMENT_RESULT_CONTINUE",
+        "partition_7",
+        "raid_reward_continue",
+        "partition_9",
+        "partition_6",
+        "partition_2",
+        "RES_LOCK",
+        "partition_1",
+        "GB_EXIT",
+        "GB_EXIT_ENSURE",
+        "RES_FIRE_AGAIN",
+        "CONFIRM_DONT_PROMPT:raid_confirm_ensure",
+        "raid_confirm_ensure",
+        "GB_PREPARE_HIGHLIGHT",
+        "partition_3",
+        "partition_8",
+        "partition_5",
+        "UI_UI_BACK_YELLOW",
+        "PAGE_TOWN_GOTO_MAIN",
+        "RECOVERY_EXIT_BACK_ARROW"
+      ],
+      "label": [
+        "__none__",
+        "click:PAGE_MAIN_GOTO_EXPLORATION",
+        "click:PAGE_EXPLORATION_GOTO_REALM_RAID",
+        "click:partition_4",
+        "click:RES_FIRE",
+        "click:SETTLEMENT_RESULT_CONTINUE",
+        "click:partition_7",
+        "click:raid_reward_continue",
+        "click:partition_9",
+        "click:partition_6",
+        "click:partition_2",
+        "click:UI_UI_BACK_RED",
+        "click:RES_LOCK",
+        "click:partition_1",
+        "click:GB_EXIT",
+        "click:GB_EXIT_ENSURE",
+        "click:RES_FIRE_AGAIN",
+        "click:CONFIRM_DONT_PROMPT:raid_confirm_ensure",
+        "click:raid_confirm_ensure",
+        "click:GB_PREPARE_HIGHLIGHT",
+        "click:partition_3",
+        "click:partition_8",
+        "click:partition_5",
+        "click:UI_UI_BACK_YELLOW",
+        "click:PAGE_TOWN_GOTO_MAIN",
+        "click:RECOVERY_EXIT_BACK_ARROW"
+      ],
+      "battle_bucket": [
+        "__none__",
+        "b0",
+        "b1",
+        "b2",
+        "b3",
+        "b4",
+        "b5",
+        "b6",
+        "b7",
+        "b8",
+        "b9",
+        "b10",
+        "b11",
+        "b12"
+      ]
+    },
+    "alias_map": {
+      "MAIN17_MAIN_GOTO_EXPLORATION_17": "PAGE_MAIN_GOTO_EXPLORATION"
+    },
+    "drop": [
+      "chip_round",
+      "has_chip",
+      "has_ocr",
+      "nav_goal",
+      "ocr_miss_in_page",
+      "ocr_value"
+    ]
+  },
+  "time_config": {
+    "min_delta_s": 0.01,
+    "max_delta_s": 60.0,
+    "first_delta_s": 1.0,
+    "reset_gap_s": 300.0,
+    "scale_s": 1.0
+  },
+  "temperature": 0.9095240101204276,
+  "weights_sha256": "4cac25af65c5abe5f36e3ff6e3a0dbd4b7419734d8b5a961b207f62f66da2d6a",
+  "data": {
+    "tasks": [
+      "RealmRaid"
+    ],
+    "snapshot_path": "F:\\tomoe-ai\\datasets\\snap-2026-11-26-17d021eb",
+    "instances": [
+      "tomoe2"
+    ],
+    "snapshot_id": "snap-2026-11-26-17d021eb",
+    "snapshot_content_sha256": "17d021ebf1ffce2fc4a01797eca1f1b23d29335c54d6f78ad3b7c3a42c71e989",
+    "days": {
+      "train": [
+        "2026-10-20",
+        "2026-10-21",
+        "2026-10-22",
+        "2026-10-23",
+        "2026-10-24",
+        "2026-10-25",
+        "2026-10-26",
+        "2026-10-29",
+        "2026-10-30",
+        "2026-10-31",
+        "2026-11-03",
+        "2026-11-04",
+        "2026-11-05",
+        "2026-11-06",
+        "2026-11-07",
+        "2026-11-08",
+        "2026-11-09",
+        "2026-11-10",
+        "2026-11-11",
+        "2026-11-12",
+        "2026-11-13",
+        "2026-11-14"
+      ],
+      "val": [
+        "2026-11-15",
+        "2026-11-16",
+        "2026-11-17"
+      ],
+      "test": [
+        "2026-11-18",
+        "2026-11-19",
+        "2026-11-20",
+        "2026-11-21",
+        "2026-11-22",
+        "2026-11-23",
+        "2026-11-24",
+        "2026-11-25"
+      ]
+    },
+    "episodes": {
+      "train": [
+        "2026-10-20_tomoe2.txt|RealmRaid|2026-10-20T11:01:56.714000",
+        "2026-10-21_tomoe2.txt|RealmRaid|2026-10-21T04:10:08.753000",
+        "2026-10-21_tomoe2.txt|RealmRaid|2026-10-21T19:25:56.501000",
+        "2026-10-22_tomoe2.txt|RealmRaid|2026-10-22T00:54:36.993000",
+        "2026-10-22_tomoe2.txt|RealmRaid|2026-10-22T20:14:07.590000",
+        "2026-10-23_tomoe2.txt|RealmRaid|2026-10-23T13:32:26.256000",
+        "2026-10-24_tomoe2.txt|RealmRaid|2026-10-24T13:50:58.583000",
+        "2026-10-25_tomoe2.txt|RealmRaid|2026-10-25T14:39:09.683000",
+        "2026-10-26_tomoe2.txt|RealmRaid|2026-10-26T15:00:39.310000",
+        "2026-10-29_tomoe2.txt|RealmRaid|2026-10-29T13:17:20.395000",
+        "2026-10-30_tomoe2.txt|RealmRaid|2026-10-30T13:24:14.207000",
+        "2026-10-31_tomoe2.txt|RealmRaid|2026-10-31T17:41:18.382000",
+        "2026-11-03_tomoe2.txt|RealmRaid|2026-11-03T12:18:12.797000",
+        "2026-11-04_tomoe2.txt|RealmRaid|2026-11-04T13:15:22.979000",
+        "2026-11-05_tomoe2.txt|RealmRaid|2026-11-05T13:16:18.707000",
+        "2026-11-06_tomoe2.txt|RealmRaid|2026-11-06T13:17:42.142000",
+        "2026-11-07_tomoe2.txt|RealmRaid|2026-11-07T13:18:59.600000",
+        "2026-11-08_tomoe2.txt|RealmRaid|2026-11-08T13:28:10.651000",
+        "2026-11-09_tomoe2.txt|RealmRaid|2026-11-09T13:34:47.598000",
+        "2026-11-10_tomoe2.txt|RealmRaid|2026-11-10T14:04:35.842000",
+        "2026-11-11_tomoe2.txt|RealmRaid|2026-11-11T11:17:45.098000",
+        "2026-11-12_tomoe2.txt|RealmRaid|2026-11-12T12:41:09.677000",
+        "2026-11-13_tomoe2.txt|RealmRaid|2026-11-13T04:29:43.650000",
+        "2026-11-14_tomoe2.txt|RealmRaid|2026-11-14T04:45:28.672000"
+      ],
+      "val": [
+        "2026-11-15_tomoe2.txt|RealmRaid|2026-11-15T05:08:05.101000",
+        "2026-11-16_tomoe2.txt|RealmRaid|2026-11-16T05:30:30.903000",
+        "2026-11-17_tomoe2.txt|RealmRaid|2026-11-17T10:45:55.977000"
+      ],
+      "test": [
+        "2026-11-18_tomoe2.txt|RealmRaid|2026-11-18T11:04:19.630000",
+        "2026-11-19_tomoe2.txt|RealmRaid|2026-11-19T12:31:31.766000",
+        "2026-11-20_tomoe2.txt|RealmRaid|2026-11-20T12:36:19.291000",
+        "2026-11-21_tomoe2.txt|RealmRaid|2026-11-21T14:23:51.838000",
+        "2026-11-22_tomoe2.txt|RealmRaid|2026-11-22T16:25:26.951000",
+        "2026-11-23_tomoe2.txt|RealmRaid|2026-11-23T22:27:42.399000",
+        "2026-11-24_tomoe2.txt|RealmRaid|2026-11-24T22:28:46.821000",
+        "2026-11-25_tomoe2.txt|RealmRaid|2026-11-25T22:29:59.850000"
+      ]
+    },
+    "code_sha256": "04f615bc8228e1b0aaa8c90f01ebf53753a5f06e5052e8761bdb192d9ccad472",
+    "seed": 0,
+    "training_identity": "9286b07ce4ab01a3caae038b7a68e714b04969cac31c135e32a97be23442a382",
+    "training_identity_version": 2,
+    "best_epoch": 23,
+    "confidence": 0.85,
+    "cadence": "one pre-action observation per actual controller decision"
+  },
+  "arch": "v3_ens",
+  "cfc_mode": "ensemble",
+  "ensemble_members": [
+    {
+      "kind": "cfc",
+      "hidden": 64,
+      "arch": "v1",
+      "dropout": 0.0,
+      "cfc_mode": "default",
+      "backbone_layers": 1,
+      "temperature": 0.8102209784022051,
+      "weight": 0.5,
+      "source_run": "liquid-opt-r1-20261126-151129-RealmRaid"
+    },
+    {
+      "kind": "cfc",
+      "hidden": 96,
+      "arch": "v2",
+      "dropout": 0.15,
+      "cfc_mode": "default",
+      "backbone_layers": 2,
+      "temperature": 0.90911859819179,
+      "weight": 0.5,
+      "source_run": "liquid-opt-r2v2-20261126-153103-RealmRaid"
+    }
+  ]
+}

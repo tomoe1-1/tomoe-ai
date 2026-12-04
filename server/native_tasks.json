@@ -1,0 +1,453 @@
+{
+  "version": 2,
+  "source": "tomoe-ai native + complete OAS ConfigMenu (61 entries: 43 runnable + 14 policy-excluded + 4 system/aux)",
+  "note": "43 runnable tasks (small model + OAS-guided LLM teacher distillation) + explicit excluded policy tasks + OAS Script/GlobalGame/Restart/AutoCheckinBigGod config entries.",
+  "updated": "2026-12-03T01:40:00+08:00",
+  "tasks": [
+    {
+      "id": "Script",
+      "name": "脚本设置",
+      "group": "脚本",
+      "excluded": true,
+      "exclude_reason": "系统配置项，不纳入常规任务执行（可编辑参数）",
+      "depth": "system_config"
+    },
+    {
+      "id": "GlobalGame",
+      "name": "全局配置",
+      "group": "脚本",
+      "excluded": true,
+      "exclude_reason": "系统配置项，不纳入常规任务执行（可编辑参数）",
+      "depth": "system_config"
+    },
+    {
+      "id": "Restart",
+      "name": "重启",
+      "group": "脚本",
+      "excluded": true,
+      "exclude_reason": "系统配置项，不纳入常规任务执行（可编辑参数）",
+      "depth": "system_config"
+    },
+    {
+      "id": "Orochi",
+      "name": "八岐大蛇",
+      "group": "御魂副本",
+      "excluded": false,
+      "depth": "oas_teacher_ready"
+    },
+    {
+      "id": "Sougenbi",
+      "name": "业原火",
+      "group": "御魂副本",
+      "excluded": false,
+      "depth": "oas_teacher_ready"
+    },
+    {
+      "id": "FallenSun",
+      "name": "日轮之陨",
+      "group": "御魂副本",
+      "excluded": false,
+      "depth": "oas_teacher_ready"
+    },
+    {
+      "id": "EternitySea",
+      "name": "永生之海",
+      "group": "御魂副本",
+      "excluded": false,
+      "depth": "oas_teacher_ready"
+    },
+    {
+      "id": "SixRealms",
+      "name": "六道之门",
+      "group": "御魂副本",
+      "excluded": true,
+      "exclude_reason": "按策略排除：六道之门不跑",
+      "depth": "excluded_by_policy"
+    },
+    {
+      "id": "OtherWorldTwilight",
+      "name": "彼世逢魔",
+      "group": "御魂副本",
+      "excluded": false,
+      "depth": "oas_teacher_ready"
+    },
+    {
+      "id": "DailyTrifles",
+      "name": "每日琐事",
+      "group": "日常任务",
+      "excluded": false,
+      "depth": "oas_teacher_ready"
+    },
+    {
+      "id": "AreaBoss",
+      "name": "地域鬼王",
+      "group": "日常任务",
+      "excluded": false,
+      "depth": "oas_teacher_ready"
+    },
+    {
+      "id": "GoldYoukai",
+      "name": "金币妖怪",
+      "group": "日常任务",
+      "excluded": false,
+      "depth": "oas_teacher_ready"
+    },
+    {
+      "id": "ExperienceYoukai",
+      "name": "经验妖怪",
+      "group": "日常任务",
+      "excluded": false,
+      "depth": "oas_teacher_ready"
+    },
+    {
+      "id": "Nian",
+      "name": "年兽",
+      "group": "日常任务",
+      "excluded": false,
+      "depth": "oas_teacher_ready"
+    },
+    {
+      "id": "TalismanPass",
+      "name": "花合战",
+      "group": "日常任务",
+      "excluded": false,
+      "depth": "oas_teacher_ready"
+    },
+    {
+      "id": "DemonEncounter",
+      "name": "逢魔之时",
+      "group": "日常任务",
+      "excluded": false,
+      "depth": "oas_teacher_ready"
+    },
+    {
+      "id": "Pets",
+      "name": "小猫咪",
+      "group": "日常任务",
+      "excluded": false,
+      "depth": "oas_teacher_ready"
+    },
+    {
+      "id": "SoulsTidy",
+      "name": "御魂整理",
+      "group": "日常任务",
+      "excluded": false,
+      "depth": "oas_teacher_ready"
+    },
+    {
+      "id": "Delegation",
+      "name": "式神委派",
+      "group": "日常任务",
+      "excluded": false,
+      "depth": "oas_teacher_ready"
+    },
+    {
+      "id": "WantedQuests",
+      "name": "悬赏封印",
+      "group": "日常任务",
+      "excluded": false,
+      "depth": "oas_teacher_ready"
+    },
+    {
+      "id": "Tako",
+      "name": "石距",
+      "group": "日常任务",
+      "excluded": false,
+      "depth": "oas_teacher_ready"
+    },
+    {
+      "id": "AutoCheckinBigGod",
+      "name": "大神签到",
+      "group": "日常任务",
+      "excluded": true,
+      "exclude_reason": "外部辅助项，不纳入常规游戏内任务执行（可编辑参数）",
+      "depth": "excluded_by_policy"
+    },
+    {
+      "id": "BondlingFairyland",
+      "name": "契灵之境",
+      "group": "肝帝专属",
+      "excluded": false,
+      "depth": "oas_teacher_ready"
+    },
+    {
+      "id": "EvoZone",
+      "name": "觉醒副本",
+      "group": "肝帝专属",
+      "excluded": false,
+      "depth": "oas_teacher_ready"
+    },
+    {
+      "id": "GoryouRealm",
+      "name": "御灵之境",
+      "group": "肝帝专属",
+      "excluded": false,
+      "depth": "oas_teacher_ready"
+    },
+    {
+      "id": "Exploration",
+      "name": "探索",
+      "group": "肝帝专属",
+      "excluded": false,
+      "depth": "oas_teacher_ready"
+    },
+    {
+      "id": "Hyakkiyakou",
+      "name": "百鬼夜行",
+      "group": "肝帝专属",
+      "excluded": false,
+      "depth": "oas_teacher_ready"
+    },
+    {
+      "id": "HeroTest",
+      "name": "英杰试炼",
+      "group": "肝帝专属",
+      "excluded": false,
+      "depth": "oas_teacher_ready"
+    },
+    {
+      "id": "FindJade",
+      "name": "寻找协作任务",
+      "group": "肝帝专属",
+      "excluded": false,
+      "depth": "oas_teacher_ready"
+    },
+    {
+      "id": "MemoryScrolls",
+      "name": "绘卷",
+      "group": "肝帝专属",
+      "excluded": false,
+      "depth": "oas_teacher_ready"
+    },
+    {
+      "id": "KekkaiUtilize",
+      "name": "结界蹭卡",
+      "group": "阴阳寮",
+      "excluded": false,
+      "depth": "oas_teacher_ready"
+    },
+    {
+      "id": "KekkaiActivation",
+      "name": "结界挂卡",
+      "group": "阴阳寮",
+      "excluded": false,
+      "depth": "oas_teacher_ready"
+    },
+    {
+      "id": "RealmRaid",
+      "name": "个人突破",
+      "group": "阴阳寮",
+      "excluded": false,
+      "depth": "oas_teacher_ready"
+    },
+    {
+      "id": "RyouToppa",
+      "name": "寮突破",
+      "group": "阴阳寮",
+      "excluded": false,
+      "depth": "oas_teacher_ready"
+    },
+    {
+      "id": "Dokan",
+      "name": "道馆",
+      "group": "阴阳寮",
+      "excluded": false,
+      "depth": "oas_teacher_ready"
+    },
+    {
+      "id": "CollectiveMissions",
+      "name": "集体任务",
+      "group": "阴阳寮",
+      "excluded": false,
+      "depth": "oas_teacher_ready"
+    },
+    {
+      "id": "Hunt",
+      "name": "狩猎战",
+      "group": "阴阳寮",
+      "excluded": false,
+      "depth": "oas_teacher_ready"
+    },
+    {
+      "id": "AbyssShadows",
+      "name": "狭间暗域",
+      "group": "阴阳寮",
+      "excluded": false,
+      "depth": "oas_teacher_ready"
+    },
+    {
+      "id": "GuildBanquet",
+      "name": "寮宴会",
+      "group": "阴阳寮",
+      "excluded": false,
+      "depth": "oas_teacher_ready"
+    },
+    {
+      "id": "DemonRetreat",
+      "name": "首领退治",
+      "group": "阴阳寮",
+      "excluded": false,
+      "depth": "oas_teacher_ready"
+    },
+    {
+      "id": "GuildActivityMonitor",
+      "name": "寮活动监控",
+      "group": "阴阳寮",
+      "excluded": true,
+      "exclude_reason": "按策略排除：寮活动监控任务不跑",
+      "depth": "excluded_by_policy"
+    },
+    {
+      "id": "TrueOrochi",
+      "name": "真八岐大蛇",
+      "group": "每周任务",
+      "excluded": false,
+      "depth": "oas_teacher_ready"
+    },
+    {
+      "id": "WeeklyPurchase",
+      "name": "每周购买",
+      "group": "每周任务",
+      "excluded": false,
+      "depth": "oas_teacher_ready"
+    },
+    {
+      "id": "Secret",
+      "name": "秘闻副本",
+      "group": "每周任务",
+      "excluded": false,
+      "depth": "oas_teacher_ready"
+    },
+    {
+      "id": "WeeklyTrifles",
+      "name": "每周琐事",
+      "group": "每周任务",
+      "excluded": false,
+      "depth": "oas_teacher_ready"
+    },
+    {
+      "id": "MysteryShop",
+      "name": "神秘商店",
+      "group": "每周任务",
+      "excluded": false,
+      "depth": "oas_teacher_ready"
+    },
+    {
+      "id": "Duel",
+      "name": "斗技",
+      "group": "每周任务",
+      "excluded": false,
+      "depth": "oas_teacher_ready"
+    },
+    {
+      "id": "Chess",
+      "name": "百鬼棋局",
+      "group": "每周任务",
+      "excluded": false,
+      "depth": "oas_teacher_ready"
+    },
+    {
+      "id": "DraftDuel",
+      "name": "协同对弈",
+      "group": "每周任务",
+      "excluded": false,
+      "depth": "oas_teacher_ready"
+    },
+    {
+      "id": "Moonlight",
+      "name": "月华流光",
+      "group": "限时活动",
+      "excluded": true,
+      "exclude_reason": "按策略排除：限时活动任务不跑",
+      "depth": "excluded_by_policy"
+    },
+    {
+      "id": "MomentActivity",
+      "name": "围场赛事",
+      "group": "限时活动",
+      "excluded": true,
+      "exclude_reason": "按策略排除：限时活动任务不跑",
+      "depth": "excluded_by_policy"
+    },
+    {
+      "id": "ActivityShikigami",
+      "name": "当期爬塔",
+      "group": "限时活动",
+      "excluded": true,
+      "exclude_reason": "按策略排除：限时活动任务不跑",
+      "depth": "excluded_by_policy"
+    },
+    {
+      "id": "MartialArts",
+      "name": "武道大会",
+      "group": "限时活动",
+      "excluded": true,
+      "exclude_reason": "按策略排除：限时活动任务不跑",
+      "depth": "excluded_by_policy"
+    },
+    {
+      "id": "MetaDemon",
+      "name": "超鬼王",
+      "group": "限时活动",
+      "excluded": true,
+      "exclude_reason": "按策略排除：限时活动任务不跑",
+      "depth": "excluded_by_policy"
+    },
+    {
+      "id": "FrogBoss",
+      "name": "对弈竞猜",
+      "group": "限时活动",
+      "excluded": true,
+      "exclude_reason": "按策略排除：限时活动任务不跑",
+      "depth": "excluded_by_policy"
+    },
+    {
+      "id": "FloatParade",
+      "name": "花车巡游",
+      "group": "限时活动",
+      "excluded": true,
+      "exclude_reason": "按策略排除：限时活动任务不跑",
+      "depth": "excluded_by_policy"
+    },
+    {
+      "id": "LBS",
+      "name": "LBS鬼王",
+      "group": "限时活动",
+      "excluded": true,
+      "exclude_reason": "按策略排除：限时活动任务不跑",
+      "depth": "excluded_by_policy"
+    },
+    {
+      "id": "Quiz",
+      "name": "智力竞赛",
+      "group": "限时活动",
+      "excluded": true,
+      "exclude_reason": "按策略排除：限时活动任务不跑",
+      "depth": "excluded_by_policy"
+    },
+    {
+      "id": "KittyShop",
+      "name": "猫咪铺子",
+      "group": "限时活动",
+      "excluded": true,
+      "exclude_reason": "按策略排除：限时活动任务不跑",
+      "depth": "excluded_by_policy"
+    },
+    {
+      "id": "DyeTrials",
+      "name": "灵染试炼",
+      "group": "限时活动",
+      "excluded": true,
+      "exclude_reason": "按策略排除：限时活动任务不跑",
+      "depth": "excluded_by_policy"
+    },
+    {
+      "id": "GuguArtStudio",
+      "name": "呱呱画室",
+      "group": "限时活动",
+      "excluded": true,
+      "exclude_reason": "按策略排除：限时活动任务不跑",
+      "depth": "excluded_by_policy"
+    }
+  ]
+}

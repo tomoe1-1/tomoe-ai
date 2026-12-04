@@ -1,0 +1,33 @@
+{
+  "provider": "kilo",
+  "base_url": "https://api.kilo.ai/api/gateway",
+  "api_key": "",
+  "model": "baidu/ernie-5.5-flash-preview:free",
+  "agent_model": "kilo-auto/free",
+  "teacher_model": "baidu/ernie-5.5-flash-preview:free",
+  "models": [
+    "baidu/ernie-5.5-flash-preview:free",
+    "kilo-auto/free",
+    "nvidia/nemotron-3.5-super-vl:free",
+    "stealth/glyph-cluster",
+    "nvidia/nemotron-3.5-lightning:free"
+  ],
+  "profiles": [],
+  "fallback_to_kilo": true,
+  "kilo_base_url": "https://api.kilo.ai/api/gateway",
+  "kilo_models": [
+    "baidu/ernie-5.5-flash-preview:free",
+    "kilo-auto/free",
+    "nvidia/nemotron-3.5-super-vl:free",
+    "stealth/glyph-cluster",
+    "nvidia/nemotron-3.5-lightning:free"
+  ],
+  "timeout": 45,
+  "teacher_timeout": 20,
+  "supports_vision": true,
+  "supports_tools": true,
+  "agent_tools_enabled": true,
+  "ofm_base_url": "http://127.0.0.1:18900/v1",
+  "ofm_settings_path": "",
+  "_comment": "Default uses Kilo free pool (no API key needed). Copy to llm_config.json or configure any OpenAI-compatible API inside Tomoe Bot."
+}

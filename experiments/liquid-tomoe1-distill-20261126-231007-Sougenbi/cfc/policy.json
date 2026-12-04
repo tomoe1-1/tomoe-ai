@@ -1,0 +1,209 @@
+{
+  "format_version": 1,
+  "mode": "shadow_only",
+  "execute": false,
+  "kind": "cfc",
+  "hidden": 96,
+  "feature_dim": 56,
+  "n_labels": 12,
+  "featurizer": {
+    "vocabs": {
+      "task": [
+        "__none__",
+        "Sougenbi"
+      ],
+      "page": [
+        "__none__",
+        "page_main",
+        "page_exploration",
+        "page_soul_zones",
+        "page_sougenbi",
+        "page_battle_prepare",
+        "page_reward",
+        "page_battle_result"
+      ],
+      "context": [
+        "__none__",
+        "Sougenbi|page_main",
+        "Sougenbi|page_exploration",
+        "Sougenbi|page_soul_zones",
+        "Sougenbi|page_sougenbi",
+        "Sougenbi|page_battle_prepare",
+        "Sougenbi|page_reward",
+        "Sougenbi|page_battle_result"
+      ],
+      "nav_goal": [
+        "__none__"
+      ],
+      "prev_target": [
+        "__none__",
+        "PAGE_MAIN_GOTO_EXPLORATION",
+        "PAGE_EXPLORATION_GOTO_SOUL_ZONE",
+        "S_S_SOUGENBI",
+        "S_S_FIRE",
+        "GB_PREPARE_HIGHLIGHT",
+        "SETTLEMENT_RESULT_CONTINUE",
+        "UI_UI_BACK_YELLOW",
+        "I_MAIN_GOTO_EXPLORATION",
+        "I_EXPLORATION_GOTO_SOUL_ZONE",
+        "S_S_CHECK_SOUGENBI",
+        "S_S_FIRE_GREED"
+      ],
+      "label": [
+        "__none__",
+        "click:PAGE_MAIN_GOTO_EXPLORATION",
+        "click:PAGE_EXPLORATION_GOTO_SOUL_ZONE",
+        "click:S_S_SOUGENBI",
+        "click:S_S_FIRE",
+        "click:GB_PREPARE_HIGHLIGHT",
+        "click:SETTLEMENT_RESULT_CONTINUE",
+        "click:UI_UI_BACK_YELLOW",
+        "click:I_MAIN_GOTO_EXPLORATION",
+        "click:I_EXPLORATION_GOTO_SOUL_ZONE",
+        "click:S_S_CHECK_SOUGENBI",
+        "click:S_S_FIRE_GREED"
+      ],
+      "battle_bucket": [
+        "__none__",
+        "b0",
+        "b1",
+        "b2",
+        "b3",
+        "b4",
+        "b5",
+        "b6",
+        "b7",
+        "b8",
+        "b9",
+        "b10",
+        "b11",
+        "b12"
+      ]
+    },
+    "alias_map": {
+      "MAIN17_MAIN_GOTO_EXPLORATION_17": "PAGE_MAIN_GOTO_EXPLORATION"
+    },
+    "drop": [
+      "chip_round",
+      "has_chip",
+      "has_ocr",
+      "nav_goal",
+      "ocr_miss_in_page",
+      "ocr_value"
+    ]
+  },
+  "time_config": {
+    "min_delta_s": 0.01,
+    "max_delta_s": 60.0,
+    "first_delta_s": 1.0,
+    "reset_gap_s": 300.0,
+    "scale_s": 1.0
+  },
+  "temperature": 0.9105954482935366,
+  "weights_sha256": "3699bff771cc493c474042149c82ecbe0e43e1730dfcd8021910bf8a4d1c0d63",
+  "data": {
+    "tasks": [
+      "Sougenbi"
+    ],
+    "snapshot_path": "F:\\tomoe-ai\\datasets\\tomoe1-distill-20261126-231007",
+    "instances": [
+      "2026-11-21_tomoe1distill.txt",
+      "2026-11-22_tomoe1distill.txt",
+      "2026-11-23_tomoe1distill.txt",
+      "2026-11-24_tomoe1distill.txt",
+      "2026-11-25_tomoe1distill.txt",
+      "2026-11-26_tomoe1distill.txt"
+    ],
+    "snapshot_id": "tomoe1-distill-20261126-231007",
+    "snapshot_content_sha256": "edc8e97023d424abd81c9b6766cbe3ba062418f95952295d30f540b4e7fc72aa",
+    "days": {
+      "train": [
+        "2026-11-21",
+        "2026-11-22",
+        "2026-11-23",
+        "2026-11-24"
+      ],
+      "val": [
+        "2026-11-25"
+      ],
+      "test": [
+        "2026-11-26"
+      ]
+    },
+    "episodes": {
+      "train": [
+        "2026-11-21_tomoe1distill.txt|Sougenbi|2026-11-21T10:05:58.546000",
+        "2026-11-21_tomoe1distill.txt|Sougenbi|2026-11-21T10:06:44.198000",
+        "2026-11-21_tomoe1distill.txt|Sougenbi|2026-11-21T10:07:13.862000",
+        "2026-11-21_tomoe1distill.txt|Sougenbi|2026-11-21T10:07:41.309000",
+        "2026-11-21_tomoe1distill.txt|Sougenbi|2026-11-21T10:08:16.923000",
+        "2026-11-21_tomoe1distill.txt|Sougenbi|2026-11-21T10:08:53.010000",
+        "2026-11-22_tomoe1distill.txt|Sougenbi|2026-11-22T10:05:49.724000",
+        "2026-11-22_tomoe1distill.txt|Sougenbi|2026-11-22T10:06:36.408000",
+        "2026-11-22_tomoe1distill.txt|Sougenbi|2026-11-22T10:07:13.271000",
+        "2026-11-22_tomoe1distill.txt|Sougenbi|2026-11-22T10:07:48.966000",
+        "2026-11-22_tomoe1distill.txt|Sougenbi|2026-11-22T10:08:19.006000",
+        "2026-11-22_tomoe1distill.txt|Sougenbi|2026-11-22T10:08:48.867000",
+        "2026-11-23_tomoe1distill.txt|Sougenbi|2026-11-23T10:05:53.319000",
+        "2026-11-23_tomoe1distill.txt|Sougenbi|2026-11-23T10:06:35.089000",
+        "2026-11-23_tomoe1distill.txt|Sougenbi|2026-11-23T10:07:02.364000",
+        "2026-11-23_tomoe1distill.txt|Sougenbi|2026-11-23T10:07:43.386000",
+        "2026-11-23_tomoe1distill.txt|Sougenbi|2026-11-23T10:08:09.680000",
+        "2026-11-23_tomoe1distill.txt|Sougenbi|2026-11-23T10:08:48.173000",
+        "2026-11-24_tomoe1distill.txt|Sougenbi|2026-11-24T10:06:10.900000",
+        "2026-11-24_tomoe1distill.txt|Sougenbi|2026-11-24T10:06:54.425000",
+        "2026-11-24_tomoe1distill.txt|Sougenbi|2026-11-24T10:07:30.209000",
+        "2026-11-24_tomoe1distill.txt|Sougenbi|2026-11-24T10:07:59.857000",
+        "2026-11-24_tomoe1distill.txt|Sougenbi|2026-11-24T10:08:18.904000",
+        "2026-11-24_tomoe1distill.txt|Sougenbi|2026-11-24T10:08:59.464000"
+      ],
+      "val": [
+        "2026-11-25_tomoe1distill.txt|Sougenbi|2026-11-25T10:29:01.805000",
+        "2026-11-25_tomoe1distill.txt|Sougenbi|2026-11-25T10:29:47.464000",
+        "2026-11-25_tomoe1distill.txt|Sougenbi|2026-11-25T10:30:28.350000",
+        "2026-11-25_tomoe1distill.txt|Sougenbi|2026-11-25T10:31:03.751000",
+        "2026-11-25_tomoe1distill.txt|Sougenbi|2026-11-25T10:31:29.479000",
+        "2026-11-25_tomoe1distill.txt|Sougenbi|2026-11-25T10:32:05.478000",
+        "2026-11-25_tomoe1distill.txt|Sougenbi|2026-11-25T10:32:35.971000",
+        "2026-11-25_tomoe1distill.txt|Sougenbi|2026-11-25T10:33:01.117000"
+      ],
+      "test": [
+        "2026-11-26_tomoe1distill.txt|Sougenbi|2026-11-26T13:22:06.380000",
+        "2026-11-26_tomoe1distill.txt|Sougenbi|2026-11-26T13:22:47.514000",
+        "2026-11-26_tomoe1distill.txt|Sougenbi|2026-11-26T13:23:12.565000",
+        "2026-11-26_tomoe1distill.txt|Sougenbi|2026-11-26T13:23:47.952000",
+        "2026-11-26_tomoe1distill.txt|Sougenbi|2026-11-26T13:24:21.412000",
+        "2026-11-26_tomoe1distill.txt|Sougenbi|2026-11-26T13:24:54.717000",
+        "2026-11-26_tomoe1distill.txt|Sougenbi|2026-11-26T13:25:20.398000",
+        "2026-11-26_tomoe1distill.txt|Sougenbi|2026-11-26T13:25:54.166000",
+        "2026-11-26_tomoe1distill.txt|Sougenbi|2026-11-26T13:26:16.685000",
+        "2026-11-26_tomoe1distill.txt|Sougenbi|2026-11-26T13:26:58.786000",
+        "2026-11-26_tomoe1distill.txt|Sougenbi|2026-11-26T13:27:37.558000",
+        "2026-11-26_tomoe1distill.txt|Sougenbi|2026-11-26T13:28:13.182000",
+        "2026-11-26_tomoe1distill.txt|Sougenbi|2026-11-26T13:28:43.379000",
+        "2026-11-26_tomoe1distill.txt|Sougenbi|2026-11-26T13:29:25.885000",
+        "2026-11-26_tomoe1distill.txt|Sougenbi|2026-11-26T13:30:06.076000",
+        "2026-11-26_tomoe1distill.txt|Sougenbi|2026-11-26T13:30:34.025000",
+        "2026-11-26_tomoe1distill.txt|Sougenbi|2026-11-26T13:31:05.892000",
+        "2026-11-26_tomoe1distill.txt|Sougenbi|2026-11-26T13:31:43.114000",
+        "2026-11-26_tomoe1distill.txt|Sougenbi|2026-11-26T13:32:23.935000",
+        "2026-11-26_tomoe1distill.txt|Sougenbi|2026-11-26T13:32:55.245000",
+        "2026-11-26_tomoe1distill.txt|Sougenbi|2026-11-26T13:33:21.047000",
+        "2026-11-26_tomoe1distill.txt|Sougenbi|2026-11-26T13:33:53.158000",
+        "2026-11-26_tomoe1distill.txt|Sougenbi|2026-11-26T13:34:26.416000",
+        "2026-11-26_tomoe1distill.txt|Sougenbi|2026-11-26T13:35:06.164000"
+      ]
+    },
+    "code_sha256": "b3f417222e41698bda7d480f5968e5b17088f17e8346f6f9a3f4d683c72f914d",
+    "seed": 0,
+    "training_identity": "c1848d81fa21d93b0a6fe16e42bdee803e9fff0882afad640fe545a12078cec7",
+    "training_identity_version": 2,
+    "best_epoch": 22,
+    "confidence": 0.85,
+    "cadence": "one pre-action observation per actual controller decision"
+  },
+  "arch": "v3",
+  "dropout": 0.15,
+  "cfc_mode": "no_gate",
+  "backbone_layers": 2
+}

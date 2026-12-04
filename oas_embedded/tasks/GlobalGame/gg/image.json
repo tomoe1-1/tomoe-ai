@@ -1,0 +1,92 @@
+[
+  {
+    "itemName": "g_accept",
+    "imageName": "gg_g_accept.png",
+    "roiFront": "844,472,54,48",
+    "roiBack": "795,365,130,180",
+    "method": "Template matching",
+    "threshold": 0.78,
+    "description": "接受"
+  },
+  {
+    "itemName": "g_reject",
+    "imageName": "gg_g_reject.png",
+    "roiFront": "844,562,54,50",
+    "roiBack": "800,475,125,160",
+    "method": "Template matching",
+    "threshold": 0.78,
+    "description": "拒绝"
+  },
+  {
+    "itemName": "g_jade",
+    "imageName": "gg_g_jade.png",
+    "roiFront": "671,478,48,52",
+    "roiBack": "640,450,100,95",
+    "method": "Template matching",
+    "threshold": 0.78,
+    "description": "勾玉"
+  },
+  {
+    "itemName": "g_cat_food",
+    "imageName": "gg_g_cat_food.png",
+    "roiFront": "565,463,59,65",
+    "roiBack": "530,440,230,125",
+    "method": "Template matching",
+    "threshold": 0.78,
+    "description": "猫粮"
+  },
+  {
+    "itemName": "g_dog_food",
+    "imageName": "gg_g_dog_food.png",
+    "roiFront": "565,464,60,63",
+    "roiBack": "530,440,230,125",
+    "method": "Template matching",
+    "threshold": 0.78,
+    "description": "狗粮"
+  },
+  {
+    "itemName": "g_ignore",
+    "imageName": "gg_g_ignore.png",
+    "roiFront": "799,79,26,26",
+    "roiBack": "755,60,85,95",
+    "method": "Template matching",
+    "threshold": 0.78,
+    "description": "忽略"
+  },
+  {
+    "itemName": "network_abnormal",
+    "imageName": "gg_network_abnormal.png",
+    "roiFront": "583,330,221,67",
+    "roiBack": "583,330,221,67",
+    "method": "Template matching",
+    "threshold": 0.8,
+    "description": "网络异常"
+  },
+  {
+    "itemName": "network_error",
+    "imageName": "gg_network_error.png",
+    "roiFront": "431,253,416,208",
+    "roiBack": "431,253,416,208",
+    "method": "Template matching",
+    "threshold": 0.8,
+    "description": "已端口游戏服务器，需要重新连接，这种情况一般是断开很久了"
+  },
+  {
+    "itemName": "client_clear",
+    "imageName": "gg_client_clear.png",
+    "roiFront": "578,369,151,72",
+    "roiBack": "578,369,151,72",
+    "method": "Template matching",
+    "threshold": 0.8,
+    "description": "我还没有碰到这个情况没能截图"
+  },
+  {
+    "itemName": "chat_close_button",
+    "imageName": "gg_chat_close_button.png",
+    "roiFront": "632,343,49,103",
+    "roiBack": "632,343,49,103",
+    "method": "Template matching",
+    "threshold": 0.8,
+    "description": "description"
+  }
+]

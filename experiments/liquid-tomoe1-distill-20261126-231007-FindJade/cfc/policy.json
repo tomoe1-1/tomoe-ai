@@ -1,0 +1,196 @@
+{
+  "format_version": 1,
+  "mode": "shadow_only",
+  "execute": false,
+  "kind": "cfc",
+  "hidden": 96,
+  "feature_dim": 46,
+  "n_labels": 9,
+  "featurizer": {
+    "vocabs": {
+      "task": [
+        "__none__",
+        "FindJade"
+      ],
+      "page": [
+        "__none__",
+        "page_main",
+        "page_exploration",
+        "page_battle_prepare",
+        "page_reward"
+      ],
+      "context": [
+        "__none__",
+        "FindJade|page_main",
+        "FindJade|page_exploration",
+        "FindJade|page_battle_prepare",
+        "FindJade|page_reward"
+      ],
+      "nav_goal": [
+        "__none__"
+      ],
+      "prev_target": [
+        "__none__",
+        "PAGE_MAIN_GOTO_EXPLORATION",
+        "INVITE_WQ_INVITE_1",
+        "INVITE_WQ_FRIEND_1",
+        "WQ_INVITE_ENSURE",
+        "CHANLLENGE_WQC_FIRE",
+        "GB_PREPARE_HIGHLIGHT",
+        "SETTLEMENT_RESULT_CONTINUE"
+      ],
+      "label": [
+        "__none__",
+        "click:PAGE_MAIN_GOTO_EXPLORATION",
+        "click:INVITE_WQ_INVITE_1",
+        "click:INVITE_WQ_FRIEND_1",
+        "click:WQ_INVITE_ENSURE",
+        "click:CHANLLENGE_WQC_FIRE",
+        "click:GB_PREPARE_HIGHLIGHT",
+        "click:SETTLEMENT_RESULT_CONTINUE",
+        "click:UI_UI_BACK_BLUE"
+      ],
+      "battle_bucket": [
+        "__none__",
+        "b0",
+        "b1",
+        "b2",
+        "b3",
+        "b4",
+        "b5",
+        "b6",
+        "b7",
+        "b8",
+        "b9",
+        "b10",
+        "b11",
+        "b12"
+      ]
+    },
+    "alias_map": {
+      "MAIN17_MAIN_GOTO_EXPLORATION_17": "PAGE_MAIN_GOTO_EXPLORATION"
+    },
+    "drop": [
+      "chip_round",
+      "has_chip",
+      "has_ocr",
+      "nav_goal",
+      "ocr_miss_in_page",
+      "ocr_value"
+    ]
+  },
+  "time_config": {
+    "min_delta_s": 0.01,
+    "max_delta_s": 60.0,
+    "first_delta_s": 1.0,
+    "reset_gap_s": 300.0,
+    "scale_s": 1.0
+  },
+  "temperature": 0.9140341738023499,
+  "weights_sha256": "f2baa07f62e15f802f77ada5246f32087ffec9e75564c5bc991f6a0700345cd5",
+  "data": {
+    "tasks": [
+      "FindJade"
+    ],
+    "snapshot_path": "F:\\tomoe-ai\\datasets\\tomoe1-distill-20261126-231007",
+    "instances": [
+      "2026-11-21_tomoe1distill.txt",
+      "2026-11-22_tomoe1distill.txt",
+      "2026-11-23_tomoe1distill.txt",
+      "2026-11-24_tomoe1distill.txt",
+      "2026-11-25_tomoe1distill.txt",
+      "2026-11-26_tomoe1distill.txt"
+    ],
+    "snapshot_id": "tomoe1-distill-20261126-231007",
+    "snapshot_content_sha256": "edc8e97023d424abd81c9b6766cbe3ba062418f95952295d30f540b4e7fc72aa",
+    "days": {
+      "train": [
+        "2026-11-21",
+        "2026-11-22",
+        "2026-11-23",
+        "2026-11-24"
+      ],
+      "val": [
+        "2026-11-25"
+      ],
+      "test": [
+        "2026-11-26"
+      ]
+    },
+    "episodes": {
+      "train": [
+        "2026-11-21_tomoe1distill.txt|FindJade|2026-11-21T09:36:36.985000",
+        "2026-11-21_tomoe1distill.txt|FindJade|2026-11-21T09:37:19.839000",
+        "2026-11-21_tomoe1distill.txt|FindJade|2026-11-21T09:37:48.529000",
+        "2026-11-21_tomoe1distill.txt|FindJade|2026-11-21T09:38:24.884000",
+        "2026-11-21_tomoe1distill.txt|FindJade|2026-11-21T09:38:52.303000",
+        "2026-11-21_tomoe1distill.txt|FindJade|2026-11-21T09:39:30.344000",
+        "2026-11-22_tomoe1distill.txt|FindJade|2026-11-22T09:35:59.383000",
+        "2026-11-22_tomoe1distill.txt|FindJade|2026-11-22T09:36:37.395000",
+        "2026-11-22_tomoe1distill.txt|FindJade|2026-11-22T09:37:09.769000",
+        "2026-11-22_tomoe1distill.txt|FindJade|2026-11-22T09:37:43.463000",
+        "2026-11-22_tomoe1distill.txt|FindJade|2026-11-22T09:38:19.167000",
+        "2026-11-22_tomoe1distill.txt|FindJade|2026-11-22T09:39:04.221000",
+        "2026-11-23_tomoe1distill.txt|FindJade|2026-11-23T09:36:27.060000",
+        "2026-11-23_tomoe1distill.txt|FindJade|2026-11-23T09:37:06.807000",
+        "2026-11-23_tomoe1distill.txt|FindJade|2026-11-23T09:37:39.279000",
+        "2026-11-23_tomoe1distill.txt|FindJade|2026-11-23T09:38:18.689000",
+        "2026-11-23_tomoe1distill.txt|FindJade|2026-11-23T09:38:52.774000",
+        "2026-11-23_tomoe1distill.txt|FindJade|2026-11-23T09:39:28.730000",
+        "2026-11-24_tomoe1distill.txt|FindJade|2026-11-24T09:37:03.249000",
+        "2026-11-24_tomoe1distill.txt|FindJade|2026-11-24T09:37:34.552000",
+        "2026-11-24_tomoe1distill.txt|FindJade|2026-11-24T09:37:54.151000",
+        "2026-11-24_tomoe1distill.txt|FindJade|2026-11-24T09:38:32.385000",
+        "2026-11-24_tomoe1distill.txt|FindJade|2026-11-24T09:39:05.257000",
+        "2026-11-24_tomoe1distill.txt|FindJade|2026-11-24T09:39:47.645000"
+      ],
+      "val": [
+        "2026-11-25_tomoe1distill.txt|FindJade|2026-11-25T09:47:43.406000",
+        "2026-11-25_tomoe1distill.txt|FindJade|2026-11-25T09:48:29.293000",
+        "2026-11-25_tomoe1distill.txt|FindJade|2026-11-25T09:49:05.087000",
+        "2026-11-25_tomoe1distill.txt|FindJade|2026-11-25T09:49:36.962000",
+        "2026-11-25_tomoe1distill.txt|FindJade|2026-11-25T09:50:11.637000",
+        "2026-11-25_tomoe1distill.txt|FindJade|2026-11-25T09:50:51.051000",
+        "2026-11-25_tomoe1distill.txt|FindJade|2026-11-25T09:51:20.264000",
+        "2026-11-25_tomoe1distill.txt|FindJade|2026-11-25T09:52:02.607000"
+      ],
+      "test": [
+        "2026-11-26_tomoe1distill.txt|FindJade|2026-11-26T11:22:42.275000",
+        "2026-11-26_tomoe1distill.txt|FindJade|2026-11-26T11:23:30.226000",
+        "2026-11-26_tomoe1distill.txt|FindJade|2026-11-26T11:23:55.038000",
+        "2026-11-26_tomoe1distill.txt|FindJade|2026-11-26T11:24:27.116000",
+        "2026-11-26_tomoe1distill.txt|FindJade|2026-11-26T11:24:57.301000",
+        "2026-11-26_tomoe1distill.txt|FindJade|2026-11-26T11:25:27.866000",
+        "2026-11-26_tomoe1distill.txt|FindJade|2026-11-26T11:26:00.259000",
+        "2026-11-26_tomoe1distill.txt|FindJade|2026-11-26T11:26:38.213000",
+        "2026-11-26_tomoe1distill.txt|FindJade|2026-11-26T11:27:05.867000",
+        "2026-11-26_tomoe1distill.txt|FindJade|2026-11-26T11:27:45.197000",
+        "2026-11-26_tomoe1distill.txt|FindJade|2026-11-26T11:28:09.809000",
+        "2026-11-26_tomoe1distill.txt|FindJade|2026-11-26T11:28:42.136000",
+        "2026-11-26_tomoe1distill.txt|FindJade|2026-11-26T11:29:08.141000",
+        "2026-11-26_tomoe1distill.txt|FindJade|2026-11-26T11:29:42.053000",
+        "2026-11-26_tomoe1distill.txt|FindJade|2026-11-26T11:30:03.987000",
+        "2026-11-26_tomoe1distill.txt|FindJade|2026-11-26T11:30:42.456000",
+        "2026-11-26_tomoe1distill.txt|FindJade|2026-11-26T11:31:11.898000",
+        "2026-11-26_tomoe1distill.txt|FindJade|2026-11-26T11:31:42.947000",
+        "2026-11-26_tomoe1distill.txt|FindJade|2026-11-26T11:32:17.010000",
+        "2026-11-26_tomoe1distill.txt|FindJade|2026-11-26T11:32:50.683000",
+        "2026-11-26_tomoe1distill.txt|FindJade|2026-11-26T11:33:23.691000",
+        "2026-11-26_tomoe1distill.txt|FindJade|2026-11-26T11:33:56.584000",
+        "2026-11-26_tomoe1distill.txt|FindJade|2026-11-26T11:34:29.467000",
+        "2026-11-26_tomoe1distill.txt|FindJade|2026-11-26T11:35:11.953000"
+      ]
+    },
+    "code_sha256": "b3f417222e41698bda7d480f5968e5b17088f17e8346f6f9a3f4d683c72f914d",
+    "seed": 0,
+    "training_identity": "8a336d377336159d9a0c7d415519d1db26b0dea31c87686fcff8f873bce69aae",
+    "training_identity_version": 2,
+    "best_epoch": 21,
+    "confidence": 0.85,
+    "cadence": "one pre-action observation per actual controller decision"
+  },
+  "arch": "v3",
+  "dropout": 0.15,
+  "cfc_mode": "no_gate",
+  "backbone_layers": 2
+}

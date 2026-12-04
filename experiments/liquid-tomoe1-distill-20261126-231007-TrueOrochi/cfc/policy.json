@@ -1,0 +1,216 @@
+{
+  "format_version": 1,
+  "mode": "shadow_only",
+  "execute": false,
+  "kind": "cfc",
+  "hidden": 96,
+  "feature_dim": 59,
+  "n_labels": 16,
+  "featurizer": {
+    "vocabs": {
+      "task": [
+        "__none__",
+        "TrueOrochi"
+      ],
+      "page": [
+        "__none__",
+        "page_main",
+        "page_exploration",
+        "page_soul_zones",
+        "page_orochi",
+        "page_battle_prepare",
+        "page_reward",
+        "page_battle_result"
+      ],
+      "context": [
+        "__none__",
+        "TrueOrochi|page_main",
+        "TrueOrochi|page_exploration",
+        "TrueOrochi|page_soul_zones",
+        "TrueOrochi|page_orochi",
+        "TrueOrochi|page_battle_prepare",
+        "TrueOrochi|page_reward",
+        "TrueOrochi|page_battle_result"
+      ],
+      "nav_goal": [
+        "__none__"
+      ],
+      "prev_target": [
+        "__none__",
+        "PAGE_MAIN_GOTO_EXPLORATION",
+        "PAGE_EXPLORATION_GOTO_SOUL_ZONE",
+        "O_OROCHI",
+        "ST_FIND_TS",
+        "ST_ST_FIRE",
+        "ST_ST_CREATE_ROOM",
+        "ST_ST_FIRE_PREPARE",
+        "GB_PREPARE_HIGHLIGHT",
+        "SETTLEMENT_RESULT_CONTINUE",
+        "UI_UI_BACK_YELLOW",
+        "I_MAIN_GOTO_EXPLORATION",
+        "I_EXPLORATION_GOTO_SOUL_ZONE",
+        "O_EVOZONE_FIRE",
+        "I_UI_BACK_YELLOW"
+      ],
+      "label": [
+        "__none__",
+        "click:PAGE_MAIN_GOTO_EXPLORATION",
+        "click:PAGE_EXPLORATION_GOTO_SOUL_ZONE",
+        "click:O_OROCHI",
+        "click:ST_FIND_TS",
+        "click:ST_ST_FIRE",
+        "click:ST_ST_CREATE_ROOM",
+        "click:ST_ST_FIRE_PREPARE",
+        "click:GB_PREPARE_HIGHLIGHT",
+        "click:SETTLEMENT_RESULT_CONTINUE",
+        "click:UI_UI_BACK_YELLOW",
+        "click:UI_UI_BACK_BLUE",
+        "click:I_MAIN_GOTO_EXPLORATION",
+        "click:I_EXPLORATION_GOTO_SOUL_ZONE",
+        "click:O_EVOZONE_FIRE",
+        "click:I_UI_BACK_YELLOW"
+      ],
+      "battle_bucket": [
+        "__none__",
+        "b0",
+        "b1",
+        "b2",
+        "b3",
+        "b4",
+        "b5",
+        "b6",
+        "b7",
+        "b8",
+        "b9",
+        "b10",
+        "b11",
+        "b12"
+      ]
+    },
+    "alias_map": {
+      "MAIN17_MAIN_GOTO_EXPLORATION_17": "PAGE_MAIN_GOTO_EXPLORATION"
+    },
+    "drop": [
+      "chip_round",
+      "has_chip",
+      "has_ocr",
+      "nav_goal",
+      "ocr_miss_in_page",
+      "ocr_value"
+    ]
+  },
+  "time_config": {
+    "min_delta_s": 0.01,
+    "max_delta_s": 60.0,
+    "first_delta_s": 1.0,
+    "reset_gap_s": 300.0,
+    "scale_s": 1.0
+  },
+  "temperature": 0.9000000000000081,
+  "weights_sha256": "bb8cc19ce786921f0131bc7698233c01a23ba937fbf6bcfd8a26e09dd43f2c4d",
+  "data": {
+    "tasks": [
+      "TrueOrochi"
+    ],
+    "snapshot_path": "F:\\tomoe-ai\\datasets\\tomoe1-distill-20261126-231007",
+    "instances": [
+      "2026-11-21_tomoe1distill.txt",
+      "2026-11-22_tomoe1distill.txt",
+      "2026-11-23_tomoe1distill.txt",
+      "2026-11-24_tomoe1distill.txt",
+      "2026-11-25_tomoe1distill.txt",
+      "2026-11-26_tomoe1distill.txt"
+    ],
+    "snapshot_id": "tomoe1-distill-20261126-231007",
+    "snapshot_content_sha256": "edc8e97023d424abd81c9b6766cbe3ba062418f95952295d30f540b4e7fc72aa",
+    "days": {
+      "train": [
+        "2026-11-21",
+        "2026-11-22",
+        "2026-11-23",
+        "2026-11-24"
+      ],
+      "val": [
+        "2026-11-25"
+      ],
+      "test": [
+        "2026-11-26"
+      ]
+    },
+    "episodes": {
+      "train": [
+        "2026-11-21_tomoe1distill.txt|TrueOrochi|2026-11-21T10:14:25.238000",
+        "2026-11-21_tomoe1distill.txt|TrueOrochi|2026-11-21T10:15:20.981000",
+        "2026-11-21_tomoe1distill.txt|TrueOrochi|2026-11-21T10:15:55.984000",
+        "2026-11-21_tomoe1distill.txt|TrueOrochi|2026-11-21T10:16:28.194000",
+        "2026-11-21_tomoe1distill.txt|TrueOrochi|2026-11-21T10:16:52.652000",
+        "2026-11-21_tomoe1distill.txt|TrueOrochi|2026-11-21T10:17:33.327000",
+        "2026-11-22_tomoe1distill.txt|TrueOrochi|2026-11-22T10:14:18.939000",
+        "2026-11-22_tomoe1distill.txt|TrueOrochi|2026-11-22T10:15:05.225000",
+        "2026-11-22_tomoe1distill.txt|TrueOrochi|2026-11-22T10:15:39.913000",
+        "2026-11-22_tomoe1distill.txt|TrueOrochi|2026-11-22T10:16:09.467000",
+        "2026-11-22_tomoe1distill.txt|TrueOrochi|2026-11-22T10:16:38.046000",
+        "2026-11-22_tomoe1distill.txt|TrueOrochi|2026-11-22T10:17:22.331000",
+        "2026-11-23_tomoe1distill.txt|TrueOrochi|2026-11-23T10:14:49.471000",
+        "2026-11-23_tomoe1distill.txt|TrueOrochi|2026-11-23T10:15:31.719000",
+        "2026-11-23_tomoe1distill.txt|TrueOrochi|2026-11-23T10:16:21.288000",
+        "2026-11-23_tomoe1distill.txt|TrueOrochi|2026-11-23T10:16:55.673000",
+        "2026-11-23_tomoe1distill.txt|TrueOrochi|2026-11-23T10:17:28.705000",
+        "2026-11-23_tomoe1distill.txt|TrueOrochi|2026-11-23T10:18:07.439000",
+        "2026-11-24_tomoe1distill.txt|TrueOrochi|2026-11-24T10:14:44.576000",
+        "2026-11-24_tomoe1distill.txt|TrueOrochi|2026-11-24T10:15:35.899000",
+        "2026-11-24_tomoe1distill.txt|TrueOrochi|2026-11-24T10:16:14.851000",
+        "2026-11-24_tomoe1distill.txt|TrueOrochi|2026-11-24T10:16:49.837000",
+        "2026-11-24_tomoe1distill.txt|TrueOrochi|2026-11-24T10:17:13.080000",
+        "2026-11-24_tomoe1distill.txt|TrueOrochi|2026-11-24T10:18:06.327000"
+      ],
+      "val": [
+        "2026-11-25_tomoe1distill.txt|TrueOrochi|2026-11-25T10:40:29.252000",
+        "2026-11-25_tomoe1distill.txt|TrueOrochi|2026-11-25T10:41:27.213000",
+        "2026-11-25_tomoe1distill.txt|TrueOrochi|2026-11-25T10:42:06.880000",
+        "2026-11-25_tomoe1distill.txt|TrueOrochi|2026-11-25T10:42:45.283000",
+        "2026-11-25_tomoe1distill.txt|TrueOrochi|2026-11-25T10:43:06.714000",
+        "2026-11-25_tomoe1distill.txt|TrueOrochi|2026-11-25T10:43:54.701000",
+        "2026-11-25_tomoe1distill.txt|TrueOrochi|2026-11-25T10:44:39.301000",
+        "2026-11-25_tomoe1distill.txt|TrueOrochi|2026-11-25T10:45:15.338000"
+      ],
+      "test": [
+        "2026-11-26_tomoe1distill.txt|TrueOrochi|2026-11-26T13:56:42.060000",
+        "2026-11-26_tomoe1distill.txt|TrueOrochi|2026-11-26T13:57:33.203000",
+        "2026-11-26_tomoe1distill.txt|TrueOrochi|2026-11-26T13:58:13.201000",
+        "2026-11-26_tomoe1distill.txt|TrueOrochi|2026-11-26T13:58:41.607000",
+        "2026-11-26_tomoe1distill.txt|TrueOrochi|2026-11-26T13:59:11.140000",
+        "2026-11-26_tomoe1distill.txt|TrueOrochi|2026-11-26T13:59:59.504000",
+        "2026-11-26_tomoe1distill.txt|TrueOrochi|2026-11-26T14:00:45.927000",
+        "2026-11-26_tomoe1distill.txt|TrueOrochi|2026-11-26T14:01:19.099000",
+        "2026-11-26_tomoe1distill.txt|TrueOrochi|2026-11-26T14:01:55.062000",
+        "2026-11-26_tomoe1distill.txt|TrueOrochi|2026-11-26T14:02:41.590000",
+        "2026-11-26_tomoe1distill.txt|TrueOrochi|2026-11-26T14:03:12.405000",
+        "2026-11-26_tomoe1distill.txt|TrueOrochi|2026-11-26T14:03:42.611000",
+        "2026-11-26_tomoe1distill.txt|TrueOrochi|2026-11-26T14:04:18.038000",
+        "2026-11-26_tomoe1distill.txt|TrueOrochi|2026-11-26T14:05:05.341000",
+        "2026-11-26_tomoe1distill.txt|TrueOrochi|2026-11-26T14:05:40.116000",
+        "2026-11-26_tomoe1distill.txt|TrueOrochi|2026-11-26T14:06:15.903000",
+        "2026-11-26_tomoe1distill.txt|TrueOrochi|2026-11-26T14:06:49.957000",
+        "2026-11-26_tomoe1distill.txt|TrueOrochi|2026-11-26T14:07:35.931000",
+        "2026-11-26_tomoe1distill.txt|TrueOrochi|2026-11-26T14:08:10.228000",
+        "2026-11-26_tomoe1distill.txt|TrueOrochi|2026-11-26T14:08:51.101000",
+        "2026-11-26_tomoe1distill.txt|TrueOrochi|2026-11-26T14:09:11.652000",
+        "2026-11-26_tomoe1distill.txt|TrueOrochi|2026-11-26T14:09:59.982000",
+        "2026-11-26_tomoe1distill.txt|TrueOrochi|2026-11-26T14:10:45.788000",
+        "2026-11-26_tomoe1distill.txt|TrueOrochi|2026-11-26T14:11:17.469000"
+      ]
+    },
+    "code_sha256": "b3f417222e41698bda7d480f5968e5b17088f17e8346f6f9a3f4d683c72f914d",
+    "seed": 0,
+    "training_identity": "13370c1d72e6d06c67e53118a6f735b009df17ff273a8b19f97c63ea3351281a",
+    "training_identity_version": 2,
+    "best_epoch": 11,
+    "confidence": 0.85,
+    "cadence": "one pre-action observation per actual controller decision"
+  },
+  "arch": "v3",
+  "dropout": 0.15,
+  "cfc_mode": "no_gate",
+  "backbone_layers": 2
+}

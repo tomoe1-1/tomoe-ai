@@ -1,0 +1,178 @@
+{
+  "format_version": 1,
+  "mode": "shadow_only",
+  "execute": false,
+  "kind": "cfc",
+  "hidden": 96,
+  "feature_dim": 51,
+  "n_labels": 11,
+  "featurizer": {
+    "vocabs": {
+      "task": [
+        "__none__",
+        "CollectiveMissions"
+      ],
+      "page": [
+        "__none__",
+        "page_main",
+        "page_guild",
+        "page_shirin",
+        "page_collective_missions"
+      ],
+      "context": [
+        "__none__",
+        "CollectiveMissions|page_main",
+        "CollectiveMissions|page_guild",
+        "CollectiveMissions|page_shirin",
+        "CollectiveMissions|page_collective_missions",
+        "CollectiveMissions|__none__"
+      ],
+      "nav_goal": [
+        "__none__",
+        "page_guild",
+        "page_shirin",
+        "page_collective_missions"
+      ],
+      "prev_target": [
+        "__none__",
+        "PAGE_MAIN_GOTO_GUILD",
+        "PAGE_GUILD_TO_SHRIN",
+        "CM_CM_CM",
+        "CM_CM_SWITCH",
+        "cm_1",
+        "CM_CM_GET_REWARD",
+        "RECOVERY_EXIT_BACK_ARROW",
+        "CM_REWARD_DISMISS"
+      ],
+      "label": [
+        "__none__",
+        "click:PAGE_MAIN_GOTO_GUILD",
+        "click:PAGE_GUILD_TO_SHRIN",
+        "click:CM_CM_CM",
+        "click:CM_CM_SWITCH",
+        "click:cm_1",
+        "swipe:None",
+        "click:CM_CM_PRESENT",
+        "click:CM_CM_GET_REWARD",
+        "click:CM_REWARD_DISMISS",
+        "click:RECOVERY_EXIT_BACK_ARROW"
+      ],
+      "battle_bucket": [
+        "__none__",
+        "b0",
+        "b1",
+        "b2",
+        "b3",
+        "b4",
+        "b5",
+        "b6",
+        "b7",
+        "b8",
+        "b9",
+        "b10",
+        "b11",
+        "b12"
+      ]
+    },
+    "alias_map": {
+      "MAIN17_MAIN_GOTO_GUILD_17": "PAGE_MAIN_GOTO_GUILD"
+    },
+    "drop": [
+      "chip_round",
+      "has_chip",
+      "has_ocr",
+      "nav_goal",
+      "ocr_miss_in_page",
+      "ocr_value"
+    ]
+  },
+  "time_config": {
+    "min_delta_s": 0.01,
+    "max_delta_s": 60.0,
+    "first_delta_s": 1.0,
+    "reset_gap_s": 300.0,
+    "scale_s": 1.0
+  },
+  "temperature": 0.966951933984632,
+  "weights_sha256": "5125b6025436d698e361827d22a1bd0251f05882cdb1e0bfe0ad991878acc909",
+  "data": {
+    "tasks": [
+      "CollectiveMissions"
+    ],
+    "snapshot_path": "F:\\tomoe-ai\\datasets\\snap-2026-11-27-5e97d5e6",
+    "instances": [
+      "tomoe2"
+    ],
+    "snapshot_id": "snap-2026-11-27-5e97d5e6",
+    "snapshot_content_sha256": "5e97d5e62991fb868ee5910eafb3cf8d560755ca25a9aa59a61054423b528743",
+    "days": {
+      "train": [
+        "2026-10-20",
+        "2026-10-23",
+        "2026-11-03",
+        "2026-11-05",
+        "2026-11-06",
+        "2026-11-07",
+        "2026-11-08",
+        "2026-11-11",
+        "2026-11-12",
+        "2026-11-13",
+        "2026-11-14"
+      ],
+      "val": [
+        "2026-11-15",
+        "2026-11-16"
+      ],
+      "test": [
+        "2026-11-17",
+        "2026-11-18",
+        "2026-11-19",
+        "2026-11-20",
+        "2026-11-21",
+        "2026-11-25",
+        "2026-11-26",
+        "2026-11-27"
+      ]
+    },
+    "episodes": {
+      "train": [
+        "2026-10-20_tomoe2.txt|CollectiveMissions|2026-10-20T20:26:04.652000",
+        "2026-10-23_tomoe2.txt|CollectiveMissions|2026-10-23T11:11:54.561000",
+        "2026-11-03_tomoe2.txt|CollectiveMissions|2026-11-03T14:10:51.724000",
+        "2026-11-05_tomoe2.txt|CollectiveMissions|2026-11-05T12:21:28.439000",
+        "2026-11-06_tomoe2.txt|CollectiveMissions|2026-11-06T12:59:51.169000",
+        "2026-11-07_tomoe2.txt|CollectiveMissions|2026-11-07T12:59:55.168000",
+        "2026-11-08_tomoe2.txt|CollectiveMissions|2026-11-08T21:04:47.040000",
+        "2026-11-11_tomoe2.txt|CollectiveMissions|2026-11-11T16:50:14.259000",
+        "2026-11-12_tomoe2.txt|CollectiveMissions|2026-11-12T18:15:22.060000",
+        "2026-11-13_tomoe2.txt|CollectiveMissions|2026-11-13T18:36:40.928000",
+        "2026-11-14_tomoe2.txt|CollectiveMissions|2026-11-14T18:36:44.320000"
+      ],
+      "val": [
+        "2026-11-15_tomoe2.txt|CollectiveMissions|2026-11-15T18:38:43.433000",
+        "2026-11-16_tomoe2.txt|CollectiveMissions|2026-11-16T18:38:46.961000"
+      ],
+      "test": [
+        "2026-11-17_tomoe2.txt|CollectiveMissions|2026-11-17T18:51:03.671000",
+        "2026-11-18_tomoe2.txt|CollectiveMissions|2026-11-18T19:53:31.614000",
+        "2026-11-19_tomoe2.txt|CollectiveMissions|2026-11-19T21:35:29.327000",
+        "2026-11-20_tomoe2.txt|CollectiveMissions|2026-11-20T21:35:57.432000",
+        "2026-11-21_tomoe2.txt|CollectiveMissions|2026-11-21T21:36:01.109000",
+        "2026-11-25_tomoe2.txt|CollectiveMissions|2026-11-25T17:19:31.093000",
+        "2026-11-26_tomoe2.txt|CollectiveMissions|2026-11-26T17:19:35.125000",
+        "2026-11-27_tomoe2.txt|CollectiveMissions|2026-11-27T17:19:38.944000"
+      ]
+    },
+    "code_sha256": "b3f417222e41698bda7d480f5968e5b17088f17e8346f6f9a3f4d683c72f914d",
+    "seed": 5,
+    "training_identity": "6192534cdc3d6a71f9f02983d0934110b72bc105d199e7bb7c8f52d960036da2",
+    "training_identity_version": 2,
+    "best_epoch": 24,
+    "confidence": 0.85,
+    "cadence": "one pre-action observation per actual controller decision"
+  },
+  "arch": "v3",
+  "dropout": 0.22,
+  "cfc_mode": "default",
+  "backbone_layers": 2
+}

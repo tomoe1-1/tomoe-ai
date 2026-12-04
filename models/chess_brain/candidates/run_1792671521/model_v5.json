@@ -1,0 +1,55 @@
+{
+ "value_test": {
+  "accuracy": 0.5182481751824818,
+  "brier": 0.26801560416545267,
+  "mean_pred_win": null,
+  "mean_pred_loss": 0.49599581501634876
+ },
+ "value_train": {
+  "accuracy": 0.7143538388173581,
+  "brier": 0.1802401975737222,
+  "mean_pred_win": 0.6800323100556778,
+  "mean_pred_loss": 0.40690185193256284
+ },
+ "policy_test": {
+  "top1": 0.8378378378378378,
+  "per_class": {
+   "buy": 1.0,
+   "level_up": 0.6842
+  },
+  "macro": 0.8421000000000001
+ },
+ "policy_train": {
+  "top1": 0.9784615384615385,
+  "per_class": {
+   "buy": 0.9853,
+   "refresh": 1.0,
+   "level_up": 0.9455,
+   "deploy": 0.925,
+   "equip_soul": 1.0,
+   "bean": 1.0
+  },
+  "macro": 0.9759666666666668
+ },
+ "degenerate": false,
+ "policy_source": "confirmed",
+ "policy_n": 122,
+ "lineups": [
+  "arakawa",
+  "changshi",
+  "dajiangshan",
+  "haiguo",
+  "hanfrost",
+  "huixiang",
+  "huyao",
+  "liudao",
+  "liuhuo",
+  "mingfu",
+  "pinganjing",
+  "qijiaoshan",
+  "yinian"
+ ],
+ "policy": {
+  "enabled": true
+ }
+}

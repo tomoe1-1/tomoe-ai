@@ -1,0 +1,252 @@
+{
+  "format_version": 1,
+  "mode": "shadow_only",
+  "execute": false,
+  "kind": "cfc",
+  "hidden": 96,
+  "feature_dim": 96,
+  "n_labels": 36,
+  "featurizer": {
+    "vocabs": {
+      "task": [
+        "__none__",
+        "WeeklyPurchase"
+      ],
+      "page": [
+        "__none__",
+        "page_mall",
+        "page_main",
+        "page_summon",
+        "page_guild",
+        "page_shirin",
+        "page_guild_store",
+        "page_town",
+        "page_entertainment",
+        "page_itachi_shop",
+        "page_mall_recommend"
+      ],
+      "context": [
+        "__none__",
+        "WeeklyPurchase|page_mall",
+        "WeeklyPurchase|page_main",
+        "WeeklyPurchase|page_summon",
+        "WeeklyPurchase|page_guild",
+        "WeeklyPurchase|page_shirin",
+        "WeeklyPurchase|page_guild_store",
+        "WeeklyPurchase|page_town",
+        "WeeklyPurchase|page_entertainment",
+        "WeeklyPurchase|page_itachi_shop",
+        "WeeklyPurchase|page_mall_recommend"
+      ],
+      "nav_goal": [
+        "__none__",
+        "page_main",
+        "page_summon",
+        "PAGE_GUILD_STORE",
+        "page_guild",
+        "page_shirin",
+        "page_guild_store",
+        "page_town",
+        "page_entertainment",
+        "page_itachi_shop",
+        "page_mall_recommend",
+        "PAGE_MALL_RECOMMEND"
+      ],
+      "prev_target": [
+        "__none__",
+        "UI_UI_BACK_YELLOW",
+        "PAGE_MAIN_GOTO_SUMMON",
+        "SHRINE_S_SUMMON_TO_SHRINE",
+        "RECOVERY_EXIT_BACK_ARROW",
+        "PAGE_MAIN_GOTO_GUILD",
+        "PAGE_GUILD_TO_SHRIN",
+        "GUILD_GUILD_STORE",
+        "UI_UI_BACK_RED",
+        "PAGE_MAIN_GOTO_TOWN",
+        "PAGE_TOWN_GOTO_ENTERTAINMENT",
+        "ITACHI_SHOP_ITACHI_SHOP_ENTRY",
+        "itachi_gift",
+        "buy_more",
+        "ui_reward",
+        "PAGE_TOWN_GOTO_MAIN",
+        "PAGE_MAIN_GOTO_MALL",
+        "NAVBAR_MALL_SCCALES",
+        "SCALES_SCA_OROCHI_SCALES",
+        "BUY_BUY_PLUS",
+        "sca_souls_get",
+        "NAVBAR_MALL_SUNDRY",
+        "SPECIAL_SP_BUY_TOTEM",
+        "RM_NAVBAR_HONOR",
+        "HONOR_HONOR_BLUE",
+        "RM_NAVBAR_FRIENDSHIP",
+        "FRIENDSHIP_POINTS_FS_WHITE_CLICK",
+        "buy_one",
+        "RM_NAVBAR_MEDAL",
+        "MEDAL_ME_BLACK",
+        "MEDAL_ME_BLUE",
+        "MEDAL_ME_AP",
+        "MEDAL_ME_SOULS",
+        "RANDOM_CLICK",
+        "RM_NAVBAR_CHARM"
+      ],
+      "label": [
+        "__none__",
+        "click:UI_UI_BACK_YELLOW",
+        "click:PAGE_MAIN_GOTO_SUMMON",
+        "click:SHRINE_S_SUMMON_TO_SHRINE",
+        "click:RECOVERY_EXIT_BACK_ARROW",
+        "click:PAGE_MAIN_GOTO_GUILD",
+        "click:PAGE_GUILD_TO_SHRIN",
+        "click:GUILD_GUILD_STORE",
+        "swipe:None",
+        "click:UI_UI_BACK_RED",
+        "click:PAGE_MAIN_GOTO_TOWN",
+        "click:PAGE_TOWN_GOTO_ENTERTAINMENT",
+        "click:ITACHI_SHOP_ITACHI_SHOP_ENTRY",
+        "click:itachi_gift",
+        "click:buy_more",
+        "click:ui_reward",
+        "click:PAGE_TOWN_GOTO_MAIN",
+        "click:PAGE_MAIN_GOTO_MALL",
+        "click:NAVBAR_MALL_SCCALES",
+        "click:SCALES_SCA_OROCHI_SCALES",
+        "click:BUY_BUY_PLUS",
+        "click:sca_souls_get",
+        "click:NAVBAR_MALL_SUNDRY",
+        "click:SPECIAL_SP_BUY_TOTEM",
+        "click:RM_NAVBAR_HONOR",
+        "click:HONOR_HONOR_BLUE",
+        "click:RM_NAVBAR_FRIENDSHIP",
+        "click:FRIENDSHIP_POINTS_FS_WHITE_CLICK",
+        "click:buy_one",
+        "click:RM_NAVBAR_MEDAL",
+        "click:MEDAL_ME_BLACK",
+        "click:MEDAL_ME_BLUE",
+        "click:MEDAL_ME_AP",
+        "click:MEDAL_ME_SOULS",
+        "click:RANDOM_CLICK",
+        "click:RM_NAVBAR_CHARM"
+      ],
+      "battle_bucket": [
+        "__none__",
+        "b0",
+        "b1",
+        "b2",
+        "b3",
+        "b4",
+        "b5",
+        "b6",
+        "b7",
+        "b8",
+        "b9",
+        "b10",
+        "b11",
+        "b12"
+      ]
+    },
+    "alias_map": {
+      "MAIN17_MAIN_GOTO_TOWN_17": "PAGE_MAIN_GOTO_TOWN",
+      "MAIN17_MAIN_GOTO_MALL_17": "PAGE_MAIN_GOTO_MALL",
+      "MAIN17_MAIN_GOTO_SUMMON_17": "PAGE_MAIN_GOTO_SUMMON",
+      "MAIN17_MAIN_GOTO_GUILD_17": "PAGE_MAIN_GOTO_GUILD"
+    },
+    "drop": [
+      "chip_round",
+      "has_chip",
+      "has_ocr",
+      "nav_goal",
+      "ocr_miss_in_page",
+      "ocr_value"
+    ]
+  },
+  "time_config": {
+    "min_delta_s": 0.01,
+    "max_delta_s": 60.0,
+    "first_delta_s": 1.0,
+    "reset_gap_s": 300.0,
+    "scale_s": 1.0
+  },
+  "temperature": 0.9096106239079894,
+  "weights_sha256": "d0af11402320fb2d044fc4464748297b64361d54b8310ccbc6fe67ccf695ea7a",
+  "data": {
+    "tasks": [
+      "WeeklyPurchase"
+    ],
+    "snapshot_path": "F:\\tomoe-ai\\datasets\\snap-2026-11-27-2ff8cbee",
+    "instances": [
+      "tomoe2"
+    ],
+    "snapshot_id": "snap-2026-11-27-2ff8cbee",
+    "snapshot_content_sha256": "2ff8cbeef408366b524df443b84c78739d46657c6ed4c020b8a0ac30ca6210f6",
+    "days": {
+      "train": [
+        "2026-10-21",
+        "2026-10-26"
+      ],
+      "val": [
+        "2026-11-06"
+      ],
+      "test": [
+        "2026-11-26"
+      ]
+    },
+    "episodes": {
+      "train": [
+        "2026-10-21_tomoe2.txt|WeeklyPurchase|2026-10-21T05:00:05.747000",
+        "2026-10-21_tomoe2.txt|WeeklyPurchase|2026-10-21T20:50:26.699000",
+        "2026-10-26_tomoe2.txt|WeeklyPurchase|2026-10-26T20:53:13.255000"
+      ],
+      "val": [
+        "2026-11-06_tomoe2.txt|WeeklyPurchase|2026-11-06T23:07:58.532000"
+      ],
+      "test": [
+        "2026-11-26_tomoe2.txt|WeeklyPurchase|2026-11-26T21:24:19.750000",
+        "2026-11-26_tomoe2.txt|WeeklyPurchase|2026-11-26T21:30:30.505000"
+      ]
+    },
+    "code_sha256": "b3f417222e41698bda7d480f5968e5b17088f17e8346f6f9a3f4d683c72f914d",
+    "seed": 7,
+    "training_identity": "e89a25ef9103f461cb543d420da4a56f2e650ca8b5e469cf7a1170a66fc699ae",
+    "training_identity_version": 2,
+    "best_epoch": 37,
+    "confidence": 0.85,
+    "cadence": "one pre-action observation per actual controller decision"
+  },
+  "arch": "v3_ens",
+  "cfc_mode": "ensemble",
+  "ensemble_members": [
+    {
+      "kind": "cfc",
+      "hidden": 96,
+      "arch": "v3",
+      "dropout": 0.22,
+      "cfc_mode": "default",
+      "backbone_layers": 2,
+      "temperature": 0.9881601563338761,
+      "weight": 0.3333333333333333,
+      "source_run": "liquid-opt-r11-20261127-014156-v3_default_cal-s7-WeeklyPurchase"
+    },
+    {
+      "kind": "cfc",
+      "hidden": 96,
+      "arch": "v3",
+      "dropout": 0.22,
+      "cfc_mode": "default",
+      "backbone_layers": 2,
+      "temperature": 0.9000000000000198,
+      "weight": 0.3333333333333333,
+      "source_run": "liquid-opt-r13-20261127-035917-v3_default_cal-s5-WeeklyPurchase"
+    },
+    {
+      "kind": "cfc",
+      "hidden": 96,
+      "arch": "v3",
+      "dropout": 0.22,
+      "cfc_mode": "default",
+      "backbone_layers": 2,
+      "temperature": 0.9881601563338761,
+      "weight": 0.3333333333333333,
+      "source_run": "liquid-opt-r15-20261127-061548-v3_default_cal-s7-WeeklyPurchase"
+    }
+  ]
+}

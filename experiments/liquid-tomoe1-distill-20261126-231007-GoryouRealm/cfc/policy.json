@@ -1,0 +1,205 @@
+{
+  "format_version": 1,
+  "mode": "shadow_only",
+  "execute": false,
+  "kind": "cfc",
+  "hidden": 96,
+  "feature_dim": 53,
+  "n_labels": 11,
+  "featurizer": {
+    "vocabs": {
+      "task": [
+        "__none__",
+        "GoryouRealm"
+      ],
+      "page": [
+        "__none__",
+        "page_main",
+        "page_exploration",
+        "page_goryou_realm",
+        "page_battle_prepare",
+        "page_reward",
+        "page_battle_result"
+      ],
+      "context": [
+        "__none__",
+        "GoryouRealm|page_main",
+        "GoryouRealm|page_exploration",
+        "GoryouRealm|page_goryou_realm",
+        "GoryouRealm|page_battle_prepare",
+        "GoryouRealm|page_reward",
+        "GoryouRealm|page_battle_result"
+      ],
+      "nav_goal": [
+        "__none__"
+      ],
+      "prev_target": [
+        "__none__",
+        "PAGE_MAIN_GOTO_EXPLORATION",
+        "PAGE_EXPLORATION_GOTO_GORYOU_REALM",
+        "GR_GR_FIRE",
+        "GB_PREPARE_HIGHLIGHT",
+        "SETTLEMENT_RESULT_CONTINUE",
+        "UI_UI_BACK_YELLOW",
+        "I_MAIN_GOTO_EXPLORATION",
+        "I_EXPLORATION_GOTO_GORYOU_REALM",
+        "DT_UI_CONFIRM_YES",
+        "I_UI_BACK_YELLOW"
+      ],
+      "label": [
+        "__none__",
+        "click:PAGE_MAIN_GOTO_EXPLORATION",
+        "click:PAGE_EXPLORATION_GOTO_GORYOU_REALM",
+        "click:GR_GR_FIRE",
+        "click:GB_PREPARE_HIGHLIGHT",
+        "click:SETTLEMENT_RESULT_CONTINUE",
+        "click:UI_UI_BACK_YELLOW",
+        "click:I_MAIN_GOTO_EXPLORATION",
+        "click:I_EXPLORATION_GOTO_GORYOU_REALM",
+        "click:DT_UI_CONFIRM_YES",
+        "click:I_UI_BACK_YELLOW"
+      ],
+      "battle_bucket": [
+        "__none__",
+        "b0",
+        "b1",
+        "b2",
+        "b3",
+        "b4",
+        "b5",
+        "b6",
+        "b7",
+        "b8",
+        "b9",
+        "b10",
+        "b11",
+        "b12"
+      ]
+    },
+    "alias_map": {
+      "MAIN17_MAIN_GOTO_EXPLORATION_17": "PAGE_MAIN_GOTO_EXPLORATION"
+    },
+    "drop": [
+      "chip_round",
+      "has_chip",
+      "has_ocr",
+      "nav_goal",
+      "ocr_miss_in_page",
+      "ocr_value"
+    ]
+  },
+  "time_config": {
+    "min_delta_s": 0.01,
+    "max_delta_s": 60.0,
+    "first_delta_s": 1.0,
+    "reset_gap_s": 300.0,
+    "scale_s": 1.0
+  },
+  "temperature": 0.9217653502297539,
+  "weights_sha256": "3453594a682ab0ab316ffc1c143433aae66209ae9b9f144d69c0e128760ce690",
+  "data": {
+    "tasks": [
+      "GoryouRealm"
+    ],
+    "snapshot_path": "F:\\tomoe-ai\\datasets\\tomoe1-distill-20261126-231007",
+    "instances": [
+      "2026-11-21_tomoe1distill.txt",
+      "2026-11-22_tomoe1distill.txt",
+      "2026-11-23_tomoe1distill.txt",
+      "2026-11-24_tomoe1distill.txt",
+      "2026-11-25_tomoe1distill.txt",
+      "2026-11-26_tomoe1distill.txt"
+    ],
+    "snapshot_id": "tomoe1-distill-20261126-231007",
+    "snapshot_content_sha256": "edc8e97023d424abd81c9b6766cbe3ba062418f95952295d30f540b4e7fc72aa",
+    "days": {
+      "train": [
+        "2026-11-21",
+        "2026-11-22",
+        "2026-11-23",
+        "2026-11-24"
+      ],
+      "val": [
+        "2026-11-25"
+      ],
+      "test": [
+        "2026-11-26"
+      ]
+    },
+    "episodes": {
+      "train": [
+        "2026-11-21_tomoe1distill.txt|GoryouRealm|2026-11-21T09:42:31.916000",
+        "2026-11-21_tomoe1distill.txt|GoryouRealm|2026-11-21T09:42:59.919000",
+        "2026-11-21_tomoe1distill.txt|GoryouRealm|2026-11-21T09:43:36.031000",
+        "2026-11-21_tomoe1distill.txt|GoryouRealm|2026-11-21T09:43:57.532000",
+        "2026-11-21_tomoe1distill.txt|GoryouRealm|2026-11-21T09:44:20.638000",
+        "2026-11-21_tomoe1distill.txt|GoryouRealm|2026-11-21T09:44:55.105000",
+        "2026-11-22_tomoe1distill.txt|GoryouRealm|2026-11-22T09:42:16.890000",
+        "2026-11-22_tomoe1distill.txt|GoryouRealm|2026-11-22T09:42:53.877000",
+        "2026-11-22_tomoe1distill.txt|GoryouRealm|2026-11-22T09:43:16.180000",
+        "2026-11-22_tomoe1distill.txt|GoryouRealm|2026-11-22T09:43:52.055000",
+        "2026-11-22_tomoe1distill.txt|GoryouRealm|2026-11-22T09:44:14.867000",
+        "2026-11-22_tomoe1distill.txt|GoryouRealm|2026-11-22T09:44:48.842000",
+        "2026-11-23_tomoe1distill.txt|GoryouRealm|2026-11-23T09:42:10.569000",
+        "2026-11-23_tomoe1distill.txt|GoryouRealm|2026-11-23T09:42:40.191000",
+        "2026-11-23_tomoe1distill.txt|GoryouRealm|2026-11-23T09:43:08.551000",
+        "2026-11-23_tomoe1distill.txt|GoryouRealm|2026-11-23T09:43:37.086000",
+        "2026-11-23_tomoe1distill.txt|GoryouRealm|2026-11-23T09:44:09.591000",
+        "2026-11-23_tomoe1distill.txt|GoryouRealm|2026-11-23T09:44:51.417000",
+        "2026-11-24_tomoe1distill.txt|GoryouRealm|2026-11-24T09:42:47.405000",
+        "2026-11-24_tomoe1distill.txt|GoryouRealm|2026-11-24T09:43:21.437000",
+        "2026-11-24_tomoe1distill.txt|GoryouRealm|2026-11-24T09:43:55.585000",
+        "2026-11-24_tomoe1distill.txt|GoryouRealm|2026-11-24T09:44:16.080000",
+        "2026-11-24_tomoe1distill.txt|GoryouRealm|2026-11-24T09:44:36.502000",
+        "2026-11-24_tomoe1distill.txt|GoryouRealm|2026-11-24T09:45:14.406000"
+      ],
+      "val": [
+        "2026-11-25_tomoe1distill.txt|GoryouRealm|2026-11-25T09:55:45.003000",
+        "2026-11-25_tomoe1distill.txt|GoryouRealm|2026-11-25T09:56:29.825000",
+        "2026-11-25_tomoe1distill.txt|GoryouRealm|2026-11-25T09:56:55.393000",
+        "2026-11-25_tomoe1distill.txt|GoryouRealm|2026-11-25T09:57:16.361000",
+        "2026-11-25_tomoe1distill.txt|GoryouRealm|2026-11-25T09:57:45.106000",
+        "2026-11-25_tomoe1distill.txt|GoryouRealm|2026-11-25T09:58:26.776000",
+        "2026-11-25_tomoe1distill.txt|GoryouRealm|2026-11-25T09:58:58.042000",
+        "2026-11-25_tomoe1distill.txt|GoryouRealm|2026-11-25T09:59:17.437000"
+      ],
+      "test": [
+        "2026-11-26_tomoe1distill.txt|GoryouRealm|2026-11-26T11:45:49.779000",
+        "2026-11-26_tomoe1distill.txt|GoryouRealm|2026-11-26T11:46:30.305000",
+        "2026-11-26_tomoe1distill.txt|GoryouRealm|2026-11-26T11:47:03.268000",
+        "2026-11-26_tomoe1distill.txt|GoryouRealm|2026-11-26T11:47:36.526000",
+        "2026-11-26_tomoe1distill.txt|GoryouRealm|2026-11-26T11:48:04.842000",
+        "2026-11-26_tomoe1distill.txt|GoryouRealm|2026-11-26T11:48:36.731000",
+        "2026-11-26_tomoe1distill.txt|GoryouRealm|2026-11-26T11:49:06.948000",
+        "2026-11-26_tomoe1distill.txt|GoryouRealm|2026-11-26T11:49:30.976000",
+        "2026-11-26_tomoe1distill.txt|GoryouRealm|2026-11-26T11:49:48.905000",
+        "2026-11-26_tomoe1distill.txt|GoryouRealm|2026-11-26T11:50:28.620000",
+        "2026-11-26_tomoe1distill.txt|GoryouRealm|2026-11-26T11:50:55.360000",
+        "2026-11-26_tomoe1distill.txt|GoryouRealm|2026-11-26T11:51:27.298000",
+        "2026-11-26_tomoe1distill.txt|GoryouRealm|2026-11-26T11:51:51.298000",
+        "2026-11-26_tomoe1distill.txt|GoryouRealm|2026-11-26T11:52:25.244000",
+        "2026-11-26_tomoe1distill.txt|GoryouRealm|2026-11-26T11:52:48.678000",
+        "2026-11-26_tomoe1distill.txt|GoryouRealm|2026-11-26T11:53:13.490000",
+        "2026-11-26_tomoe1distill.txt|GoryouRealm|2026-11-26T11:53:33.176000",
+        "2026-11-26_tomoe1distill.txt|GoryouRealm|2026-11-26T11:53:59.563000",
+        "2026-11-26_tomoe1distill.txt|GoryouRealm|2026-11-26T11:54:33.578000",
+        "2026-11-26_tomoe1distill.txt|GoryouRealm|2026-11-26T11:55:11.009000",
+        "2026-11-26_tomoe1distill.txt|GoryouRealm|2026-11-26T11:55:32.528000",
+        "2026-11-26_tomoe1distill.txt|GoryouRealm|2026-11-26T11:56:00.124000",
+        "2026-11-26_tomoe1distill.txt|GoryouRealm|2026-11-26T11:56:36.126000",
+        "2026-11-26_tomoe1distill.txt|GoryouRealm|2026-11-26T11:57:07.065000"
+      ]
+    },
+    "code_sha256": "b3f417222e41698bda7d480f5968e5b17088f17e8346f6f9a3f4d683c72f914d",
+    "seed": 0,
+    "training_identity": "128579c32ddd6f213cfe1b11f4f5e4e5529e7984ea84e140f2cc59b926be0ada",
+    "training_identity_version": 2,
+    "best_epoch": 22,
+    "confidence": 0.85,
+    "cadence": "one pre-action observation per actual controller decision"
+  },
+  "arch": "v3",
+  "dropout": 0.15,
+  "cfc_mode": "no_gate",
+  "backbone_layers": 2
+}

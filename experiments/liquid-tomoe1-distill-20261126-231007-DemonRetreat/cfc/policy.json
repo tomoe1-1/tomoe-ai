@@ -1,0 +1,201 @@
+{
+  "format_version": 1,
+  "mode": "shadow_only",
+  "execute": false,
+  "kind": "cfc",
+  "hidden": 96,
+  "feature_dim": 50,
+  "n_labels": 10,
+  "featurizer": {
+    "vocabs": {
+      "task": [
+        "__none__",
+        "DemonRetreat"
+      ],
+      "page": [
+        "__none__",
+        "page_main",
+        "page_guild",
+        "page_shirin",
+        "page_battle_prepare",
+        "page_reward",
+        "page_battle_result"
+      ],
+      "context": [
+        "__none__",
+        "DemonRetreat|page_main",
+        "DemonRetreat|page_guild",
+        "DemonRetreat|page_shirin",
+        "DemonRetreat|page_battle_prepare",
+        "DemonRetreat|page_reward",
+        "DemonRetreat|page_battle_result"
+      ],
+      "nav_goal": [
+        "__none__"
+      ],
+      "prev_target": [
+        "__none__",
+        "PAGE_MAIN_GOTO_GUILD",
+        "DEMONRETREAT_SHRINE",
+        "DEMONRETREAT_HUNT",
+        "DEMONRETREAT_ENTER_FIRE",
+        "GB_PREPARE_HIGHLIGHT",
+        "SETTLEMENT_RESULT_CONTINUE",
+        "I_MAIN_GOTO_GUILD"
+      ],
+      "label": [
+        "__none__",
+        "click:PAGE_MAIN_GOTO_GUILD",
+        "click:DEMONRETREAT_SHRINE",
+        "click:DEMONRETREAT_HUNT",
+        "click:DEMONRETREAT_ENTER_FIRE",
+        "click:GB_PREPARE_HIGHLIGHT",
+        "click:SETTLEMENT_RESULT_CONTINUE",
+        "click:UI_UI_BACK_YELLOW",
+        "click:I_MAIN_GOTO_GUILD",
+        "click:I_UI_BACK_YELLOW"
+      ],
+      "battle_bucket": [
+        "__none__",
+        "b0",
+        "b1",
+        "b2",
+        "b3",
+        "b4",
+        "b5",
+        "b6",
+        "b7",
+        "b8",
+        "b9",
+        "b10",
+        "b11",
+        "b12"
+      ]
+    },
+    "alias_map": {
+      "MAIN17_MAIN_GOTO_GUILD_17": "PAGE_MAIN_GOTO_GUILD"
+    },
+    "drop": [
+      "chip_round",
+      "has_chip",
+      "has_ocr",
+      "nav_goal",
+      "ocr_miss_in_page",
+      "ocr_value"
+    ]
+  },
+  "time_config": {
+    "min_delta_s": 0.01,
+    "max_delta_s": 60.0,
+    "first_delta_s": 1.0,
+    "reset_gap_s": 300.0,
+    "scale_s": 1.0
+  },
+  "temperature": 0.9376140658880776,
+  "weights_sha256": "898c4633a43e913b19f33a709e566e7105d494dc26ac6b7e54da9246a3fc49cf",
+  "data": {
+    "tasks": [
+      "DemonRetreat"
+    ],
+    "snapshot_path": "F:\\tomoe-ai\\datasets\\tomoe1-distill-20261126-231007",
+    "instances": [
+      "2026-11-21_tomoe1distill.txt",
+      "2026-11-22_tomoe1distill.txt",
+      "2026-11-23_tomoe1distill.txt",
+      "2026-11-24_tomoe1distill.txt",
+      "2026-11-25_tomoe1distill.txt",
+      "2026-11-26_tomoe1distill.txt"
+    ],
+    "snapshot_id": "tomoe1-distill-20261126-231007",
+    "snapshot_content_sha256": "edc8e97023d424abd81c9b6766cbe3ba062418f95952295d30f540b4e7fc72aa",
+    "days": {
+      "train": [
+        "2026-11-21",
+        "2026-11-22",
+        "2026-11-23",
+        "2026-11-24"
+      ],
+      "val": [
+        "2026-11-25"
+      ],
+      "test": [
+        "2026-11-26"
+      ]
+    },
+    "episodes": {
+      "train": [
+        "2026-11-21_tomoe1distill.txt|DemonRetreat|2026-11-21T09:17:23.801000",
+        "2026-11-21_tomoe1distill.txt|DemonRetreat|2026-11-21T09:18:01.560000",
+        "2026-11-21_tomoe1distill.txt|DemonRetreat|2026-11-21T09:18:31.343000",
+        "2026-11-21_tomoe1distill.txt|DemonRetreat|2026-11-21T09:18:55.023000",
+        "2026-11-21_tomoe1distill.txt|DemonRetreat|2026-11-21T09:19:26.105000",
+        "2026-11-21_tomoe1distill.txt|DemonRetreat|2026-11-21T09:20:05.308000",
+        "2026-11-22_tomoe1distill.txt|DemonRetreat|2026-11-22T09:16:42.929000",
+        "2026-11-22_tomoe1distill.txt|DemonRetreat|2026-11-22T09:17:21.852000",
+        "2026-11-22_tomoe1distill.txt|DemonRetreat|2026-11-22T09:18:03.419000",
+        "2026-11-22_tomoe1distill.txt|DemonRetreat|2026-11-22T09:18:22.199000",
+        "2026-11-22_tomoe1distill.txt|DemonRetreat|2026-11-22T09:18:36.244000",
+        "2026-11-22_tomoe1distill.txt|DemonRetreat|2026-11-22T09:19:09.182000",
+        "2026-11-23_tomoe1distill.txt|DemonRetreat|2026-11-23T09:16:23.402000",
+        "2026-11-23_tomoe1distill.txt|DemonRetreat|2026-11-23T09:16:59.884000",
+        "2026-11-23_tomoe1distill.txt|DemonRetreat|2026-11-23T09:17:26.187000",
+        "2026-11-23_tomoe1distill.txt|DemonRetreat|2026-11-23T09:17:52.274000",
+        "2026-11-23_tomoe1distill.txt|DemonRetreat|2026-11-23T09:18:11.468000",
+        "2026-11-23_tomoe1distill.txt|DemonRetreat|2026-11-23T09:18:53.072000",
+        "2026-11-24_tomoe1distill.txt|DemonRetreat|2026-11-24T09:16:56.401000",
+        "2026-11-24_tomoe1distill.txt|DemonRetreat|2026-11-24T09:17:38.666000",
+        "2026-11-24_tomoe1distill.txt|DemonRetreat|2026-11-24T09:18:16.232000",
+        "2026-11-24_tomoe1distill.txt|DemonRetreat|2026-11-24T09:18:44.433000",
+        "2026-11-24_tomoe1distill.txt|DemonRetreat|2026-11-24T09:19:01.107000",
+        "2026-11-24_tomoe1distill.txt|DemonRetreat|2026-11-24T09:19:42.639000"
+      ],
+      "val": [
+        "2026-11-25_tomoe1distill.txt|DemonRetreat|2026-11-25T09:22:20.636000",
+        "2026-11-25_tomoe1distill.txt|DemonRetreat|2026-11-25T09:22:54.396000",
+        "2026-11-25_tomoe1distill.txt|DemonRetreat|2026-11-25T09:23:25.011000",
+        "2026-11-25_tomoe1distill.txt|DemonRetreat|2026-11-25T09:23:44.751000",
+        "2026-11-25_tomoe1distill.txt|DemonRetreat|2026-11-25T09:24:06.182000",
+        "2026-11-25_tomoe1distill.txt|DemonRetreat|2026-11-25T09:24:36.316000",
+        "2026-11-25_tomoe1distill.txt|DemonRetreat|2026-11-25T09:25:03.749000",
+        "2026-11-25_tomoe1distill.txt|DemonRetreat|2026-11-25T09:25:24.058000"
+      ],
+      "test": [
+        "2026-11-26_tomoe1distill.txt|DemonRetreat|2026-11-26T10:06:42.769000",
+        "2026-11-26_tomoe1distill.txt|DemonRetreat|2026-11-26T10:07:26.012000",
+        "2026-11-26_tomoe1distill.txt|DemonRetreat|2026-11-26T10:07:54.582000",
+        "2026-11-26_tomoe1distill.txt|DemonRetreat|2026-11-26T10:08:25.003000",
+        "2026-11-26_tomoe1distill.txt|DemonRetreat|2026-11-26T10:08:47.969000",
+        "2026-11-26_tomoe1distill.txt|DemonRetreat|2026-11-26T10:09:21.444000",
+        "2026-11-26_tomoe1distill.txt|DemonRetreat|2026-11-26T10:09:51.372000",
+        "2026-11-26_tomoe1distill.txt|DemonRetreat|2026-11-26T10:10:18.424000",
+        "2026-11-26_tomoe1distill.txt|DemonRetreat|2026-11-26T10:10:33.525000",
+        "2026-11-26_tomoe1distill.txt|DemonRetreat|2026-11-26T10:11:18.036000",
+        "2026-11-26_tomoe1distill.txt|DemonRetreat|2026-11-26T10:11:52.639000",
+        "2026-11-26_tomoe1distill.txt|DemonRetreat|2026-11-26T10:12:15.216000",
+        "2026-11-26_tomoe1distill.txt|DemonRetreat|2026-11-26T10:12:39.494000",
+        "2026-11-26_tomoe1distill.txt|DemonRetreat|2026-11-26T10:13:24.153000",
+        "2026-11-26_tomoe1distill.txt|DemonRetreat|2026-11-26T10:14:01.553000",
+        "2026-11-26_tomoe1distill.txt|DemonRetreat|2026-11-26T10:14:25.621000",
+        "2026-11-26_tomoe1distill.txt|DemonRetreat|2026-11-26T10:14:51.515000",
+        "2026-11-26_tomoe1distill.txt|DemonRetreat|2026-11-26T10:15:24.198000",
+        "2026-11-26_tomoe1distill.txt|DemonRetreat|2026-11-26T10:15:58.902000",
+        "2026-11-26_tomoe1distill.txt|DemonRetreat|2026-11-26T10:16:23.758000",
+        "2026-11-26_tomoe1distill.txt|DemonRetreat|2026-11-26T10:16:54.826000",
+        "2026-11-26_tomoe1distill.txt|DemonRetreat|2026-11-26T10:17:36.594000",
+        "2026-11-26_tomoe1distill.txt|DemonRetreat|2026-11-26T10:18:03.311000",
+        "2026-11-26_tomoe1distill.txt|DemonRetreat|2026-11-26T10:18:34.570000"
+      ]
+    },
+    "code_sha256": "b3f417222e41698bda7d480f5968e5b17088f17e8346f6f9a3f4d683c72f914d",
+    "seed": 0,
+    "training_identity": "de7743dce53d927eb61e5463179ceb22f12b4b0a14dace9ed8f857b03191e0e1",
+    "training_identity_version": 2,
+    "best_epoch": 11,
+    "confidence": 0.85,
+    "cadence": "one pre-action observation per actual controller decision"
+  },
+  "arch": "v3",
+  "dropout": 0.15,
+  "cfc_mode": "no_gate",
+  "backbone_layers": 2
+}

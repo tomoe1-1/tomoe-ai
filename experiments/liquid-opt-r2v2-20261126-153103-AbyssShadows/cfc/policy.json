@@ -1,0 +1,168 @@
+{
+  "format_version": 1,
+  "mode": "shadow_only",
+  "execute": false,
+  "kind": "cfc",
+  "hidden": 96,
+  "feature_dim": 58,
+  "n_labels": 9,
+  "featurizer": {
+    "vocabs": {
+      "task": [
+        "__none__",
+        "AbyssShadows"
+      ],
+      "page": [
+        "__none__",
+        "page_main",
+        "page_guild",
+        "page_shirin",
+        "page_kekkai_toppa",
+        "page_exploration",
+        "page_battle_prepare",
+        "page_battle_result",
+        "page_reward"
+      ],
+      "context": [
+        "__none__",
+        "AbyssShadows|page_main",
+        "AbyssShadows|page_guild",
+        "AbyssShadows|page_shirin",
+        "AbyssShadows|page_kekkai_toppa",
+        "AbyssShadows|page_exploration",
+        "AbyssShadows|page_battle_prepare",
+        "AbyssShadows|page_battle_result",
+        "AbyssShadows|page_reward"
+      ],
+      "nav_goal": [
+        "__none__",
+        "page_guild",
+        "page_shirin",
+        "page_abyss",
+        "page_exploration",
+        "page_main"
+      ],
+      "prev_target": [
+        "__none__",
+        "PAGE_MAIN_GOTO_GUILD",
+        "PAGE_GUILD_TO_SHRIN",
+        "UI_UI_BACK_RED",
+        "UI_UI_BACK_YELLOW",
+        "GB_PREPARE_HIGHLIGHT",
+        "SETTLEMENT_RESULT_CONTINUE"
+      ],
+      "label": [
+        "__none__",
+        "click:PAGE_MAIN_GOTO_GUILD",
+        "click:PAGE_GUILD_TO_SHRIN",
+        "swipe:None",
+        "click:Click",
+        "click:UI_UI_BACK_RED",
+        "click:UI_UI_BACK_YELLOW",
+        "click:GB_PREPARE_HIGHLIGHT",
+        "click:SETTLEMENT_RESULT_CONTINUE"
+      ],
+      "battle_bucket": [
+        "__none__",
+        "b0",
+        "b1",
+        "b2",
+        "b3",
+        "b4",
+        "b5",
+        "b6",
+        "b7",
+        "b8",
+        "b9",
+        "b10",
+        "b11",
+        "b12"
+      ]
+    },
+    "alias_map": {
+      "MAIN17_MAIN_GOTO_GUILD_17": "PAGE_MAIN_GOTO_GUILD"
+    },
+    "drop": [
+      "chip_round",
+      "has_chip",
+      "has_ocr",
+      "nav_goal",
+      "ocr_miss_in_page",
+      "ocr_value"
+    ]
+  },
+  "time_config": {
+    "min_delta_s": 0.01,
+    "max_delta_s": 60.0,
+    "first_delta_s": 1.0,
+    "reset_gap_s": 300.0,
+    "scale_s": 1.0
+  },
+  "temperature": 0.9654028036788677,
+  "weights_sha256": "29e3ba1470c6a95f359eb4ce31e45cb7a70e994eea6aa7b33b800e04866c9fc5",
+  "data": {
+    "tasks": [
+      "AbyssShadows"
+    ],
+    "snapshot_path": "F:\\tomoe-ai\\datasets\\snap-2026-11-26-17d021eb",
+    "instances": [
+      "tomoe2"
+    ],
+    "snapshot_id": "snap-2026-11-26-17d021eb",
+    "snapshot_content_sha256": "17d021ebf1ffce2fc4a01797eca1f1b23d29335c54d6f78ad3b7c3a42c71e989",
+    "days": {
+      "train": [
+        "2026-10-23",
+        "2026-10-24",
+        "2026-10-25",
+        "2026-10-31",
+        "2026-11-06",
+        "2026-11-07"
+      ],
+      "val": [
+        "2026-11-08"
+      ],
+      "test": [
+        "2026-11-13",
+        "2026-11-14",
+        "2026-11-15",
+        "2026-11-20",
+        "2026-11-21",
+        "2026-11-22"
+      ]
+    },
+    "episodes": {
+      "train": [
+        "2026-10-23_tomoe2.txt|AbyssShadows|2026-10-23T20:18:14.091000",
+        "2026-10-24_tomoe2.txt|AbyssShadows|2026-10-24T21:31:04.782000",
+        "2026-10-25_tomoe2.txt|AbyssShadows|2026-10-25T20:06:22.345000",
+        "2026-10-31_tomoe2.txt|AbyssShadows|2026-10-31T14:08:33.722000",
+        "2026-10-31_tomoe2.txt|AbyssShadows|2026-10-31T20:00:04.026000",
+        "2026-11-06_tomoe2.txt|AbyssShadows|2026-11-06T20:00:32.836000",
+        "2026-11-07_tomoe2.txt|AbyssShadows|2026-11-07T21:30:55.390000"
+      ],
+      "val": [
+        "2026-11-08_tomoe2.txt|AbyssShadows|2026-11-08T20:57:40.076000"
+      ],
+      "test": [
+        "2026-11-13_tomoe2.txt|AbyssShadows|2026-11-13T20:00:53.445000",
+        "2026-11-14_tomoe2.txt|AbyssShadows|2026-11-14T20:01:03.346000",
+        "2026-11-15_tomoe2.txt|AbyssShadows|2026-11-15T20:30:27.061000",
+        "2026-11-20_tomoe2.txt|AbyssShadows|2026-11-20T20:00:02.737000",
+        "2026-11-21_tomoe2.txt|AbyssShadows|2026-11-21T20:00:17.589000",
+        "2026-11-22_tomoe2.txt|AbyssShadows|2026-11-22T20:38:33.867000"
+      ]
+    },
+    "code_sha256": "caf33128284ab6573b6af774801c3543cf159e8df357b78450c743e6a74aedf1",
+    "seed": 0,
+    "training_identity": "15c9833672ff19becb3af7407cd4e0b3549ab784430b35243eb52c51efc8c4f9",
+    "training_identity_version": 2,
+    "best_epoch": 5,
+    "confidence": 0.85,
+    "cadence": "one pre-action observation per actual controller decision"
+  },
+  "arch": "v2",
+  "dropout": 0.15,
+  "cfc_mode": "default",
+  "backbone_layers": 2
+}

@@ -1,0 +1,177 @@
+{
+  "format_version": 1,
+  "mode": "shadow_only",
+  "execute": false,
+  "kind": "cfc",
+  "hidden": 96,
+  "feature_dim": 36,
+  "n_labels": 2,
+  "featurizer": {
+    "vocabs": {
+      "task": [
+        "__none__",
+        "MysteryShop"
+      ],
+      "page": [
+        "__none__",
+        "page_mall",
+        "page_mall_recommend"
+      ],
+      "context": [
+        "__none__",
+        "MysteryShop|page_mall",
+        "MysteryShop|page_mall_recommend"
+      ],
+      "nav_goal": [
+        "__none__"
+      ],
+      "prev_target": [
+        "__none__",
+        "UI_UI_BACK_YELLOW"
+      ],
+      "label": [
+        "__none__",
+        "click:UI_UI_BACK_YELLOW"
+      ],
+      "battle_bucket": [
+        "__none__",
+        "b0",
+        "b1",
+        "b2",
+        "b3",
+        "b4",
+        "b5",
+        "b6",
+        "b7",
+        "b8",
+        "b9",
+        "b10",
+        "b11",
+        "b12"
+      ]
+    },
+    "alias_map": {},
+    "drop": [
+      "chip_round",
+      "has_chip",
+      "has_ocr",
+      "nav_goal",
+      "ocr_miss_in_page",
+      "ocr_value"
+    ]
+  },
+  "time_config": {
+    "min_delta_s": 0.01,
+    "max_delta_s": 60.0,
+    "first_delta_s": 1.0,
+    "reset_gap_s": 300.0,
+    "scale_s": 1.0
+  },
+  "temperature": 0.9958017373794128,
+  "weights_sha256": "a4d3a239375bb4dae64e921ce6ac71be768bee9d823e7e7516bcb8775583d752",
+  "data": {
+    "tasks": [
+      "MysteryShop"
+    ],
+    "snapshot_path": "F:\\tomoe-ai\\datasets\\tomoe1-distill-20261126-231007",
+    "instances": [
+      "2026-11-21_tomoe1distill.txt",
+      "2026-11-22_tomoe1distill.txt",
+      "2026-11-23_tomoe1distill.txt",
+      "2026-11-24_tomoe1distill.txt",
+      "2026-11-25_tomoe1distill.txt",
+      "2026-11-26_tomoe1distill.txt"
+    ],
+    "snapshot_id": "tomoe1-distill-20261126-231007",
+    "snapshot_content_sha256": "edc8e97023d424abd81c9b6766cbe3ba062418f95952295d30f540b4e7fc72aa",
+    "days": {
+      "train": [
+        "2026-11-21",
+        "2026-11-22",
+        "2026-11-23",
+        "2026-11-24"
+      ],
+      "val": [
+        "2026-11-25"
+      ],
+      "test": [
+        "2026-11-26"
+      ]
+    },
+    "episodes": {
+      "train": [
+        "2026-11-21_tomoe1distill.txt|MysteryShop|2026-11-21T09:48:26.784000",
+        "2026-11-21_tomoe1distill.txt|MysteryShop|2026-11-21T09:48:49.257000",
+        "2026-11-21_tomoe1distill.txt|MysteryShop|2026-11-21T09:49:06.619000",
+        "2026-11-21_tomoe1distill.txt|MysteryShop|2026-11-21T09:49:31.629000",
+        "2026-11-21_tomoe1distill.txt|MysteryShop|2026-11-21T09:49:49.938000",
+        "2026-11-21_tomoe1distill.txt|MysteryShop|2026-11-21T09:50:16.640000",
+        "2026-11-22_tomoe1distill.txt|MysteryShop|2026-11-22T09:48:16.256000",
+        "2026-11-22_tomoe1distill.txt|MysteryShop|2026-11-22T09:48:35.394000",
+        "2026-11-22_tomoe1distill.txt|MysteryShop|2026-11-22T09:48:59.103000",
+        "2026-11-22_tomoe1distill.txt|MysteryShop|2026-11-22T09:49:15.302000",
+        "2026-11-22_tomoe1distill.txt|MysteryShop|2026-11-22T09:49:36.963000",
+        "2026-11-22_tomoe1distill.txt|MysteryShop|2026-11-22T09:49:50.905000",
+        "2026-11-23_tomoe1distill.txt|MysteryShop|2026-11-23T09:48:24.605000",
+        "2026-11-23_tomoe1distill.txt|MysteryShop|2026-11-23T09:48:40.354000",
+        "2026-11-23_tomoe1distill.txt|MysteryShop|2026-11-23T09:49:00.881000",
+        "2026-11-23_tomoe1distill.txt|MysteryShop|2026-11-23T09:49:18.071000",
+        "2026-11-23_tomoe1distill.txt|MysteryShop|2026-11-23T09:49:33.408000",
+        "2026-11-23_tomoe1distill.txt|MysteryShop|2026-11-23T09:49:50.594000",
+        "2026-11-24_tomoe1distill.txt|MysteryShop|2026-11-24T09:48:51.084000",
+        "2026-11-24_tomoe1distill.txt|MysteryShop|2026-11-24T09:49:04.555000",
+        "2026-11-24_tomoe1distill.txt|MysteryShop|2026-11-24T09:49:23.723000",
+        "2026-11-24_tomoe1distill.txt|MysteryShop|2026-11-24T09:49:49.851000",
+        "2026-11-24_tomoe1distill.txt|MysteryShop|2026-11-24T09:50:04.563000",
+        "2026-11-24_tomoe1distill.txt|MysteryShop|2026-11-24T09:50:25.436000"
+      ],
+      "val": [
+        "2026-11-25_tomoe1distill.txt|MysteryShop|2026-11-25T10:04:14.054000",
+        "2026-11-25_tomoe1distill.txt|MysteryShop|2026-11-25T10:04:30.928000",
+        "2026-11-25_tomoe1distill.txt|MysteryShop|2026-11-25T10:04:54.196000",
+        "2026-11-25_tomoe1distill.txt|MysteryShop|2026-11-25T10:05:21.898000",
+        "2026-11-25_tomoe1distill.txt|MysteryShop|2026-11-25T10:05:48.409000",
+        "2026-11-25_tomoe1distill.txt|MysteryShop|2026-11-25T10:06:15.008000",
+        "2026-11-25_tomoe1distill.txt|MysteryShop|2026-11-25T10:06:46.176000",
+        "2026-11-25_tomoe1distill.txt|MysteryShop|2026-11-25T10:07:14.448000"
+      ],
+      "test": [
+        "2026-11-26_tomoe1distill.txt|MysteryShop|2026-11-26T12:11:41.666000",
+        "2026-11-26_tomoe1distill.txt|MysteryShop|2026-11-26T12:11:55.264000",
+        "2026-11-26_tomoe1distill.txt|MysteryShop|2026-11-26T12:12:10.418000",
+        "2026-11-26_tomoe1distill.txt|MysteryShop|2026-11-26T12:12:38.600000",
+        "2026-11-26_tomoe1distill.txt|MysteryShop|2026-11-26T12:13:06.467000",
+        "2026-11-26_tomoe1distill.txt|MysteryShop|2026-11-26T12:13:29.575000",
+        "2026-11-26_tomoe1distill.txt|MysteryShop|2026-11-26T12:13:43.931000",
+        "2026-11-26_tomoe1distill.txt|MysteryShop|2026-11-26T12:14:07.354000",
+        "2026-11-26_tomoe1distill.txt|MysteryShop|2026-11-26T12:14:32.328000",
+        "2026-11-26_tomoe1distill.txt|MysteryShop|2026-11-26T12:14:57.772000",
+        "2026-11-26_tomoe1distill.txt|MysteryShop|2026-11-26T12:15:19.024000",
+        "2026-11-26_tomoe1distill.txt|MysteryShop|2026-11-26T12:15:43.149000",
+        "2026-11-26_tomoe1distill.txt|MysteryShop|2026-11-26T12:16:10.874000",
+        "2026-11-26_tomoe1distill.txt|MysteryShop|2026-11-26T12:16:37.988000",
+        "2026-11-26_tomoe1distill.txt|MysteryShop|2026-11-26T12:17:07.540000",
+        "2026-11-26_tomoe1distill.txt|MysteryShop|2026-11-26T12:17:20.482000",
+        "2026-11-26_tomoe1distill.txt|MysteryShop|2026-11-26T12:17:43.149000",
+        "2026-11-26_tomoe1distill.txt|MysteryShop|2026-11-26T12:18:02.439000",
+        "2026-11-26_tomoe1distill.txt|MysteryShop|2026-11-26T12:18:17.688000",
+        "2026-11-26_tomoe1distill.txt|MysteryShop|2026-11-26T12:18:34.808000",
+        "2026-11-26_tomoe1distill.txt|MysteryShop|2026-11-26T12:18:49.282000",
+        "2026-11-26_tomoe1distill.txt|MysteryShop|2026-11-26T12:19:07.604000",
+        "2026-11-26_tomoe1distill.txt|MysteryShop|2026-11-26T12:19:23.096000",
+        "2026-11-26_tomoe1distill.txt|MysteryShop|2026-11-26T12:19:35.791000"
+      ]
+    },
+    "code_sha256": "b3f417222e41698bda7d480f5968e5b17088f17e8346f6f9a3f4d683c72f914d",
+    "seed": 0,
+    "training_identity": "2380d2c1af3367e949662fcccdc54741cb944968aac6235a863bc0ec688f424c",
+    "training_identity_version": 2,
+    "best_epoch": 2,
+    "confidence": 0.85,
+    "cadence": "one pre-action observation per actual controller decision"
+  },
+  "arch": "v3",
+  "dropout": 0.15,
+  "cfc_mode": "no_gate",
+  "backbone_layers": 2
+}

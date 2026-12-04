@@ -1,0 +1,285 @@
+{
+  "format_version": 1,
+  "mode": "shadow_only",
+  "execute": false,
+  "kind": "cfc",
+  "hidden": 128,
+  "feature_dim": 88,
+  "n_labels": 30,
+  "featurizer": {
+    "vocabs": {
+      "task": [
+        "__none__",
+        "DemonEncounter"
+      ],
+      "page": [
+        "__none__",
+        "page_main",
+        "page_town",
+        "page_rwt",
+        "page_battle_prepare",
+        "page_battle_result",
+        "page_reward",
+        "page_chess",
+        "page_owt",
+        "page_shikigami_records",
+        "page_demon_encounter",
+        "page_exploration"
+      ],
+      "context": [
+        "__none__",
+        "DemonEncounter|page_main",
+        "DemonEncounter|page_town",
+        "DemonEncounter|page_rwt",
+        "DemonEncounter|page_battle_prepare",
+        "DemonEncounter|page_battle_result",
+        "DemonEncounter|page_reward",
+        "DemonEncounter|page_chess",
+        "DemonEncounter|__none__",
+        "DemonEncounter|page_owt",
+        "DemonEncounter|page_shikigami_records",
+        "DemonEncounter|page_demon_encounter",
+        "DemonEncounter|page_exploration"
+      ],
+      "nav_goal": [
+        "__none__",
+        "page_town",
+        "page_rwt",
+        "page_demon_encounter",
+        "page_main",
+        "page_entertainment",
+        "PAGE_RWT"
+      ],
+      "prev_target": [
+        "__none__",
+        "PAGE_MAIN_GOTO_TOWN",
+        "PAGE_TOWN_GOTO_DEMON_ENCOUNTER",
+        "UI_UI_BACK_YELLOW",
+        "DEMON_DE_FIND",
+        "DEMON_DE_RED_DHARMA",
+        "ui_reward",
+        "de_1",
+        "answer_1",
+        "answer_3",
+        "de_2",
+        "answer_2",
+        "de_3",
+        "GB_PREPARE_HIGHLIGHT",
+        "SETTLEMENT_RESULT_CONTINUE",
+        "DEMON_DE_BOSS",
+        "dm_boss_click",
+        "BOSS_BOSS_FIRE",
+        "BOSS_BOSS_BACK_WHITE",
+        "UI_UI_CONFIRM_SAMLL",
+        "de_4",
+        "DEMON_DE_SMALL_FIRE",
+        "RECOVERY_EXIT_CLOSE_CROSS",
+        "ACCEPT",
+        "DEMON_DE_REALM_FIRE",
+        "DEMON_DE_TO_REAL_WORLD",
+        "BOSS_ENTRY_SHEET_CLOSE",
+        "demon_boss_map_target",
+        "BOSS_ENTRY_CHALLENGE"
+      ],
+      "label": [
+        "__none__",
+        "click:PAGE_MAIN_GOTO_TOWN",
+        "click:PAGE_TOWN_GOTO_DEMON_ENCOUNTER",
+        "click:UI_UI_BACK_YELLOW",
+        "click:DEMON_DE_FIND",
+        "click:DEMON_DE_RED_DHARMA",
+        "click:ui_reward",
+        "click:de_1",
+        "click:answer_1",
+        "click:answer_3",
+        "click:de_2",
+        "click:answer_2",
+        "click:de_3",
+        "click:GB_PREPARE_HIGHLIGHT",
+        "click:SETTLEMENT_RESULT_CONTINUE",
+        "click:DEMON_DE_BOSS",
+        "click:dm_boss_click",
+        "click:BOSS_BOSS_FIRE",
+        "click:BOSS_BOSS_BACK_WHITE",
+        "click:UI_UI_CONFIRM_SAMLL",
+        "click:PAGE_TOWN_GOTO_MAIN",
+        "click:de_4",
+        "click:DEMON_DE_SMALL_FIRE",
+        "click:RECOVERY_EXIT_CLOSE_CROSS",
+        "click:ACCEPT",
+        "click:DEMON_DE_REALM_FIRE",
+        "click:DEMON_DE_TO_REAL_WORLD",
+        "click:BOSS_ENTRY_SHEET_CLOSE",
+        "click:demon_boss_map_target",
+        "click:BOSS_ENTRY_CHALLENGE"
+      ],
+      "battle_bucket": [
+        "__none__",
+        "b0",
+        "b1",
+        "b2",
+        "b3",
+        "b4",
+        "b5",
+        "b6",
+        "b7",
+        "b8",
+        "b9",
+        "b10",
+        "b11",
+        "b12"
+      ]
+    },
+    "alias_map": {
+      "MAIN17_MAIN_GOTO_TOWN_17": "PAGE_MAIN_GOTO_TOWN"
+    },
+    "drop": [
+      "chip_round",
+      "has_chip",
+      "has_ocr",
+      "nav_goal",
+      "ocr_miss_in_page",
+      "ocr_value"
+    ]
+  },
+  "time_config": {
+    "min_delta_s": 0.01,
+    "max_delta_s": 60.0,
+    "first_delta_s": 1.0,
+    "reset_gap_s": 300.0,
+    "scale_s": 1.0
+  },
+  "temperature": 0.9551769309950651,
+  "weights_sha256": "2fb9619ee2fb8bbf828ab79eda9d616a265160e86102397bf867a40a35b7e22a",
+  "data": {
+    "tasks": [
+      "DemonEncounter"
+    ],
+    "snapshot_path": "F:\\tomoe-ai\\datasets\\snap-2026-11-27-31160e62",
+    "instances": [
+      "tomoe2"
+    ],
+    "snapshot_id": "snap-2026-11-27-31160e62",
+    "snapshot_content_sha256": "31160e6226bd6f4accd87d311e37e2f3715bf9cf1d16a886bcf4e87f14d88b76",
+    "days": {
+      "train": [
+        "2026-10-21",
+        "2026-10-22",
+        "2026-10-23",
+        "2026-10-24",
+        "2026-10-25",
+        "2026-10-26",
+        "2026-10-30",
+        "2026-10-31",
+        "2026-11-03",
+        "2026-11-05",
+        "2026-11-06",
+        "2026-11-07",
+        "2026-11-08",
+        "2026-11-09",
+        "2026-11-10",
+        "2026-11-11",
+        "2026-11-12"
+      ],
+      "val": [
+        "2026-11-13",
+        "2026-11-14",
+        "2026-11-16"
+      ],
+      "test": [
+        "2026-11-17",
+        "2026-11-18",
+        "2026-11-19",
+        "2026-11-20",
+        "2026-11-21",
+        "2026-11-22",
+        "2026-11-23",
+        "2026-11-24",
+        "2026-11-25",
+        "2026-11-26"
+      ]
+    },
+    "episodes": {
+      "train": [
+        "2026-10-21_tomoe2.txt|DemonEncounter|2026-10-21T19:17:31.542000",
+        "2026-10-22_tomoe2.txt|DemonEncounter|2026-10-22T17:30:04.983000",
+        "2026-10-23_tomoe2.txt|DemonEncounter|2026-10-23T18:09:29.297000",
+        "2026-10-24_tomoe2.txt|DemonEncounter|2026-10-24T18:49:23.114000",
+        "2026-10-25_tomoe2.txt|DemonEncounter|2026-10-25T18:12:05.287000",
+        "2026-10-26_tomoe2.txt|DemonEncounter|2026-10-26T18:57:03.805000",
+        "2026-10-30_tomoe2.txt|DemonEncounter|2026-10-30T17:41:29.455000",
+        "2026-10-31_tomoe2.txt|DemonEncounter|2026-10-31T18:29:04.510000",
+        "2026-11-03_tomoe2.txt|DemonEncounter|2026-11-03T18:00:04.490000",
+        "2026-11-05_tomoe2.txt|DemonEncounter|2026-11-05T19:30:28.072000",
+        "2026-11-06_tomoe2.txt|DemonEncounter|2026-11-06T18:00:01.375000",
+        "2026-11-07_tomoe2.txt|DemonEncounter|2026-11-07T18:00:46.335000",
+        "2026-11-08_tomoe2.txt|DemonEncounter|2026-11-08T18:15:29.762000",
+        "2026-11-09_tomoe2.txt|DemonEncounter|2026-11-09T20:10:05.670000",
+        "2026-11-10_tomoe2.txt|DemonEncounter|2026-11-10T23:30:44.650000",
+        "2026-11-11_tomoe2.txt|DemonEncounter|2026-11-11T18:09:50.798000",
+        "2026-11-12_tomoe2.txt|DemonEncounter|2026-11-12T18:21:45.549000"
+      ],
+      "val": [
+        "2026-11-13_tomoe2.txt|DemonEncounter|2026-11-13T18:37:52.175000",
+        "2026-11-14_tomoe2.txt|DemonEncounter|2026-11-14T18:01:28.719000",
+        "2026-11-16_tomoe2.txt|DemonEncounter|2026-11-16T17:30:02.941000"
+      ],
+      "test": [
+        "2026-11-17_tomoe2.txt|DemonEncounter|2026-11-17T18:30:42.935000",
+        "2026-11-18_tomoe2.txt|DemonEncounter|2026-11-18T20:23:38.031000",
+        "2026-11-19_tomoe2.txt|DemonEncounter|2026-11-19T18:00:01.391000",
+        "2026-11-20_tomoe2.txt|DemonEncounter|2026-11-20T19:57:53.336000",
+        "2026-11-21_tomoe2.txt|DemonEncounter|2026-11-21T18:18:44.744000",
+        "2026-11-22_tomoe2.txt|DemonEncounter|2026-11-22T20:24:21.674000",
+        "2026-11-23_tomoe2.txt|DemonEncounter|2026-11-23T22:14:07.387000",
+        "2026-11-24_tomoe2.txt|DemonEncounter|2026-11-24T18:55:47.845000",
+        "2026-11-25_tomoe2.txt|DemonEncounter|2026-11-25T19:16:23.757000",
+        "2026-11-26_tomoe2.txt|DemonEncounter|2026-11-26T18:00:05.131000"
+      ]
+    },
+    "code_sha256": "b3f417222e41698bda7d480f5968e5b17088f17e8346f6f9a3f4d683c72f914d",
+    "seed": 6,
+    "training_identity": "32d66faeafe5534f6fd79066d950576b0b0cdb59263699edcd9c9a24929b3cf4",
+    "training_identity_version": 2,
+    "best_epoch": 43,
+    "confidence": 0.85,
+    "cadence": "one pre-action observation per actual controller decision"
+  },
+  "arch": "v3_ens",
+  "cfc_mode": "ensemble",
+  "ensemble_members": [
+    {
+      "kind": "cfc",
+      "hidden": 96,
+      "arch": "v3",
+      "dropout": 0.22,
+      "cfc_mode": "no_gate",
+      "backbone_layers": 2,
+      "temperature": 1.1500563390251057,
+      "weight": 0.3333333333333333,
+      "source_run": "liquid-opt-r10-20261127-003353-v3_nogate_cal-s6-DemonEncounter"
+    },
+    {
+      "kind": "cfc",
+      "hidden": 128,
+      "arch": "v3",
+      "dropout": 0.15,
+      "cfc_mode": "no_gate",
+      "backbone_layers": 2,
+      "temperature": 1.1511755918890496,
+      "weight": 0.3333333333333333,
+      "source_run": "liquid-opt-r9-20261126-231433-v3_nogate_deep-s5-DemonEncounter"
+    },
+    {
+      "kind": "cfc",
+      "hidden": 128,
+      "arch": "v3",
+      "dropout": 0.15,
+      "cfc_mode": "no_gate",
+      "backbone_layers": 2,
+      "temperature": 1.1847930838432135,
+      "weight": 0.3333333333333333,
+      "source_run": "liquid-opt-r8-20261126-220121-v3_nogate_deep-s4-DemonEncounter"
+    }
+  ]
+}

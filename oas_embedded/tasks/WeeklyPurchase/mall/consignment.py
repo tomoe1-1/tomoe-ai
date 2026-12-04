@@ -1,0 +1,59 @@
+# This Python file uses the following encoding: utf-8
+# @author runhey
+# github https://github.com/runhey
+import time
+
+from module.logger import logger
+from tasks.WeeklyPurchase.mall.voucher_grid import skip_unavailable_amulet
+
+from tasks.WeeklyPurchase.mall.sale_amulet import SaleAmulet
+# from tasks.WeeklyPurchase.assets import WeeklyPurchaseAssets
+from tasks.WeeklyPurchase.mall.navbar import MallNavbar
+from tasks.WeeklyPurchase.config import Consignment as ConsignmentStore
+
+
+class Consignment(SaleAmulet, MallNavbar):
+
+    def execute_consignment(self, con: ConsignmentStore=None):
+        """
+        必须要求这个是第一个执行的对于 商店来说
+        :param con:
+        :return:
+        """
+        if not con:
+            con = self.config.weekly_purchase.consignment
+        if not con.enable:
+            logger.info('Consignment is not enable')
+            return
+        if not con.buy_sale_ticket:
+            logger.info('Consignment buy_sale_ticket is not enable')
+            return
+        self._enter_consignment()
+        self.ui_click(self.I_CON_ENTER, self.I_CON_ENTER_CHECK)
+        time.sleep(0.5)
+        self.screenshot()
+        if skip_unavailable_amulet(self):
+            return
+        if not self.mall_check_money(3, 80):
+            logger.warning('Consignment money is not enough')
+            return
+        remain_number = self.O_CON_NUMBER.ocr(self.device.image)
+        if remain_number == 0:
+            logger.warning('Consignment number is 0')
+            return
+        # Select the maximum allowed quantity in the verified jade-ticket dialog.
+        self.buy_sale_amulets(self.I_CON_TICKET)
+        logger.info('Consignment buy_sale_ticket is success')
+
+
+if __name__ == '__main__':
+    from module.config.config import Config
+    from module.device.device import Device
+
+    c = Config('oas1')
+    d = Device(c)
+    t = Consignment(c, d)
+
+    t.execute_consignment()
+
+

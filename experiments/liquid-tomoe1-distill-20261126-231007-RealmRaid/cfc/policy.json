@@ -1,0 +1,220 @@
+{
+  "format_version": 1,
+  "mode": "shadow_only",
+  "execute": false,
+  "kind": "cfc",
+  "hidden": 96,
+  "feature_dim": 62,
+  "n_labels": 17,
+  "featurizer": {
+    "vocabs": {
+      "task": [
+        "__none__",
+        "RealmRaid"
+      ],
+      "page": [
+        "__none__",
+        "page_main",
+        "page_exploration",
+        "page_realm_raid",
+        "page_battle_prepare",
+        "page_reward",
+        "page_battle_result",
+        "page_shikigami_records",
+        "page_area_boss"
+      ],
+      "context": [
+        "__none__",
+        "RealmRaid|page_main",
+        "RealmRaid|page_exploration",
+        "RealmRaid|page_realm_raid",
+        "RealmRaid|page_battle_prepare",
+        "RealmRaid|page_reward",
+        "RealmRaid|page_battle_result",
+        "RealmRaid|page_shikigami_records",
+        "RealmRaid|page_area_boss"
+      ],
+      "nav_goal": [
+        "__none__"
+      ],
+      "prev_target": [
+        "__none__",
+        "PAGE_MAIN_GOTO_EXPLORATION",
+        "PAGE_EXPLORATION_GOTO_REALM_RAID",
+        "RES_MEDAL_5",
+        "RES_FIRE",
+        "GB_PREPARE_HIGHLIGHT",
+        "SETTLEMENT_RESULT_CONTINUE",
+        "RES_BACK_RED",
+        "I_MAIN_GOTO_SHIKIGAMI_RECORDS",
+        "I_UI_BACK_YELLOW",
+        "RES_UNLOCK",
+        "RES_LOCK",
+        "RES_FRESH",
+        "I_UI_BACK_RED",
+        "RES_MEDAL_5_FROG",
+        "UI_UI_BACK_RED"
+      ],
+      "label": [
+        "__none__",
+        "click:PAGE_MAIN_GOTO_EXPLORATION",
+        "click:PAGE_EXPLORATION_GOTO_REALM_RAID",
+        "click:RES_MEDAL_5",
+        "click:RES_FIRE",
+        "click:GB_PREPARE_HIGHLIGHT",
+        "click:SETTLEMENT_RESULT_CONTINUE",
+        "click:RES_BACK_RED",
+        "click:UI_UI_BACK_YELLOW",
+        "click:I_MAIN_GOTO_SHIKIGAMI_RECORDS",
+        "click:I_UI_BACK_YELLOW",
+        "click:RES_UNLOCK",
+        "click:RES_LOCK",
+        "click:RES_FRESH",
+        "click:I_UI_BACK_RED",
+        "click:RES_MEDAL_5_FROG",
+        "click:UI_UI_BACK_RED"
+      ],
+      "battle_bucket": [
+        "__none__",
+        "b0",
+        "b1",
+        "b2",
+        "b3",
+        "b4",
+        "b5",
+        "b6",
+        "b7",
+        "b8",
+        "b9",
+        "b10",
+        "b11",
+        "b12"
+      ]
+    },
+    "alias_map": {
+      "MAIN17_MAIN_GOTO_EXPLORATION_17": "PAGE_MAIN_GOTO_EXPLORATION"
+    },
+    "drop": [
+      "chip_round",
+      "has_chip",
+      "has_ocr",
+      "nav_goal",
+      "ocr_miss_in_page",
+      "ocr_value"
+    ]
+  },
+  "time_config": {
+    "min_delta_s": 0.01,
+    "max_delta_s": 60.0,
+    "first_delta_s": 1.0,
+    "reset_gap_s": 300.0,
+    "scale_s": 1.0
+  },
+  "temperature": 0.9084685143924113,
+  "weights_sha256": "97cf1fc1b4cbd21db99c783116050d7a464835b21a49a7f3d432cbc1b9a3ea66",
+  "data": {
+    "tasks": [
+      "RealmRaid"
+    ],
+    "snapshot_path": "F:\\tomoe-ai\\datasets\\tomoe1-distill-20261126-231007",
+    "instances": [
+      "2026-11-21_tomoe1distill.txt",
+      "2026-11-22_tomoe1distill.txt",
+      "2026-11-23_tomoe1distill.txt",
+      "2026-11-24_tomoe1distill.txt",
+      "2026-11-25_tomoe1distill.txt",
+      "2026-11-26_tomoe1distill.txt"
+    ],
+    "snapshot_id": "tomoe1-distill-20261126-231007",
+    "snapshot_content_sha256": "edc8e97023d424abd81c9b6766cbe3ba062418f95952295d30f540b4e7fc72aa",
+    "days": {
+      "train": [
+        "2026-11-21",
+        "2026-11-22",
+        "2026-11-23",
+        "2026-11-24"
+      ],
+      "val": [
+        "2026-11-25"
+      ],
+      "test": [
+        "2026-11-26"
+      ]
+    },
+    "episodes": {
+      "train": [
+        "2026-11-21_tomoe1distill.txt|RealmRaid|2026-11-21T10:02:28.054000",
+        "2026-11-21_tomoe1distill.txt|RealmRaid|2026-11-21T10:03:00.170000",
+        "2026-11-21_tomoe1distill.txt|RealmRaid|2026-11-21T10:03:32.868000",
+        "2026-11-21_tomoe1distill.txt|RealmRaid|2026-11-21T10:04:04.406000",
+        "2026-11-21_tomoe1distill.txt|RealmRaid|2026-11-21T10:04:33.538000",
+        "2026-11-21_tomoe1distill.txt|RealmRaid|2026-11-21T10:05:16.635000",
+        "2026-11-22_tomoe1distill.txt|RealmRaid|2026-11-22T10:02:12.134000",
+        "2026-11-22_tomoe1distill.txt|RealmRaid|2026-11-22T10:02:57.691000",
+        "2026-11-22_tomoe1distill.txt|RealmRaid|2026-11-22T10:03:32.671000",
+        "2026-11-22_tomoe1distill.txt|RealmRaid|2026-11-22T10:04:00.628000",
+        "2026-11-22_tomoe1distill.txt|RealmRaid|2026-11-22T10:04:29.070000",
+        "2026-11-22_tomoe1distill.txt|RealmRaid|2026-11-22T10:05:13.577000",
+        "2026-11-23_tomoe1distill.txt|RealmRaid|2026-11-23T10:02:03.018000",
+        "2026-11-23_tomoe1distill.txt|RealmRaid|2026-11-23T10:02:44.459000",
+        "2026-11-23_tomoe1distill.txt|RealmRaid|2026-11-23T10:03:28.159000",
+        "2026-11-23_tomoe1distill.txt|RealmRaid|2026-11-23T10:03:57.225000",
+        "2026-11-23_tomoe1distill.txt|RealmRaid|2026-11-23T10:04:32.367000",
+        "2026-11-23_tomoe1distill.txt|RealmRaid|2026-11-23T10:05:09.724000",
+        "2026-11-24_tomoe1distill.txt|RealmRaid|2026-11-24T10:02:39.068000",
+        "2026-11-24_tomoe1distill.txt|RealmRaid|2026-11-24T10:03:11.964000",
+        "2026-11-24_tomoe1distill.txt|RealmRaid|2026-11-24T10:03:43.877000",
+        "2026-11-24_tomoe1distill.txt|RealmRaid|2026-11-24T10:04:26.891000",
+        "2026-11-24_tomoe1distill.txt|RealmRaid|2026-11-24T10:04:52.715000",
+        "2026-11-24_tomoe1distill.txt|RealmRaid|2026-11-24T10:05:27.544000"
+      ],
+      "val": [
+        "2026-11-25_tomoe1distill.txt|RealmRaid|2026-11-25T10:23:58.744000",
+        "2026-11-25_tomoe1distill.txt|RealmRaid|2026-11-25T10:24:33.274000",
+        "2026-11-25_tomoe1distill.txt|RealmRaid|2026-11-25T10:25:00.910000",
+        "2026-11-25_tomoe1distill.txt|RealmRaid|2026-11-25T10:25:41.292000",
+        "2026-11-25_tomoe1distill.txt|RealmRaid|2026-11-25T10:26:17.006000",
+        "2026-11-25_tomoe1distill.txt|RealmRaid|2026-11-25T10:27:05.102000",
+        "2026-11-25_tomoe1distill.txt|RealmRaid|2026-11-25T10:27:44.800000",
+        "2026-11-25_tomoe1distill.txt|RealmRaid|2026-11-25T10:28:25.529000"
+      ],
+      "test": [
+        "2026-11-26_tomoe1distill.txt|RealmRaid|2026-11-26T13:07:26.678000",
+        "2026-11-26_tomoe1distill.txt|RealmRaid|2026-11-26T13:08:13.896000",
+        "2026-11-26_tomoe1distill.txt|RealmRaid|2026-11-26T13:08:56.026000",
+        "2026-11-26_tomoe1distill.txt|RealmRaid|2026-11-26T13:09:22.197000",
+        "2026-11-26_tomoe1distill.txt|RealmRaid|2026-11-26T13:09:58.532000",
+        "2026-11-26_tomoe1distill.txt|RealmRaid|2026-11-26T13:10:48.099000",
+        "2026-11-26_tomoe1distill.txt|RealmRaid|2026-11-26T13:11:24.350000",
+        "2026-11-26_tomoe1distill.txt|RealmRaid|2026-11-26T13:12:09.432000",
+        "2026-11-26_tomoe1distill.txt|RealmRaid|2026-11-26T13:12:32.893000",
+        "2026-11-26_tomoe1distill.txt|RealmRaid|2026-11-26T13:13:06.682000",
+        "2026-11-26_tomoe1distill.txt|RealmRaid|2026-11-26T13:13:38.287000",
+        "2026-11-26_tomoe1distill.txt|RealmRaid|2026-11-26T13:14:19.788000",
+        "2026-11-26_tomoe1distill.txt|RealmRaid|2026-11-26T13:14:58.810000",
+        "2026-11-26_tomoe1distill.txt|RealmRaid|2026-11-26T13:15:36.673000",
+        "2026-11-26_tomoe1distill.txt|RealmRaid|2026-11-26T13:16:04.023000",
+        "2026-11-26_tomoe1distill.txt|RealmRaid|2026-11-26T13:16:47.404000",
+        "2026-11-26_tomoe1distill.txt|RealmRaid|2026-11-26T13:17:09.698000",
+        "2026-11-26_tomoe1distill.txt|RealmRaid|2026-11-26T13:17:42.376000",
+        "2026-11-26_tomoe1distill.txt|RealmRaid|2026-11-26T13:18:23.940000",
+        "2026-11-26_tomoe1distill.txt|RealmRaid|2026-11-26T13:19:08.071000",
+        "2026-11-26_tomoe1distill.txt|RealmRaid|2026-11-26T13:19:40.521000",
+        "2026-11-26_tomoe1distill.txt|RealmRaid|2026-11-26T13:20:10.083000",
+        "2026-11-26_tomoe1distill.txt|RealmRaid|2026-11-26T13:20:40.011000",
+        "2026-11-26_tomoe1distill.txt|RealmRaid|2026-11-26T13:21:22.349000"
+      ]
+    },
+    "code_sha256": "b3f417222e41698bda7d480f5968e5b17088f17e8346f6f9a3f4d683c72f914d",
+    "seed": 0,
+    "training_identity": "963680ecbea96863b0062db515ad047557d15becc0d66c59faeebf32c7e58144",
+    "training_identity_version": 2,
+    "best_epoch": 17,
+    "confidence": 0.85,
+    "cadence": "one pre-action observation per actual controller decision"
+  },
+  "arch": "v3",
+  "dropout": 0.15,
+  "cfc_mode": "no_gate",
+  "backbone_layers": 2
+}

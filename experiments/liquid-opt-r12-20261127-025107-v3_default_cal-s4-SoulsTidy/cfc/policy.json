@@ -1,0 +1,219 @@
+{
+  "format_version": 1,
+  "mode": "shadow_only",
+  "execute": false,
+  "kind": "cfc",
+  "hidden": 96,
+  "feature_dim": 69,
+  "n_labels": 17,
+  "featurizer": {
+    "vocabs": {
+      "task": [
+        "__none__",
+        "SoulsTidy"
+      ],
+      "page": [
+        "__none__",
+        "page_chess",
+        "page_town",
+        "page_main",
+        "page_shikigami_records",
+        "page_exploration",
+        "page_realm_raid",
+        "page_draft_duel"
+      ],
+      "context": [
+        "__none__",
+        "SoulsTidy|page_chess",
+        "SoulsTidy|page_town",
+        "SoulsTidy|page_main",
+        "SoulsTidy|page_shikigami_records",
+        "SoulsTidy|page_exploration",
+        "SoulsTidy|page_realm_raid",
+        "SoulsTidy|page_draft_duel",
+        "SoulsTidy|__none__"
+      ],
+      "nav_goal": [
+        "__none__",
+        "page_entertainment",
+        "page_main",
+        "page_shikigami_records",
+        "PAGE_SHIKIGAMI_RECORDS",
+        "page_exploration",
+        "page_realm_raid",
+        "page_town"
+      ],
+      "prev_target": [
+        "__none__",
+        "UI_UI_BACK_YELLOW",
+        "PAGE_TOWN_GOTO_MAIN",
+        "PAGE_MAIN_GOTO_SHIKIGAMI_RECORDS",
+        "st_detail",
+        "SIMPLE_ST_SOULS",
+        "SIMPLE_ST_REPLACE",
+        "SIMPLE_ST_GREED",
+        "SIMPLE_ST_GREED_HABIT",
+        "SIMPLE_ST_FEED_NOW",
+        "SOULS_FEED_CONFIRM",
+        "SIMPLE_ST_BONGNA",
+        "SIMPLE_ST_GREED_CLOSE",
+        "RECOVERY_EXIT_BACK_ARROW",
+        "PAGE_MAIN_GOTO_EXPLORATION",
+        "PAGE_EXPLORATION_GOTO_REALM_RAID",
+        "PAGE_REALM_RAID_GOTO_SHIKIGAMI_RECORDS"
+      ],
+      "label": [
+        "__none__",
+        "click:UI_UI_BACK_YELLOW",
+        "click:PAGE_TOWN_GOTO_MAIN",
+        "click:PAGE_MAIN_GOTO_SHIKIGAMI_RECORDS",
+        "click:st_detail",
+        "click:SIMPLE_ST_SOULS",
+        "click:SIMPLE_ST_REPLACE",
+        "click:SIMPLE_ST_GREED",
+        "click:SIMPLE_ST_GREED_HABIT",
+        "click:SIMPLE_ST_FEED_NOW",
+        "click:SOULS_FEED_CONFIRM",
+        "click:SIMPLE_ST_BONGNA",
+        "click:SIMPLE_ST_GREED_CLOSE",
+        "click:RECOVERY_EXIT_BACK_ARROW",
+        "click:PAGE_MAIN_GOTO_EXPLORATION",
+        "click:PAGE_EXPLORATION_GOTO_REALM_RAID",
+        "click:PAGE_REALM_RAID_GOTO_SHIKIGAMI_RECORDS"
+      ],
+      "battle_bucket": [
+        "__none__",
+        "b0",
+        "b1",
+        "b2",
+        "b3",
+        "b4",
+        "b5",
+        "b6",
+        "b7",
+        "b8",
+        "b9",
+        "b10",
+        "b11",
+        "b12"
+      ]
+    },
+    "alias_map": {
+      "MAIN17_MAIN_GOTO_SHIKIGAMI_RECORDS_17": "PAGE_MAIN_GOTO_SHIKIGAMI_RECORDS",
+      "MAIN17_MAIN_GOTO_EXPLORATION_17": "PAGE_MAIN_GOTO_EXPLORATION"
+    },
+    "drop": [
+      "chip_round",
+      "has_chip",
+      "has_ocr",
+      "nav_goal",
+      "ocr_miss_in_page",
+      "ocr_value"
+    ]
+  },
+  "time_config": {
+    "min_delta_s": 0.01,
+    "max_delta_s": 60.0,
+    "first_delta_s": 1.0,
+    "reset_gap_s": 300.0,
+    "scale_s": 1.0
+  },
+  "temperature": 0.9000000000000029,
+  "weights_sha256": "03e07bd85606da66ac12054ba3dbfc94d21a69e1f3e44b5b0a5b282520b97c9e",
+  "data": {
+    "tasks": [
+      "SoulsTidy"
+    ],
+    "snapshot_path": "F:\\tomoe-ai\\datasets\\snap-2026-11-27-872c6799",
+    "instances": [
+      "tomoe2"
+    ],
+    "snapshot_id": "snap-2026-11-27-872c6799",
+    "snapshot_content_sha256": "872c67996ac2f4c45f45d26813e2546c9a3cee2b7e7ca3e4c0e199888258c64e",
+    "days": {
+      "train": [
+        "2026-10-20",
+        "2026-10-21",
+        "2026-10-22",
+        "2026-10-24",
+        "2026-10-25",
+        "2026-10-26",
+        "2026-10-29",
+        "2026-11-03",
+        "2026-11-04",
+        "2026-11-05",
+        "2026-11-07",
+        "2026-11-08",
+        "2026-11-09",
+        "2026-11-11",
+        "2026-11-12",
+        "2026-11-13",
+        "2026-11-14"
+      ],
+      "val": [
+        "2026-11-15",
+        "2026-11-16",
+        "2026-11-17",
+        "2026-11-18"
+      ],
+      "test": [
+        "2026-11-19",
+        "2026-11-20",
+        "2026-11-21",
+        "2026-11-22",
+        "2026-11-23",
+        "2026-11-24",
+        "2026-11-25",
+        "2026-11-26"
+      ]
+    },
+    "episodes": {
+      "train": [
+        "2026-10-20_tomoe2.txt|SoulsTidy|2026-10-20T12:15:42.121000",
+        "2026-10-21_tomoe2.txt|SoulsTidy|2026-10-21T04:00:03.258000",
+        "2026-10-22_tomoe2.txt|SoulsTidy|2026-10-22T19:16:14.441000",
+        "2026-10-24_tomoe2.txt|SoulsTidy|2026-10-24T19:47:15.781000",
+        "2026-10-25_tomoe2.txt|SoulsTidy|2026-10-25T19:54:07.272000",
+        "2026-10-26_tomoe2.txt|SoulsTidy|2026-10-26T20:04:48.625000",
+        "2026-10-29_tomoe2.txt|SoulsTidy|2026-10-29T20:36:08.967000",
+        "2026-11-03_tomoe2.txt|SoulsTidy|2026-11-03T16:21:36.612000",
+        "2026-11-04_tomoe2.txt|SoulsTidy|2026-11-04T16:27:21.418000",
+        "2026-11-05_tomoe2.txt|SoulsTidy|2026-11-05T16:27:25.218000",
+        "2026-11-07_tomoe2.txt|SoulsTidy|2026-11-07T17:59:44.422000",
+        "2026-11-08_tomoe2.txt|SoulsTidy|2026-11-08T21:05:09.914000",
+        "2026-11-09_tomoe2.txt|SoulsTidy|2026-11-09T21:05:21.356000",
+        "2026-11-11_tomoe2.txt|SoulsTidy|2026-11-11T16:49:05.736000",
+        "2026-11-12_tomoe2.txt|SoulsTidy|2026-11-12T18:14:55.510000",
+        "2026-11-13_tomoe2.txt|SoulsTidy|2026-11-13T18:27:19.059000",
+        "2026-11-14_tomoe2.txt|SoulsTidy|2026-11-14T18:27:28.253000"
+      ],
+      "val": [
+        "2026-11-15_tomoe2.txt|SoulsTidy|2026-11-15T18:27:33.486000",
+        "2026-11-16_tomoe2.txt|SoulsTidy|2026-11-16T18:27:38.740000",
+        "2026-11-17_tomoe2.txt|SoulsTidy|2026-11-17T18:30:06.770000",
+        "2026-11-18_tomoe2.txt|SoulsTidy|2026-11-18T19:41:52.952000"
+      ],
+      "test": [
+        "2026-11-19_tomoe2.txt|SoulsTidy|2026-11-19T19:56:26.963000",
+        "2026-11-20_tomoe2.txt|SoulsTidy|2026-11-20T19:56:30.697000",
+        "2026-11-21_tomoe2.txt|SoulsTidy|2026-11-21T19:56:32.651000",
+        "2026-11-22_tomoe2.txt|SoulsTidy|2026-11-22T20:22:52.839000",
+        "2026-11-23_tomoe2.txt|SoulsTidy|2026-11-23T22:12:30.071000",
+        "2026-11-24_tomoe2.txt|SoulsTidy|2026-11-24T22:12:34.249000",
+        "2026-11-25_tomoe2.txt|SoulsTidy|2026-11-25T22:12:37.988000",
+        "2026-11-26_tomoe2.txt|SoulsTidy|2026-11-26T23:02:19.432000"
+      ]
+    },
+    "code_sha256": "b3f417222e41698bda7d480f5968e5b17088f17e8346f6f9a3f4d683c72f914d",
+    "seed": 4,
+    "training_identity": "f2407ec2d42b856c052b6188ab4ab98290561f8fd0d143496bede3c2e96336f5",
+    "training_identity_version": 2,
+    "best_epoch": 8,
+    "confidence": 0.85,
+    "cadence": "one pre-action observation per actual controller decision"
+  },
+  "arch": "v3",
+  "dropout": 0.22,
+  "cfc_mode": "default",
+  "backbone_layers": 2
+}

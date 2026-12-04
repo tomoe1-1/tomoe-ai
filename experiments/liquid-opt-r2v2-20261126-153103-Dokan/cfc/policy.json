@@ -1,0 +1,166 @@
+{
+  "format_version": 1,
+  "mode": "shadow_only",
+  "execute": false,
+  "kind": "cfc",
+  "hidden": 96,
+  "feature_dim": 53,
+  "n_labels": 6,
+  "featurizer": {
+    "vocabs": {
+      "task": [
+        "__none__",
+        "Dokan"
+      ],
+      "page": [
+        "__none__",
+        "page_kekkai_toppa",
+        "page_exploration",
+        "page_main",
+        "page_guild",
+        "page_shirin",
+        "page_dokan_map"
+      ],
+      "context": [
+        "__none__",
+        "Dokan|page_kekkai_toppa",
+        "Dokan|page_exploration",
+        "Dokan|page_main",
+        "Dokan|page_guild",
+        "Dokan|page_shirin",
+        "Dokan|page_dokan_map"
+      ],
+      "nav_goal": [
+        "__none__",
+        "page_exploration",
+        "page_main",
+        "page_guild",
+        "page_shirin",
+        "page_dokan_map"
+      ],
+      "prev_target": [
+        "__none__",
+        "UI_UI_BACK_RED",
+        "UI_UI_BACK_YELLOW",
+        "PAGE_MAIN_GOTO_GUILD",
+        "PAGE_GUILD_TO_SHRIN",
+        "SCENE_SHENSHE"
+      ],
+      "label": [
+        "__none__",
+        "click:UI_UI_BACK_RED",
+        "click:UI_UI_BACK_YELLOW",
+        "click:PAGE_MAIN_GOTO_GUILD",
+        "click:PAGE_GUILD_TO_SHRIN",
+        "click:SCENE_SHENSHE"
+      ],
+      "battle_bucket": [
+        "__none__",
+        "b0",
+        "b1",
+        "b2",
+        "b3",
+        "b4",
+        "b5",
+        "b6",
+        "b7",
+        "b8",
+        "b9",
+        "b10",
+        "b11",
+        "b12"
+      ]
+    },
+    "alias_map": {
+      "MAIN17_MAIN_GOTO_GUILD_17": "PAGE_MAIN_GOTO_GUILD"
+    },
+    "drop": [
+      "chip_round",
+      "has_chip",
+      "has_ocr",
+      "nav_goal",
+      "ocr_miss_in_page",
+      "ocr_value"
+    ]
+  },
+  "time_config": {
+    "min_delta_s": 0.01,
+    "max_delta_s": 60.0,
+    "first_delta_s": 1.0,
+    "reset_gap_s": 300.0,
+    "scale_s": 1.0
+  },
+  "temperature": 0.942614581298796,
+  "weights_sha256": "a2cc7ce80bd800c1f0f44136073bde9aa6a9fa52cdef0f78ab135a6fba5fdae1",
+  "data": {
+    "tasks": [
+      "Dokan"
+    ],
+    "snapshot_path": "F:\\tomoe-ai\\datasets\\snap-2026-11-26-17d021eb",
+    "instances": [
+      "tomoe2"
+    ],
+    "snapshot_id": "snap-2026-11-26-17d021eb",
+    "snapshot_content_sha256": "17d021ebf1ffce2fc4a01797eca1f1b23d29335c54d6f78ad3b7c3a42c71e989",
+    "days": {
+      "train": [
+        "2026-10-21",
+        "2026-10-22",
+        "2026-11-03",
+        "2026-11-04",
+        "2026-11-05",
+        "2026-11-09",
+        "2026-11-10",
+        "2026-11-11"
+      ],
+      "val": [
+        "2026-11-16"
+      ],
+      "test": [
+        "2026-11-17",
+        "2026-11-18",
+        "2026-11-19",
+        "2026-11-23",
+        "2026-11-24",
+        "2026-11-25"
+      ]
+    },
+    "episodes": {
+      "train": [
+        "2026-10-21_tomoe2.txt|Dokan|2026-10-21T04:15:29.933000",
+        "2026-10-21_tomoe2.txt|Dokan|2026-10-21T19:30:18.942000",
+        "2026-10-21_tomoe2.txt|Dokan|2026-10-21T20:02:10.694000",
+        "2026-10-22_tomoe2.txt|Dokan|2026-10-22T00:56:16.061000",
+        "2026-10-22_tomoe2.txt|Dokan|2026-10-22T20:27:51.209000",
+        "2026-11-03_tomoe2.txt|Dokan|2026-11-03T20:01:07.356000",
+        "2026-11-04_tomoe2.txt|Dokan|2026-11-04T20:01:21.305000",
+        "2026-11-05_tomoe2.txt|Dokan|2026-11-05T20:01:44.850000",
+        "2026-11-09_tomoe2.txt|Dokan|2026-11-09T20:03:27.027000",
+        "2026-11-10_tomoe2.txt|Dokan|2026-11-10T22:43:24.265000",
+        "2026-11-11_tomoe2.txt|Dokan|2026-11-11T20:05:26.800000"
+      ],
+      "val": [
+        "2026-11-16_tomoe2.txt|Dokan|2026-11-16T20:21:30.076000"
+      ],
+      "test": [
+        "2026-11-17_tomoe2.txt|Dokan|2026-11-17T20:21:50.516000",
+        "2026-11-18_tomoe2.txt|Dokan|2026-11-18T20:22:08.214000",
+        "2026-11-19_tomoe2.txt|Dokan|2026-11-19T21:35:15.714000",
+        "2026-11-23_tomoe2.txt|Dokan|2026-11-23T22:58:55.301000",
+        "2026-11-24_tomoe2.txt|Dokan|2026-11-24T20:00:02.052000",
+        "2026-11-25_tomoe2.txt|Dokan|2026-11-25T20:04:25.609000"
+      ]
+    },
+    "code_sha256": "caf33128284ab6573b6af774801c3543cf159e8df357b78450c743e6a74aedf1",
+    "seed": 0,
+    "training_identity": "8ff5bd629bfb764966dc4340360e6e86860fea083adae0ae9008ff4f6b032e04",
+    "training_identity_version": 2,
+    "best_epoch": 5,
+    "confidence": 0.85,
+    "cadence": "one pre-action observation per actual controller decision"
+  },
+  "arch": "v2",
+  "dropout": 0.15,
+  "cfc_mode": "default",
+  "backbone_layers": 2
+}

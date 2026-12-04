@@ -1,0 +1,20 @@
+[
+  {
+    "itemName": "rac_main_entry",
+    "imageName": "rac_main_entry.png",
+    "roiFront": "0,205,320,95",
+    "roiBack": "0,195,340,135",
+    "method": "Template matching",
+    "threshold": 0.8,
+    "description": "主线东部分站赛入口"
+  },
+  {
+    "itemName": "rac_challenge",
+    "imageName": "rac_challenge.png",
+    "roiFront": "1040,545,240,174",
+    "roiBack": "1025,530,255,189",
+    "method": "Template matching",
+    "threshold": 0.8,
+    "description": "挑战按钮"
+  }
+]

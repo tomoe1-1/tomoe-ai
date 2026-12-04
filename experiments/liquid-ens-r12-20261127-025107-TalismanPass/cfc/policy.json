@@ -1,0 +1,220 @@
+{
+  "format_version": 1,
+  "mode": "shadow_only",
+  "execute": false,
+  "kind": "cfc",
+  "hidden": 96,
+  "feature_dim": 52,
+  "n_labels": 7,
+  "featurizer": {
+    "vocabs": {
+      "task": [
+        "__none__",
+        "TalismanPass"
+      ],
+      "page": [
+        "__none__",
+        "page_main",
+        "page_daily",
+        "page_abyss",
+        "page_shirin",
+        "page_guild",
+        "page_exploration"
+      ],
+      "context": [
+        "__none__",
+        "TalismanPass|page_main",
+        "TalismanPass|page_daily",
+        "TalismanPass|page_abyss",
+        "TalismanPass|page_shirin",
+        "TalismanPass|page_guild",
+        "TalismanPass|page_exploration"
+      ],
+      "nav_goal": [
+        "__none__",
+        "page_daily",
+        "page_main",
+        "page_shirin",
+        "page_guild"
+      ],
+      "prev_target": [
+        "__none__",
+        "PAGE_MAIN_GOTO_DAILY",
+        "TP_RED_POINT_TASK",
+        "TP_TP_GET_ALL",
+        "ui_reward",
+        "UI_UI_BACK_YELLOW"
+      ],
+      "label": [
+        "__none__",
+        "click:PAGE_MAIN_GOTO_DAILY",
+        "click:TP_RED_POINT_TASK",
+        "click:TP_TP_GET_ALL",
+        "click:ui_reward",
+        "click:UI_UI_BACK_YELLOW",
+        "click:PAGE_BACK_DAILY"
+      ],
+      "battle_bucket": [
+        "__none__",
+        "b0",
+        "b1",
+        "b2",
+        "b3",
+        "b4",
+        "b5",
+        "b6",
+        "b7",
+        "b8",
+        "b9",
+        "b10",
+        "b11",
+        "b12"
+      ]
+    },
+    "alias_map": {
+      "MAIN17_MAIN_GOTO_DAILY_17": "PAGE_MAIN_GOTO_DAILY"
+    },
+    "drop": [
+      "chip_round",
+      "has_chip",
+      "has_ocr",
+      "nav_goal",
+      "ocr_miss_in_page",
+      "ocr_value"
+    ]
+  },
+  "time_config": {
+    "min_delta_s": 0.01,
+    "max_delta_s": 60.0,
+    "first_delta_s": 1.0,
+    "reset_gap_s": 300.0,
+    "scale_s": 1.0
+  },
+  "temperature": 0.9000000000000004,
+  "weights_sha256": "746b0738b97e47f9a4998028f42bdc1038a692918bf5c8957cdf638aaf4df070",
+  "data": {
+    "tasks": [
+      "TalismanPass"
+    ],
+    "snapshot_path": "F:\\tomoe-ai\\datasets\\snap-2026-11-27-872c6799",
+    "instances": [
+      "tomoe2"
+    ],
+    "snapshot_id": "snap-2026-11-27-872c6799",
+    "snapshot_content_sha256": "872c67996ac2f4c45f45d26813e2546c9a3cee2b7e7ca3e4c0e199888258c64e",
+    "days": {
+      "train": [
+        "2026-10-21",
+        "2026-10-22",
+        "2026-10-23",
+        "2026-10-24",
+        "2026-10-25",
+        "2026-10-27",
+        "2026-10-28",
+        "2026-10-29",
+        "2026-10-31",
+        "2026-11-03",
+        "2026-11-04",
+        "2026-11-05",
+        "2026-11-06",
+        "2026-11-07",
+        "2026-11-08",
+        "2026-11-09",
+        "2026-11-10"
+      ],
+      "val": [
+        "2026-11-11",
+        "2026-11-13",
+        "2026-11-14",
+        "2026-11-15",
+        "2026-11-16"
+      ],
+      "test": [
+        "2026-11-17",
+        "2026-11-18",
+        "2026-11-19",
+        "2026-11-20",
+        "2026-11-21",
+        "2026-11-22",
+        "2026-11-23",
+        "2026-11-24",
+        "2026-11-25",
+        "2026-11-26"
+      ]
+    },
+    "episodes": {
+      "train": [
+        "2026-10-21_tomoe2.txt|TalismanPass|2026-10-21T04:44:42.827000",
+        "2026-10-21_tomoe2.txt|TalismanPass|2026-10-21T19:51:47.243000",
+        "2026-10-22_tomoe2.txt|TalismanPass|2026-10-22T01:12:15.533000",
+        "2026-10-23_tomoe2.txt|TalismanPass|2026-10-23T20:18:25.061000",
+        "2026-10-24_tomoe2.txt|TalismanPass|2026-10-24T21:50:31.248000",
+        "2026-10-25_tomoe2.txt|TalismanPass|2026-10-25T20:06:28.875000",
+        "2026-10-27_tomoe2.txt|TalismanPass|2026-10-27T02:11:58.772000",
+        "2026-10-28_tomoe2.txt|TalismanPass|2026-10-28T23:04:03.779000",
+        "2026-10-29_tomoe2.txt|TalismanPass|2026-10-29T20:00:02.135000",
+        "2026-10-31_tomoe2.txt|TalismanPass|2026-10-31T14:11:56.389000",
+        "2026-11-03_tomoe2.txt|TalismanPass|2026-11-03T20:00:06.115000",
+        "2026-11-04_tomoe2.txt|TalismanPass|2026-11-04T20:00:12.125000",
+        "2026-11-05_tomoe2.txt|TalismanPass|2026-11-05T20:00:38.148000",
+        "2026-11-06_tomoe2.txt|TalismanPass|2026-11-06T20:00:39.765000",
+        "2026-11-07_tomoe2.txt|TalismanPass|2026-11-07T21:31:11.848000",
+        "2026-11-08_tomoe2.txt|TalismanPass|2026-11-08T21:00:41.931000",
+        "2026-11-09_tomoe2.txt|TalismanPass|2026-11-09T20:03:38.441000",
+        "2026-11-10_tomoe2.txt|TalismanPass|2026-11-10T22:54:30.679000"
+      ],
+      "val": [
+        "2026-11-11_tomoe2.txt|TalismanPass|2026-11-11T20:05:41.729000",
+        "2026-11-13_tomoe2.txt|TalismanPass|2026-11-13T02:06:47.955000",
+        "2026-11-14_tomoe2.txt|TalismanPass|2026-11-14T20:01:11.064000",
+        "2026-11-15_tomoe2.txt|TalismanPass|2026-11-15T20:30:34.691000",
+        "2026-11-16_tomoe2.txt|TalismanPass|2026-11-16T20:21:47.597000"
+      ],
+      "test": [
+        "2026-11-17_tomoe2.txt|TalismanPass|2026-11-17T20:12:38.689000",
+        "2026-11-18_tomoe2.txt|TalismanPass|2026-11-18T20:01:02.463000",
+        "2026-11-19_tomoe2.txt|TalismanPass|2026-11-19T20:03:51.045000",
+        "2026-11-20_tomoe2.txt|TalismanPass|2026-11-20T20:00:10.115000",
+        "2026-11-21_tomoe2.txt|TalismanPass|2026-11-21T20:00:08.831000",
+        "2026-11-22_tomoe2.txt|TalismanPass|2026-11-22T20:53:55.372000",
+        "2026-11-23_tomoe2.txt|TalismanPass|2026-11-23T23:11:53.624000",
+        "2026-11-24_tomoe2.txt|TalismanPass|2026-11-24T20:00:13.862000",
+        "2026-11-25_tomoe2.txt|TalismanPass|2026-11-25T20:04:44.279000",
+        "2026-11-26_tomoe2.txt|TalismanPass|2026-11-26T20:04:15.838000"
+      ]
+    },
+    "code_sha256": "b3f417222e41698bda7d480f5968e5b17088f17e8346f6f9a3f4d683c72f914d",
+    "seed": 4,
+    "training_identity": "785f688cdd0598f10b834dc68ff216e520c8f27446318ecaa9bc49f1f37cb28a",
+    "training_identity_version": 2,
+    "best_epoch": 14,
+    "confidence": 0.85,
+    "cadence": "one pre-action observation per actual controller decision"
+  },
+  "arch": "v3_ens",
+  "cfc_mode": "ensemble",
+  "ensemble_members": [
+    {
+      "kind": "cfc",
+      "hidden": 96,
+      "arch": "v3",
+      "dropout": 0.22,
+      "cfc_mode": "default",
+      "backbone_layers": 2,
+      "temperature": 0.9000000000000001,
+      "weight": 0.5,
+      "source_run": "liquid-opt-r12-20261127-025107-v3_default_cal-s4-TalismanPass"
+    },
+    {
+      "kind": "cfc",
+      "hidden": 96,
+      "arch": "v3",
+      "dropout": 0.22,
+      "cfc_mode": "default",
+      "backbone_layers": 2,
+      "temperature": 0.9000000000000001,
+      "weight": 0.5,
+      "source_run": "liquid-opt-r8-20261126-220121-v3_default_cal-s4-TalismanPass"
+    }
+  ]
+}

@@ -1,0 +1,185 @@
+{
+  "format_version": 1,
+  "mode": "shadow_only",
+  "execute": false,
+  "kind": "cfc",
+  "hidden": 96,
+  "feature_dim": 38,
+  "n_labels": 6,
+  "featurizer": {
+    "vocabs": {
+      "task": [
+        "__none__",
+        "Nian"
+      ],
+      "page": [
+        "__none__",
+        "page_main",
+        "page_team"
+      ],
+      "context": [
+        "__none__",
+        "Nian|page_main",
+        "Nian|page_team"
+      ],
+      "nav_goal": [
+        "__none__"
+      ],
+      "prev_target": [
+        "__none__",
+        "PAGE_MAIN_GOTO_TEAM",
+        "I_MAIN_GOTO_TEAM",
+        "DT_COURTYARD_AFFAIRS_BACK"
+      ],
+      "label": [
+        "__none__",
+        "click:PAGE_MAIN_GOTO_TEAM",
+        "click:UI_UI_BACK_YELLOW",
+        "click:DT_COURTYARD_AFFAIRS_BACK",
+        "click:I_MAIN_GOTO_TEAM",
+        "click:I_UI_BACK_YELLOW"
+      ],
+      "battle_bucket": [
+        "__none__",
+        "b0",
+        "b1",
+        "b2",
+        "b3",
+        "b4",
+        "b5",
+        "b6",
+        "b7",
+        "b8",
+        "b9",
+        "b10",
+        "b11",
+        "b12"
+      ]
+    },
+    "alias_map": {
+      "MAIN17_MAIN_GOTO_TEAM_17": "PAGE_MAIN_GOTO_TEAM"
+    },
+    "drop": [
+      "chip_round",
+      "has_chip",
+      "has_ocr",
+      "nav_goal",
+      "ocr_miss_in_page",
+      "ocr_value"
+    ]
+  },
+  "time_config": {
+    "min_delta_s": 0.01,
+    "max_delta_s": 60.0,
+    "first_delta_s": 1.0,
+    "reset_gap_s": 300.0,
+    "scale_s": 1.0
+  },
+  "temperature": 0.9627195051996661,
+  "weights_sha256": "591e5cec453cb7124d71d3f1462bd62627a480bfce2dfb9c24c66d2bdcd829ff",
+  "data": {
+    "tasks": [
+      "Nian"
+    ],
+    "snapshot_path": "F:\\tomoe-ai\\datasets\\tomoe1-distill-20261126-231007",
+    "instances": [
+      "2026-11-21_tomoe1distill.txt",
+      "2026-11-22_tomoe1distill.txt",
+      "2026-11-23_tomoe1distill.txt",
+      "2026-11-24_tomoe1distill.txt",
+      "2026-11-25_tomoe1distill.txt",
+      "2026-11-26_tomoe1distill.txt"
+    ],
+    "snapshot_id": "tomoe1-distill-20261126-231007",
+    "snapshot_content_sha256": "edc8e97023d424abd81c9b6766cbe3ba062418f95952295d30f540b4e7fc72aa",
+    "days": {
+      "train": [
+        "2026-11-21",
+        "2026-11-22",
+        "2026-11-23",
+        "2026-11-24"
+      ],
+      "val": [
+        "2026-11-25"
+      ],
+      "test": [
+        "2026-11-26"
+      ]
+    },
+    "episodes": {
+      "train": [
+        "2026-11-21_tomoe1distill.txt|Nian|2026-11-21T09:50:44.192000",
+        "2026-11-21_tomoe1distill.txt|Nian|2026-11-21T09:51:03.580000",
+        "2026-11-21_tomoe1distill.txt|Nian|2026-11-21T09:51:22.535000",
+        "2026-11-21_tomoe1distill.txt|Nian|2026-11-21T09:51:44.563000",
+        "2026-11-21_tomoe1distill.txt|Nian|2026-11-21T09:52:10.440000",
+        "2026-11-21_tomoe1distill.txt|Nian|2026-11-21T09:52:37.789000",
+        "2026-11-22_tomoe1distill.txt|Nian|2026-11-22T09:50:22.060000",
+        "2026-11-22_tomoe1distill.txt|Nian|2026-11-22T09:50:36.050000",
+        "2026-11-22_tomoe1distill.txt|Nian|2026-11-22T09:50:53.382000",
+        "2026-11-22_tomoe1distill.txt|Nian|2026-11-22T09:51:19.909000",
+        "2026-11-22_tomoe1distill.txt|Nian|2026-11-22T09:51:40.830000",
+        "2026-11-22_tomoe1distill.txt|Nian|2026-11-22T09:51:57.736000",
+        "2026-11-23_tomoe1distill.txt|Nian|2026-11-23T09:50:07.724000",
+        "2026-11-23_tomoe1distill.txt|Nian|2026-11-23T09:50:25.935000",
+        "2026-11-23_tomoe1distill.txt|Nian|2026-11-23T09:50:49.871000",
+        "2026-11-23_tomoe1distill.txt|Nian|2026-11-23T09:51:06.544000",
+        "2026-11-23_tomoe1distill.txt|Nian|2026-11-23T09:51:29.477000",
+        "2026-11-23_tomoe1distill.txt|Nian|2026-11-23T09:51:47.779000",
+        "2026-11-24_tomoe1distill.txt|Nian|2026-11-24T09:50:50.115000",
+        "2026-11-24_tomoe1distill.txt|Nian|2026-11-24T09:51:16.210000",
+        "2026-11-24_tomoe1distill.txt|Nian|2026-11-24T09:51:40.463000",
+        "2026-11-24_tomoe1distill.txt|Nian|2026-11-24T09:52:12.385000",
+        "2026-11-24_tomoe1distill.txt|Nian|2026-11-24T09:52:29.897000",
+        "2026-11-24_tomoe1distill.txt|Nian|2026-11-24T09:52:55.723000"
+      ],
+      "val": [
+        "2026-11-25_tomoe1distill.txt|Nian|2026-11-25T10:07:37.439000",
+        "2026-11-25_tomoe1distill.txt|Nian|2026-11-25T10:08:05.860000",
+        "2026-11-25_tomoe1distill.txt|Nian|2026-11-25T10:08:29.717000",
+        "2026-11-25_tomoe1distill.txt|Nian|2026-11-25T10:08:56.801000",
+        "2026-11-25_tomoe1distill.txt|Nian|2026-11-25T10:09:28.182000",
+        "2026-11-25_tomoe1distill.txt|Nian|2026-11-25T10:09:51.760000",
+        "2026-11-25_tomoe1distill.txt|Nian|2026-11-25T10:10:20.681000",
+        "2026-11-25_tomoe1distill.txt|Nian|2026-11-25T10:10:50.785000"
+      ],
+      "test": [
+        "2026-11-26_tomoe1distill.txt|Nian|2026-11-26T12:19:52.612000",
+        "2026-11-26_tomoe1distill.txt|Nian|2026-11-26T12:20:13.505000",
+        "2026-11-26_tomoe1distill.txt|Nian|2026-11-26T12:20:39.250000",
+        "2026-11-26_tomoe1distill.txt|Nian|2026-11-26T12:20:55.836000",
+        "2026-11-26_tomoe1distill.txt|Nian|2026-11-26T12:21:26.165000",
+        "2026-11-26_tomoe1distill.txt|Nian|2026-11-26T12:21:45.154000",
+        "2026-11-26_tomoe1distill.txt|Nian|2026-11-26T12:22:12.203000",
+        "2026-11-26_tomoe1distill.txt|Nian|2026-11-26T12:22:35.545000",
+        "2026-11-26_tomoe1distill.txt|Nian|2026-11-26T12:23:05.895000",
+        "2026-11-26_tomoe1distill.txt|Nian|2026-11-26T12:23:29.634000",
+        "2026-11-26_tomoe1distill.txt|Nian|2026-11-26T12:23:48.737000",
+        "2026-11-26_tomoe1distill.txt|Nian|2026-11-26T12:24:17.175000",
+        "2026-11-26_tomoe1distill.txt|Nian|2026-11-26T12:24:43.403000",
+        "2026-11-26_tomoe1distill.txt|Nian|2026-11-26T12:25:00.225000",
+        "2026-11-26_tomoe1distill.txt|Nian|2026-11-26T12:25:26.153000",
+        "2026-11-26_tomoe1distill.txt|Nian|2026-11-26T12:25:45.148000",
+        "2026-11-26_tomoe1distill.txt|Nian|2026-11-26T12:26:04.276000",
+        "2026-11-26_tomoe1distill.txt|Nian|2026-11-26T12:26:18.832000",
+        "2026-11-26_tomoe1distill.txt|Nian|2026-11-26T12:26:47.676000",
+        "2026-11-26_tomoe1distill.txt|Nian|2026-11-26T12:27:09.241000",
+        "2026-11-26_tomoe1distill.txt|Nian|2026-11-26T12:27:34.594000",
+        "2026-11-26_tomoe1distill.txt|Nian|2026-11-26T12:27:58.441000",
+        "2026-11-26_tomoe1distill.txt|Nian|2026-11-26T12:28:28.828000",
+        "2026-11-26_tomoe1distill.txt|Nian|2026-11-26T12:28:57.909000"
+      ]
+    },
+    "code_sha256": "b3f417222e41698bda7d480f5968e5b17088f17e8346f6f9a3f4d683c72f914d",
+    "seed": 0,
+    "training_identity": "855651fa7f8bf34bb58f12eabcccb5b798aca27aa457423e0601e3fccd9ff5ee",
+    "training_identity_version": 2,
+    "best_epoch": 8,
+    "confidence": 0.85,
+    "cadence": "one pre-action observation per actual controller decision"
+  },
+  "arch": "v3",
+  "dropout": 0.15,
+  "cfc_mode": "no_gate",
+  "backbone_layers": 2
+}

@@ -1,0 +1,191 @@
+{
+  "format_version": 1,
+  "mode": "shadow_only",
+  "execute": false,
+  "kind": "cfc",
+  "hidden": 96,
+  "feature_dim": 42,
+  "n_labels": 8,
+  "featurizer": {
+    "vocabs": {
+      "task": [
+        "__none__",
+        "WeeklyTrifles"
+      ],
+      "page": [
+        "__none__",
+        "page_main",
+        "page_guild",
+        "page_touch_fish"
+      ],
+      "context": [
+        "__none__",
+        "WeeklyTrifles|page_main",
+        "WeeklyTrifles|page_guild",
+        "WeeklyTrifles|page_touch_fish"
+      ],
+      "nav_goal": [
+        "__none__"
+      ],
+      "prev_target": [
+        "__none__",
+        "PAGE_MAIN_GOTO_GUILD",
+        "WT_WT_OPEN_FOLD_WINDOW",
+        "WT_WT_SAVE_ALL",
+        "TOUCH_FISH_WT_FOLD_WINDOW",
+        "TOUCH_FISH_WT_OPEN_FOLD_WINDOW"
+      ],
+      "label": [
+        "__none__",
+        "click:PAGE_MAIN_GOTO_GUILD",
+        "click:WT_WT_OPEN_FOLD_WINDOW",
+        "click:WT_WT_SAVE_ALL",
+        "click:WT_WT_TF_GOTO_MAIN",
+        "click:TOUCH_FISH_WT_FOLD_WINDOW",
+        "click:TOUCH_FISH_WT_OPEN_FOLD_WINDOW",
+        "click:I_UI_BACK_YELLOW"
+      ],
+      "battle_bucket": [
+        "__none__",
+        "b0",
+        "b1",
+        "b2",
+        "b3",
+        "b4",
+        "b5",
+        "b6",
+        "b7",
+        "b8",
+        "b9",
+        "b10",
+        "b11",
+        "b12"
+      ]
+    },
+    "alias_map": {
+      "MAIN17_MAIN_GOTO_GUILD_17": "PAGE_MAIN_GOTO_GUILD"
+    },
+    "drop": [
+      "chip_round",
+      "has_chip",
+      "has_ocr",
+      "nav_goal",
+      "ocr_miss_in_page",
+      "ocr_value"
+    ]
+  },
+  "time_config": {
+    "min_delta_s": 0.01,
+    "max_delta_s": 60.0,
+    "first_delta_s": 1.0,
+    "reset_gap_s": 300.0,
+    "scale_s": 1.0
+  },
+  "temperature": 0.9383342688383796,
+  "weights_sha256": "85c1a05a17e0a8a508894a3f654101537b920e16909c8c9239902e770e7c326e",
+  "data": {
+    "tasks": [
+      "WeeklyTrifles"
+    ],
+    "snapshot_path": "F:\\tomoe-ai\\datasets\\tomoe1-distill-20261126-231007",
+    "instances": [
+      "2026-11-21_tomoe1distill.txt",
+      "2026-11-22_tomoe1distill.txt",
+      "2026-11-23_tomoe1distill.txt",
+      "2026-11-24_tomoe1distill.txt",
+      "2026-11-25_tomoe1distill.txt",
+      "2026-11-26_tomoe1distill.txt"
+    ],
+    "snapshot_id": "tomoe1-distill-20261126-231007",
+    "snapshot_content_sha256": "edc8e97023d424abd81c9b6766cbe3ba062418f95952295d30f540b4e7fc72aa",
+    "days": {
+      "train": [
+        "2026-11-21",
+        "2026-11-22",
+        "2026-11-23",
+        "2026-11-24"
+      ],
+      "val": [
+        "2026-11-25"
+      ],
+      "test": [
+        "2026-11-26"
+      ]
+    },
+    "episodes": {
+      "train": [
+        "2026-11-21_tomoe1distill.txt|WeeklyTrifles|2026-11-21T10:23:32.465000",
+        "2026-11-21_tomoe1distill.txt|WeeklyTrifles|2026-11-21T10:23:59.806000",
+        "2026-11-21_tomoe1distill.txt|WeeklyTrifles|2026-11-21T10:24:23.993000",
+        "2026-11-21_tomoe1distill.txt|WeeklyTrifles|2026-11-21T10:24:47.939000",
+        "2026-11-21_tomoe1distill.txt|WeeklyTrifles|2026-11-21T10:25:18.089000",
+        "2026-11-21_tomoe1distill.txt|WeeklyTrifles|2026-11-21T10:25:36.636000",
+        "2026-11-22_tomoe1distill.txt|WeeklyTrifles|2026-11-22T10:22:05.718000",
+        "2026-11-22_tomoe1distill.txt|WeeklyTrifles|2026-11-22T10:22:31.538000",
+        "2026-11-22_tomoe1distill.txt|WeeklyTrifles|2026-11-22T10:22:51.367000",
+        "2026-11-22_tomoe1distill.txt|WeeklyTrifles|2026-11-22T10:23:22.623000",
+        "2026-11-22_tomoe1distill.txt|WeeklyTrifles|2026-11-22T10:23:50.164000",
+        "2026-11-22_tomoe1distill.txt|WeeklyTrifles|2026-11-22T10:24:08.256000",
+        "2026-11-23_tomoe1distill.txt|WeeklyTrifles|2026-11-23T10:23:49.553000",
+        "2026-11-23_tomoe1distill.txt|WeeklyTrifles|2026-11-23T10:24:17.525000",
+        "2026-11-23_tomoe1distill.txt|WeeklyTrifles|2026-11-23T10:24:44.177000",
+        "2026-11-23_tomoe1distill.txt|WeeklyTrifles|2026-11-23T10:25:19.152000",
+        "2026-11-23_tomoe1distill.txt|WeeklyTrifles|2026-11-23T10:25:45.202000",
+        "2026-11-23_tomoe1distill.txt|WeeklyTrifles|2026-11-23T10:26:06.839000",
+        "2026-11-24_tomoe1distill.txt|WeeklyTrifles|2026-11-24T10:23:49.286000",
+        "2026-11-24_tomoe1distill.txt|WeeklyTrifles|2026-11-24T10:24:14.884000",
+        "2026-11-24_tomoe1distill.txt|WeeklyTrifles|2026-11-24T10:24:34.840000",
+        "2026-11-24_tomoe1distill.txt|WeeklyTrifles|2026-11-24T10:24:53.066000",
+        "2026-11-24_tomoe1distill.txt|WeeklyTrifles|2026-11-24T10:25:27.121000",
+        "2026-11-24_tomoe1distill.txt|WeeklyTrifles|2026-11-24T10:25:49.546000"
+      ],
+      "val": [
+        "2026-11-25_tomoe1distill.txt|WeeklyTrifles|2026-11-25T10:52:05.685000",
+        "2026-11-25_tomoe1distill.txt|WeeklyTrifles|2026-11-25T10:52:24.515000",
+        "2026-11-25_tomoe1distill.txt|WeeklyTrifles|2026-11-25T10:52:55.183000",
+        "2026-11-25_tomoe1distill.txt|WeeklyTrifles|2026-11-25T10:53:18.561000",
+        "2026-11-25_tomoe1distill.txt|WeeklyTrifles|2026-11-25T10:53:49.974000",
+        "2026-11-25_tomoe1distill.txt|WeeklyTrifles|2026-11-25T10:54:12.524000",
+        "2026-11-25_tomoe1distill.txt|WeeklyTrifles|2026-11-25T10:54:37.412000",
+        "2026-11-25_tomoe1distill.txt|WeeklyTrifles|2026-11-25T10:55:01.399000"
+      ],
+      "test": [
+        "2026-11-26_tomoe1distill.txt|WeeklyTrifles|2026-11-26T14:31:55.670000",
+        "2026-11-26_tomoe1distill.txt|WeeklyTrifles|2026-11-26T14:32:19.876000",
+        "2026-11-26_tomoe1distill.txt|WeeklyTrifles|2026-11-26T14:32:38.305000",
+        "2026-11-26_tomoe1distill.txt|WeeklyTrifles|2026-11-26T14:33:12.648000",
+        "2026-11-26_tomoe1distill.txt|WeeklyTrifles|2026-11-26T14:33:31.251000",
+        "2026-11-26_tomoe1distill.txt|WeeklyTrifles|2026-11-26T14:33:55.264000",
+        "2026-11-26_tomoe1distill.txt|WeeklyTrifles|2026-11-26T14:34:20.090000",
+        "2026-11-26_tomoe1distill.txt|WeeklyTrifles|2026-11-26T14:34:55.087000",
+        "2026-11-26_tomoe1distill.txt|WeeklyTrifles|2026-11-26T14:35:14.542000",
+        "2026-11-26_tomoe1distill.txt|WeeklyTrifles|2026-11-26T14:35:44.514000",
+        "2026-11-26_tomoe1distill.txt|WeeklyTrifles|2026-11-26T14:36:07.341000",
+        "2026-11-26_tomoe1distill.txt|WeeklyTrifles|2026-11-26T14:36:34.764000",
+        "2026-11-26_tomoe1distill.txt|WeeklyTrifles|2026-11-26T14:36:57.742000",
+        "2026-11-26_tomoe1distill.txt|WeeklyTrifles|2026-11-26T14:37:29.561000",
+        "2026-11-26_tomoe1distill.txt|WeeklyTrifles|2026-11-26T14:37:43.162000",
+        "2026-11-26_tomoe1distill.txt|WeeklyTrifles|2026-11-26T14:38:13.817000",
+        "2026-11-26_tomoe1distill.txt|WeeklyTrifles|2026-11-26T14:38:51.237000",
+        "2026-11-26_tomoe1distill.txt|WeeklyTrifles|2026-11-26T14:39:14.931000",
+        "2026-11-26_tomoe1distill.txt|WeeklyTrifles|2026-11-26T14:39:49.022000",
+        "2026-11-26_tomoe1distill.txt|WeeklyTrifles|2026-11-26T14:40:07.112000",
+        "2026-11-26_tomoe1distill.txt|WeeklyTrifles|2026-11-26T14:40:25.067000",
+        "2026-11-26_tomoe1distill.txt|WeeklyTrifles|2026-11-26T14:40:56.161000",
+        "2026-11-26_tomoe1distill.txt|WeeklyTrifles|2026-11-26T14:41:17.002000",
+        "2026-11-26_tomoe1distill.txt|WeeklyTrifles|2026-11-26T14:41:43.719000"
+      ]
+    },
+    "code_sha256": "b3f417222e41698bda7d480f5968e5b17088f17e8346f6f9a3f4d683c72f914d",
+    "seed": 0,
+    "training_identity": "db9b67d6a157935b393392cdd1f4888a3408cc84a7e85ffa3e329d2d9c67034a",
+    "training_identity_version": 2,
+    "best_epoch": 14,
+    "confidence": 0.85,
+    "cadence": "one pre-action observation per actual controller decision"
+  },
+  "arch": "v3",
+  "dropout": 0.15,
+  "cfc_mode": "no_gate",
+  "backbone_layers": 2
+}

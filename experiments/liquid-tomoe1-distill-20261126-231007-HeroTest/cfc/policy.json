@@ -1,0 +1,204 @@
+{
+  "format_version": 1,
+  "mode": "shadow_only",
+  "execute": false,
+  "kind": "cfc",
+  "hidden": 96,
+  "feature_dim": 53,
+  "n_labels": 10,
+  "featurizer": {
+    "vocabs": {
+      "task": [
+        "__none__",
+        "HeroTest"
+      ],
+      "page": [
+        "__none__",
+        "page_main",
+        "page_exploration",
+        "page_hero_test",
+        "page_hero_mode",
+        "page_battle_prepare",
+        "page_reward",
+        "page_battle_result"
+      ],
+      "context": [
+        "__none__",
+        "HeroTest|page_main",
+        "HeroTest|page_exploration",
+        "HeroTest|page_hero_test",
+        "HeroTest|page_hero_mode",
+        "HeroTest|page_battle_prepare",
+        "HeroTest|page_reward",
+        "HeroTest|page_battle_result"
+      ],
+      "nav_goal": [
+        "__none__"
+      ],
+      "prev_target": [
+        "__none__",
+        "PAGE_MAIN_GOTO_EXPLORATION",
+        "PAGE_EXPLORATION_GOTO_HERO_TEST",
+        "AS_GBB",
+        "AS_BATTLE",
+        "GB_PREPARE_HIGHLIGHT",
+        "SETTLEMENT_RESULT_CONTINUE",
+        "AS_GBB_BACK",
+        "AS_BACK"
+      ],
+      "label": [
+        "__none__",
+        "click:PAGE_MAIN_GOTO_EXPLORATION",
+        "click:PAGE_EXPLORATION_GOTO_HERO_TEST",
+        "click:AS_GBB",
+        "click:AS_BATTLE",
+        "click:GB_PREPARE_HIGHLIGHT",
+        "click:SETTLEMENT_RESULT_CONTINUE",
+        "click:AS_GBB_BACK",
+        "click:AS_BACK",
+        "click:UI_UI_BACK_YELLOW"
+      ],
+      "battle_bucket": [
+        "__none__",
+        "b0",
+        "b1",
+        "b2",
+        "b3",
+        "b4",
+        "b5",
+        "b6",
+        "b7",
+        "b8",
+        "b9",
+        "b10",
+        "b11",
+        "b12"
+      ]
+    },
+    "alias_map": {
+      "MAIN17_MAIN_GOTO_EXPLORATION_17": "PAGE_MAIN_GOTO_EXPLORATION"
+    },
+    "drop": [
+      "chip_round",
+      "has_chip",
+      "has_ocr",
+      "nav_goal",
+      "ocr_miss_in_page",
+      "ocr_value"
+    ]
+  },
+  "time_config": {
+    "min_delta_s": 0.01,
+    "max_delta_s": 60.0,
+    "first_delta_s": 1.0,
+    "reset_gap_s": 300.0,
+    "scale_s": 1.0
+  },
+  "temperature": 0.9319848310772985,
+  "weights_sha256": "e38c26e6911d83aed7ffb69783e66ab3cdb6cdb787de31ac8171ffdf63ef121e",
+  "data": {
+    "tasks": [
+      "HeroTest"
+    ],
+    "snapshot_path": "F:\\tomoe-ai\\datasets\\tomoe1-distill-20261126-231007",
+    "instances": [
+      "2026-11-21_tomoe1distill.txt",
+      "2026-11-22_tomoe1distill.txt",
+      "2026-11-23_tomoe1distill.txt",
+      "2026-11-24_tomoe1distill.txt",
+      "2026-11-25_tomoe1distill.txt",
+      "2026-11-26_tomoe1distill.txt"
+    ],
+    "snapshot_id": "tomoe1-distill-20261126-231007",
+    "snapshot_content_sha256": "edc8e97023d424abd81c9b6766cbe3ba062418f95952295d30f540b4e7fc72aa",
+    "days": {
+      "train": [
+        "2026-11-21",
+        "2026-11-22",
+        "2026-11-23",
+        "2026-11-24"
+      ],
+      "val": [
+        "2026-11-25"
+      ],
+      "test": [
+        "2026-11-26"
+      ]
+    },
+    "episodes": {
+      "train": [
+        "2026-11-21_tomoe1distill.txt|HeroTest|2026-11-21T09:45:25.605000",
+        "2026-11-21_tomoe1distill.txt|HeroTest|2026-11-21T09:45:55.804000",
+        "2026-11-21_tomoe1distill.txt|HeroTest|2026-11-21T09:46:29.056000",
+        "2026-11-21_tomoe1distill.txt|HeroTest|2026-11-21T09:46:42.186000",
+        "2026-11-21_tomoe1distill.txt|HeroTest|2026-11-21T09:47:21.019000",
+        "2026-11-21_tomoe1distill.txt|HeroTest|2026-11-21T09:47:55.387000",
+        "2026-11-22_tomoe1distill.txt|HeroTest|2026-11-22T09:45:22.542000",
+        "2026-11-22_tomoe1distill.txt|HeroTest|2026-11-22T09:45:59.661000",
+        "2026-11-22_tomoe1distill.txt|HeroTest|2026-11-22T09:46:28.704000",
+        "2026-11-22_tomoe1distill.txt|HeroTest|2026-11-22T09:46:46.704000",
+        "2026-11-22_tomoe1distill.txt|HeroTest|2026-11-22T09:47:28.634000",
+        "2026-11-22_tomoe1distill.txt|HeroTest|2026-11-22T09:48:00.972000",
+        "2026-11-23_tomoe1distill.txt|HeroTest|2026-11-23T09:45:21.128000",
+        "2026-11-23_tomoe1distill.txt|HeroTest|2026-11-23T09:46:04.385000",
+        "2026-11-23_tomoe1distill.txt|HeroTest|2026-11-23T09:46:38.273000",
+        "2026-11-23_tomoe1distill.txt|HeroTest|2026-11-23T09:47:04.401000",
+        "2026-11-23_tomoe1distill.txt|HeroTest|2026-11-23T09:47:34.392000",
+        "2026-11-23_tomoe1distill.txt|HeroTest|2026-11-23T09:48:07.324000",
+        "2026-11-24_tomoe1distill.txt|HeroTest|2026-11-24T09:45:38.422000",
+        "2026-11-24_tomoe1distill.txt|HeroTest|2026-11-24T09:46:20.053000",
+        "2026-11-24_tomoe1distill.txt|HeroTest|2026-11-24T09:46:51.916000",
+        "2026-11-24_tomoe1distill.txt|HeroTest|2026-11-24T09:47:12.733000",
+        "2026-11-24_tomoe1distill.txt|HeroTest|2026-11-24T09:47:51.139000",
+        "2026-11-24_tomoe1distill.txt|HeroTest|2026-11-24T09:48:20.510000"
+      ],
+      "val": [
+        "2026-11-25_tomoe1distill.txt|HeroTest|2026-11-25T09:59:40.699000",
+        "2026-11-25_tomoe1distill.txt|HeroTest|2026-11-25T10:00:20.721000",
+        "2026-11-25_tomoe1distill.txt|HeroTest|2026-11-25T10:01:00.218000",
+        "2026-11-25_tomoe1distill.txt|HeroTest|2026-11-25T10:01:21.273000",
+        "2026-11-25_tomoe1distill.txt|HeroTest|2026-11-25T10:02:04.655000",
+        "2026-11-25_tomoe1distill.txt|HeroTest|2026-11-25T10:02:36.192000",
+        "2026-11-25_tomoe1distill.txt|HeroTest|2026-11-25T10:03:02.934000",
+        "2026-11-25_tomoe1distill.txt|HeroTest|2026-11-25T10:03:44.172000"
+      ],
+      "test": [
+        "2026-11-26_tomoe1distill.txt|HeroTest|2026-11-26T11:57:35.185000",
+        "2026-11-26_tomoe1distill.txt|HeroTest|2026-11-26T11:58:08.727000",
+        "2026-11-26_tomoe1distill.txt|HeroTest|2026-11-26T11:58:53.383000",
+        "2026-11-26_tomoe1distill.txt|HeroTest|2026-11-26T11:59:13.678000",
+        "2026-11-26_tomoe1distill.txt|HeroTest|2026-11-26T11:59:48.790000",
+        "2026-11-26_tomoe1distill.txt|HeroTest|2026-11-26T12:00:32.175000",
+        "2026-11-26_tomoe1distill.txt|HeroTest|2026-11-26T12:00:57.179000",
+        "2026-11-26_tomoe1distill.txt|HeroTest|2026-11-26T12:01:45.091000",
+        "2026-11-26_tomoe1distill.txt|HeroTest|2026-11-26T12:02:14.750000",
+        "2026-11-26_tomoe1distill.txt|HeroTest|2026-11-26T12:02:41.556000",
+        "2026-11-26_tomoe1distill.txt|HeroTest|2026-11-26T12:03:23.399000",
+        "2026-11-26_tomoe1distill.txt|HeroTest|2026-11-26T12:03:54.621000",
+        "2026-11-26_tomoe1distill.txt|HeroTest|2026-11-26T12:04:13.364000",
+        "2026-11-26_tomoe1distill.txt|HeroTest|2026-11-26T12:04:53.531000",
+        "2026-11-26_tomoe1distill.txt|HeroTest|2026-11-26T12:05:30.817000",
+        "2026-11-26_tomoe1distill.txt|HeroTest|2026-11-26T12:05:54.968000",
+        "2026-11-26_tomoe1distill.txt|HeroTest|2026-11-26T12:06:40.540000",
+        "2026-11-26_tomoe1distill.txt|HeroTest|2026-11-26T12:07:20.629000",
+        "2026-11-26_tomoe1distill.txt|HeroTest|2026-11-26T12:07:49.644000",
+        "2026-11-26_tomoe1distill.txt|HeroTest|2026-11-26T12:08:36.093000",
+        "2026-11-26_tomoe1distill.txt|HeroTest|2026-11-26T12:09:14.368000",
+        "2026-11-26_tomoe1distill.txt|HeroTest|2026-11-26T12:09:46.191000",
+        "2026-11-26_tomoe1distill.txt|HeroTest|2026-11-26T12:10:36.764000",
+        "2026-11-26_tomoe1distill.txt|HeroTest|2026-11-26T12:11:18.744000"
+      ]
+    },
+    "code_sha256": "b3f417222e41698bda7d480f5968e5b17088f17e8346f6f9a3f4d683c72f914d",
+    "seed": 0,
+    "training_identity": "48074805a89bdf057c77e4debdfc02e456481085bd762ae68660f2a413e8823d",
+    "training_identity_version": 2,
+    "best_epoch": 9,
+    "confidence": 0.85,
+    "cadence": "one pre-action observation per actual controller decision"
+  },
+  "arch": "v3",
+  "dropout": 0.15,
+  "cfc_mode": "no_gate",
+  "backbone_layers": 2
+}

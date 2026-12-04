@@ -1,0 +1,64 @@
+{
+  "engine": "tomoe-onnx-ppocrv6-medium",
+  "source": "bundled_local",
+  "models": {
+    "det": {
+      "file": "ch_PP-OCRv4_det_infer.onnx",
+      "bytes": 4745517,
+      "sha256": "d2a7720d45a54257208b1e13e36a8479894cb74155a5efe29462512d42f49da9"
+    },
+    "rec": {
+      "file": "ch_PP-OCRv4_rec_infer.onnx",
+      "bytes": 10857958,
+      "sha256": "48fc40f24f6d2a207a2b1091d3437eb3cc3eb6b676dc3ef9c37384005483683b"
+    },
+    "cls": {
+      "file": "ch_ppocr_mobile_v2.0_cls_infer.onnx",
+      "bytes": 585532,
+      "sha256": "e47acedf663230f8863ff1ab0e64dd2d82b838fceb5957146dab185a89d6215c"
+    }
+  },
+  "default_version": "v6",
+  "v6": {
+    "engine": "tomoe-onnx-ppocrv6-medium",
+    "source": "bundled_local",
+    "models": {
+      "det": {
+        "inference.onnx": {
+          "path": "ppocr_v6/PP-OCRv6_medium_det_onnx/inference.onnx",
+          "bytes": 62032837,
+          "sha256": "eb13b44b25bb36f89528b68720af8a61d9cf381176107f465db1757b65d086e1"
+        },
+        "inference.yml": {
+          "path": "ppocr_v6/PP-OCRv6_medium_det_onnx/inference.yml",
+          "bytes": 886,
+          "sha256": "7298d5ead546584af2504d03355f881ac7a7bc0eb1e282d3e159277c1d0af871"
+        },
+        "inference.json": {
+          "path": "ppocr_v6/PP-OCRv6_medium_det_onnx/inference.json",
+          "bytes": 312150,
+          "sha256": "0f1a7ec35da36173529c7a60238b7f7919e3831929c3f700ad90ad4896adecd5"
+        }
+      },
+      "rec": {
+        "inference.onnx": {
+          "path": "ppocr_v6/PP-OCRv6_medium_rec_onnx/inference.onnx",
+          "bytes": 76554979,
+          "sha256": "9c09abf0957f7968c7586464b7397b84ad2387a0497a351af40e9acc71b673ba"
+        },
+        "inference.yml": {
+          "path": "ppocr_v6/PP-OCRv6_medium_rec_onnx/inference.yml",
+          "bytes": 150580,
+          "sha256": "991b700facf5b50a7de193468207d5f4255b538dde0d312ae3b7c7a9b6873129"
+        },
+        "inference.json": {
+          "path": "ppocr_v6/PP-OCRv6_medium_rec_onnx/inference.json",
+          "bytes": 221814,
+          "sha256": "0b2e25e990bd072f1bf77d59d67d508bce6c4bd44af6624e0fb27d6da2cd00e8"
+        }
+      }
+    },
+    "dict_len": 18708,
+    "rec_postprocess_name": "CTCLabelDecode"
+  }
+}
