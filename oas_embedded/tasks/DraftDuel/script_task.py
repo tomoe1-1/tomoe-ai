@@ -1205,7 +1205,7 @@ class ScriptTask(GameUi, DraftDuelAssets):
 
     def _wait_battle_return(self, timeout, drafted):
         previous = getattr(self.device, '_time_critical_clicks', False)
-        self.device._time_critical_clicks = False
+        self.device._time_critical_clicks = True
         try:
             return self._wait_battle_return_impl(timeout, drafted)
         finally:

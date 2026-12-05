@@ -460,6 +460,57 @@ class Tomoe1Device:
         if after_s > 0:
             time.sleep(after_s)
 
+    def sell_arc_drag(
+        self,
+        p1: tuple[int, int],
+        p2: tuple[int, int],
+        hold_s: float = 0.22,
+        drag_s: float = 0.44,
+        release_hold_s: float = 0.10,
+        after_s: float = 0.35,
+        lift_y: int = 475,
+        jitter: int = 2,
+    ) -> None:
+        """Lift a single hand card STRAIGHT UP above the hand bar before arcing to sell zone.
+
+        Prevents horizontal drag sweeps across y=628 from ever brushing/grabbing souls or
+        emblems sitting to the left in hand, and cleanly detaches the card on attempt #1.
+        """
+        self._check_input_allowed()
+        x1 = max(1, min(1278, int(p1[0]) + (random.randint(-jitter, jitter) if jitter else 0)))
+        y1 = max(1, min(718, int(p1[1]) + (random.randint(-jitter, jitter) if jitter else 0)))
+        x2 = max(1, min(1278, int(p2[0]) + (random.randint(-jitter, jitter) if jitter else 0)))
+        y2 = max(1, min(718, int(p2[1]) + (random.randint(-jitter, jitter) if jitter else 0)))
+
+        if self.use_nemu_input and self._lib is not None and self._handle > 0:
+            mid_lift = (x1, max(360, min(y1 - 95, int(lift_y))))
+            seg1 = _minimum_jerk_curve((x1, y1), mid_lift, bulge=False)
+            seg2 = _minimum_jerk_curve(mid_lift, (x2, y2), bulge=True)
+            pts = seg1 + seg2[1:]
+            nx0, ny0 = self._nemu_xy(*pts[0])
+            rc = self._lib.nemu_input_event_touch_down(self._handle, 0, nx0, ny0)
+            if rc == 0:
+                try:
+                    t_end = time.monotonic() + hold_s
+                    while time.monotonic() < t_end:
+                        self._lib.nemu_input_event_touch_down(self._handle, 0, nx0, ny0)
+                        time.sleep(0.025)
+                    step_dt = max(0.008, drag_s / max(1, len(pts) - 1))
+                    for pt in pts[1:]:
+                        nx, ny = self._nemu_xy(*pt)
+                        self._lib.nemu_input_event_touch_down(self._handle, 0, nx, ny)
+                        time.sleep(step_dt)
+                    nxe, nye = self._nemu_xy(x2, y2)
+                    self._lib.nemu_input_event_touch_down(self._handle, 0, nxe, nye)
+                    time.sleep(release_hold_s)
+                finally:
+                    self._lib.nemu_input_event_touch_up(self._handle, 0)
+                if after_s > 0:
+                    time.sleep(after_s)
+                return
+
+        self.press_and_drag((x1, y1), (x2, y2), hold_s=hold_s, drag_s=drag_s, release_hold_s=release_hold_s, after_s=after_s, jitter=0)
+
     def save_screenshot(self, path: str | Path, rgb: Optional[np.ndarray] = None) -> Path:
         img = self.last_rgb if rgb is None else rgb
         if img is None:

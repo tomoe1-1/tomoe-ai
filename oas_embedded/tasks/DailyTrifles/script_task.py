@@ -16,7 +16,11 @@ from tasks.DailyTrifles.page import page_store_gift_room, page_friends_luck, pag
 from tasks.GameUi.game_ui import GameUi
 from tasks.GameUi.page import page_main, page_summon, page_guild, page_mall, page_mall_recommend, page_friends, page_courtyard_affairs
 from tasks.DailyTrifles.config import DailyTriflesConfig
-from tasks.DailyTrifles.courtyard_claim import close_courtyard_claim_popups, courtyard_claim_succeeded
+from tasks.DailyTrifles.courtyard_claim import (
+    close_courtyard_claim_popups,
+    courtyard_claim_popup,
+    courtyard_claim_succeeded,
+)
 from tasks.DailyTrifles.assets import DailyTriflesAssets
 from tasks.DailyTrifles.store_sign import find_daily_tab, daily_tab_selected, gift_room_visible, daily_gift_claim_center, daily_gift_claimed_dismiss
 from tasks.Component.Summon.summon import Summon
@@ -552,22 +556,47 @@ class ScriptTask(GameUi, Summon, DailyTriflesAssets):
         logger.hr('courtyard affairs', 2)
         self.goto_page(page_main)
         timeout_timer = Timer(3).start()
+        entered = False
         while not timeout_timer.reached():
             self.screenshot()
             if self.appear(self.I_ENTER_COURTYARD_AFFAIRS, interval=1.2):
                 self.goto_page(page_courtyard_affairs)
-                timeout_timer.reset()
+                entered = True
                 break
-        if timeout_timer.reached():
+        if not entered:
             logger.info('Not have courtyard affairs, exit')
             return
-        while True:
+        daily_tab_timer = Timer(10).start()
+        while not daily_tab_timer.reached():
             self.screenshot()
             if self.appear(self.I_CHECK_IN_DAILY, interval=0.5):
                 break
             if self.appear_then_click(self.I_ENTER_DAILY, interval=1):
                 continue
-        self.appear_then_click(self.I_ONE_COMPLETE, interval=1)
+        one_complete_clicked = False
+        complete_timer = Timer(3).start()
+        while not complete_timer.reached():
+            self.screenshot()
+            if self.appear_then_click(self.I_ONE_COMPLETE, interval=1):
+                one_complete_clicked = True
+                break
+        if not one_complete_clicked:
+            logger.info('No courtyard affairs to claim (I_ONE_COMPLETE absent), return to page_main')
+            self.goto_page(page_main)
+            return
+        # Handle optional confirmation modal (e.g. I_UI_CONFIRM_YES) popped by 一键完成
+        # before the daily fortune card / 领取成功 receipt appears.
+        confirm_timer = Timer(4).start()
+        while not confirm_timer.reached():
+            self.screenshot()
+            if courtyard_claim_popup(self.device.image) is not None:
+                break
+            if self.appear_then_click(self.I_UI_CONFIRM_YES, interval=0.8):
+                logger.info('Courtyard one-complete confirmation clicked (I_UI_CONFIRM_YES)')
+                break
+            if self.appear_then_click(self.I_UI_CONFIRM, interval=0.8):
+                logger.info('Courtyard one-complete confirmation clicked (I_UI_CONFIRM)')
+                break
         claim_state = {'confirmed': False}
         def save_claim_success():
             if not courtyard_claim_succeeded(self.device.image):
@@ -586,7 +615,29 @@ class ScriptTask(GameUi, Summon, DailyTriflesAssets):
             self.goto_page(page_main)
         except TaskRecoveryFailed as exc:
             if not claim_state['confirmed']:
-                raise
+                dismissed_reward = False
+                reward_timer = Timer(4).start()
+                while not reward_timer.reached():
+                    self.screenshot()
+                    if courtyard_claim_popup(self.device.image) is not None:
+                        close_courtyard_claim_popups(self, on_success=save_claim_success)
+                        break
+                    if self.ui_reward_appear_click():
+                        dismissed_reward = True
+                        reward_timer.reset()
+                        continue
+                    if (dismissed_reward
+                            and self.appear(self.I_CHECK_COURTYARD_AFFAIRS)
+                            and not self.appear(self.I_ONE_COMPLETE)):
+                        self.config.daily_trifles.done_record.courtyard_affairs_dt = datetime.now()
+                        self.config.save()
+                        claim_state['confirmed'] = True
+                        logger.info('Courtyard claim completed via reward dismissal; I_ONE_COMPLETE cleared')
+                        break
+                if not claim_state['confirmed']:
+                    raise
+                self.goto_page(page_main)
+                return
             logger.warning(f'Courtyard claim completed; popup/navigation cleanup failed separately: {exc}')
 
     def run_pickup_email(self):
@@ -608,6 +659,7 @@ class ScriptTask(GameUi, Summon, DailyTriflesAssets):
         collect_clicks = 0
         read_clicks = 0
         confirmation_clicks = 0
+        envelope_fallback_clicks = 0
         while not timeout_timer.reached():
             self.screenshot()
             # The top-right mail icon remains visible behind this modal. Handle
@@ -641,10 +693,12 @@ class ScriptTask(GameUi, Summon, DailyTriflesAssets):
                 continue
             # Mark-all-read may be a no-op when every message is already read.
             # Do not issue a second request after its unchanged click receipt.
-            if read_clicks < 1 and self.appear_then_click(self.I_READ_ALL_MAIL, interval=2):
-                read_clicks += 1
-                idle_timer.reset()
-                continue
+            if self.appear(self.I_READ_ALL_MAIL):
+                mail_opened = True
+                if read_clicks < 1 and self.appear_then_click(self.I_READ_ALL_MAIL, interval=2):
+                    read_clicks += 1
+                    idle_timer.reset()
+                    continue
             if not mail_opened and (
                 self.appear_then_click(self.I_DT_HARVEST_MAIL_COPY2, interval=1.2)
                 or self.appear_then_click(self.I_HARVEST_MAIL, interval=1.2)
@@ -653,6 +707,35 @@ class ScriptTask(GameUi, Summon, DailyTriflesAssets):
                 mail_opened = True
                 idle_timer.reset()
                 continue
+            # When all mail is already read/claimed, the top-right courtyard envelope has no red dot,
+            # so red-dot templates never match. Open the top-right mail icon directly once on verified
+            # page_main so the mailbox is genuinely opened and drained/confirmed rather than failing.
+            if (
+                not mail_opened
+                and envelope_fallback_clicks < 1
+                and idle_timer.current() >= 1.8
+            ):
+                on_courtyard = False
+                try:
+                    from tasks.GameUi.courtyard import courtyard_visible
+                    on_courtyard = bool(courtyard_visible(self))
+                except Exception:
+                    on_courtyard = False
+                if not on_courtyard:
+                    try:
+                        on_courtyard = (self.get_current_page() == page_main)
+                    except Exception:
+                        on_courtyard = False
+                if on_courtyard:
+                    envelope_click = RuleClick(
+                        (1136, 22, 32, 28),
+                        (1127, 10, 56, 52),
+                        name='DT_MAIL_ENVELOPE_NO_DOT',
+                    )
+                    self.click(envelope_click, interval=1.5)
+                    envelope_fallback_clicks += 1
+                    idle_timer.reset()
+                    continue
             if idle_timer.reached():
                 if not mail_opened or not self.appear(self.I_READ_ALL_MAIL):
                     raise TaskRecoveryFailed('Mailbox was not confirmed; refusing to record completion')

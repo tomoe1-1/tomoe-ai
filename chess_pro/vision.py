@@ -332,6 +332,7 @@ class ChessVision:
         self.hand_shiki: dict[str, np.ndarray] = {}
         self.hand_shiki_half: dict[str, np.ndarray] = {}
         self.hand_shiki_left_half: dict[str, np.ndarray] = {}
+        self.hand_shiki_left_rgb: dict[str, np.ndarray] = {}
         for f in sorted((self.asset_root / "shikigami" / "card").glob("card_*.png")):
             img = _load_rgb(f)
             if img is not None:
@@ -343,6 +344,8 @@ class ChessVision:
                 # Left 65% stays 100% unoccluded even when hand overflows to 10-12 cards!
                 lw = max(8, int(h_half.shape[1] * 0.65))
                 self.hand_shiki_left_half[rom] = np.ascontiguousarray(h_half[:, :lw])
+                lw_rgb = max(12, int(img.shape[1] * 0.65))
+                self.hand_shiki_left_rgb[rom] = np.ascontiguousarray(img[:, :lw_rgb])
 
         self.store_shiki: dict[str, np.ndarray] = {}
         self.store_shiki_half: dict[str, np.ndarray] = {}
@@ -368,6 +371,8 @@ class ChessVision:
                 self.hand_shiki_half[rom] = h_half
                 lw = max(8, int(h_half.shape[1] * 0.65))
                 self.hand_shiki_left_half[rom] = np.ascontiguousarray(h_half[:, :lw])
+                lw_rgb = max(12, int(img.shape[1] * 0.65))
+                self.hand_shiki_left_rgb[rom] = np.ascontiguousarray(img[:, :lw_rgb])
             for f in sorted(s4_dir.glob("store_*.png")):
                 rom = f.stem[len("store_") :]
                 img = _load_rgb(f)
@@ -648,38 +653,58 @@ class ChessVision:
         if "仅可查看" in bot_txt:
             return unit_rom, []
         # Prep phase pushes soul labels ~22px higher (y=485..512) because of the '+X 出售' button below!
+        # Use ONE wide OCR call for crisp character context, then snap each hit to fixed Slot 1 (x0 < 1090)
+        # or Slot 2 (x0 >= 1090) by its LEFT edge x0 — immune to translucent right-sidebar player names
+        # (e.g. '木魅没熟的西生的') stretching x1 rightward and offsetting the red '➖' button!
+        slot_anchors = (
+            ((1046, 418, 38, 36), (1064, 436), (1030, 495)),
+            ((1164, 418, 38, 36), (1182, 436), (1148, 495)),
+        )
         boxes = self.ocr_boxes(rgb, (935, 478, 305, 62), min_score=0.45)
-        items: list[dict] = []
+        items_by_slot: dict[int, dict] = {}
         for text, _sc, (x0, y0, x1, y1) in boxes:
             clean = text.strip("()（）[]【】")
             if not clean:
                 continue
-            cx = (x0 + x1) // 2
-            is_emblem = "纹章" in clean or "朱印" in clean
-            soul = None if is_emblem else resolve_soul_name(clean)
-            if not is_emblem and soul is None:
+            slot_idx = 0 if x0 < 1090 else 1
+            if slot_idx in items_by_slot:
                 continue
-            # Calibrated on live prep specifics screenshot (1280x720):
-            # Red circular '➖' button sits cleanly at (cx + 32, y0 - 50) (e.g. (1064, 436) & (1182, 436), 20x19px),
-            # completely above-right of the white diamond & soul portrait!
-            bx0, by0 = max(920, cx + 18), max(416, y0 - 66)
-            bx1, by1 = min(1270, cx + 52), max(by0 + 12, y0 - 34)
-            minus_xy = (min(1260, cx + 32), max(425, y0 - 50))
+            matched_kind: Optional[str] = None
+            matched_name: Optional[str] = None
+            matched_disp: Optional[str] = None
+            if "纹章" in clean or "朱印" in clean:
+                matched_kind, matched_name, matched_disp = "emblem", clean, clean
+            else:
+                soul = resolve_soul_name(clean)
+                if soul is None and len(clean) > 2:
+                    for pref_len in (4, 3, 2):
+                        if len(clean) >= pref_len:
+                            soul = resolve_soul_name(clean[:pref_len])
+                            if soul is not None:
+                                break
+                if soul is not None:
+                    matched_kind, matched_name, matched_disp = "soul", soul.romaji, soul.name
+            if matched_kind is None:
+                continue
+            minus_roi, default_minus, default_label = slot_anchors[slot_idx]
+            bx0, by0, bw, bh = minus_roi
+            bx1, by1 = min(1275, bx0 + bw), min(715, by0 + bh)
+            minus_xy = default_minus
             patch = rgb[by0:by1, bx0:bx1].astype(np.int16)
             if patch.size:
                 r, g, b = patch[:, :, 0], patch[:, :, 1], patch[:, :, 2]
                 red_mask = (r > 150) & (r - g > 55) & (r - b > 55)
                 ys, xs = np.where(red_mask)
-                if len(xs) >= 25:
+                if len(xs) >= 20:
                     minus_xy = (bx0 + int(np.median(xs)), by0 + int(np.median(ys)))
-            items.append({
-                "kind": "emblem" if is_emblem else "soul",
-                "name": clean if is_emblem else soul.romaji,
-                "display": clean if is_emblem else soul.name,
-                "label_xy": (cx, (y0 + y1) // 2),
+            items_by_slot[slot_idx] = {
+                "kind": matched_kind,
+                "name": matched_name,
+                "display": matched_disp,
+                "label_xy": default_label,
                 "minus_xy": minus_xy,
-            })
-        items.sort(key=lambda it: it["label_xy"][0])
+            }
+        items = [items_by_slot[k] for k in sorted(items_by_slot.keys())]
         return unit_rom, items
 
     def detect_wanted_invite(
@@ -797,14 +822,32 @@ class ChessVision:
         return round_no, mode, rem
 
     def read_gold(self, rgb: np.ndarray) -> Optional[int]:
-        raw = self.ocr_rec_only(rgb, (1200, 636, 54, 38), min_score=0.35)
-        if not raw:
-            raw = self.ocr_rec_only(rgb, (1192, 636, 56, 38), min_score=0.35)
-        m = re.search(r"(\d{1,3})", raw)
-        if not m:
-            return None
-        val = int(m.group(1))
-        return val if 0 <= val <= 500 else None
+        # Use DET+REC ocr_boxes FIRST so the curved golden coin icon at x=1170..1201 (which shifts
+        # right on 1-digit numbers!) is separated into its own box instead of merging with '8' -> '58'!
+        boxes = self.ocr_boxes(rgb, (1160, 630, 96, 48))
+        digit_cands: list[tuple[int, float, int]] = []
+        for text, score, (x1, y1, x2, y2) in boxes:
+            clean = text.strip()
+            if score < 0.65 or not re.fullmatch(r"\d{1,3}", clean):
+                continue
+            # Strictly inside the gold-bag digit row (excludes coin icon x1<1186, hyakki HP y2>674, realm text)
+            if x1 < 1186 or y1 < 634 or y2 > 674:
+                continue
+            val = int(clean)
+            if 0 <= val <= 500:
+                digit_cands.append((x1, score, val))
+        if digit_cands:
+            # Pick rightmost pure-digit box (most immune to any left-edge coin artifact)
+            digit_cands.sort(key=lambda item: (item[0], item[1]))
+            return digit_cands[-1][2]
+        # Fallback ONLY if bright cream gold-bag background is visible (prevents false reads on result/realm screens!)
+        bag_patch = rgb[636:670, 1200:1244]
+        if bag_patch.size > 0 and float(bag_patch.mean()) >= 115.0:
+            raw = self.ocr_rec_only(rgb, (1196, 634, 58, 42), min_score=0.65).strip()
+            if re.fullmatch(r"\d{1,3}", raw):
+                val = int(raw)
+                return val if 0 <= val <= 500 else None
+        return None
 
     def read_streak(self, rgb: np.ndarray) -> Optional[int]:
         """Read current win/loss streak above gold bag: +N = 连胜 (orange), -N = 连败 (blue)."""
@@ -1000,13 +1043,13 @@ class ChessVision:
             # (Prevents 2-piece gold bonds like 常世/源氏兵器 from misreading as 常世=6!)
             tiers = BOND_TIERS.get(clean, (1,))
             gold_tier = max(t for t in tiers if t <= 6) if any(t <= 6 for t in tiers) else tiers[-1]
-            if clean not in unique_1tier and gold_tier >= 2 and best_digit < gold_tier:
+            if clean not in unique_1tier and gold_tier >= 2 and best_digit < gold_tier and (best_digit >= 2 or gold_tier == 2):
                 diam = rgb[max(0, y0 - 4) : min(720, y0 + 40), 14:58].astype(np.int16)
                 if diam.size:
                     gold_px = int(
                         ((diam[:, :, 0] > 180) & (diam[:, :, 1] > 140) & (diam[:, :, 2] < 110) & (diam[:, :, 0] - diam[:, :, 2] > 75)).sum()
                     )
-                    if gold_px >= 55:
+                    if gold_px >= 85:
                         best_digit = max(best_digit, gold_tier)
             found[clean] = best_digit
         return found
@@ -1228,11 +1271,38 @@ class ChessVision:
                 _, sc, _, _ = cv2.minMaxLoc(cv2.matchTemplate(crop, t, cv2.TM_CCOEFF_NORMED))
                 tsc[s] = float(sc)
 
-        if gold >= 38 or (tsc[3] >= 0.46 and tsc[3] > tsc[2] + 0.04 and tsc[3] > tsc[1] + 0.04):
+        # Require template agreement so white snowy arena backgrounds (silver>=80 behind 1* cards!)
+        # NEVER falsely flip a 1* bronze card (tsc[1]~0.48 vs tsc[2]~0.24) into 2* silver!
+        if (tsc[3] >= 0.44 and tsc[3] > tsc[2] + 0.04 and tsc[3] > tsc[1] + 0.04) or (
+            gold >= 38 and tsc[3] >= tsc[1]
+        ):
             return 3
-        if silver >= 45 or (tsc[2] >= 0.46 and tsc[2] > tsc[1] + 0.06):
+        if (tsc[2] >= 0.44 and tsc[2] > tsc[1] + 0.05) or (
+            silver >= 50 and tsc[2] > tsc[1]
+        ):
             return 2
         return 1
+
+    @staticmethod
+    def is_non_shikigami_hand_card(rgb: np.ndarray, cx: int) -> bool:
+        """Hard pixel-level separator between soul/emblem/discover cards and shikigami cards.
+
+        Calibrated across 27 live hand cards (50x-300x separation):
+          - Souls & Emblems have a solid white bottom name strip (white_bot=1045..1400, dark_bot=200..376).
+          - Shikigami cards have a solid dark bottom bond strip (white_bot=4..21, dark_bot=1267..2459).
+        Returns True if the card at x=cx looks like a soul/emblem/discover (NEVER sell!).
+        """
+        ih, iw = rgb.shape[:2]
+        if ih < 700 or iw < 1200:
+            return False
+        x0 = max(0, int(cx) - 42)
+        x1 = min(iw, int(cx) + 42)
+        if x1 - x0 < 30:
+            return False
+        patch = rgb[660:698, x0:x1]
+        white_bot = int(((patch[:, :, 0] > 200) & (patch[:, :, 1] > 200) & (patch[:, :, 2] > 200)).sum())
+        dark_bot = int(((patch[:, :, 0] < 60) & (patch[:, :, 1] < 60) & (patch[:, :, 2] < 60)).sum())
+        return white_bot >= 250 or (white_bot >= 120 and dark_bot < 550)
 
     def scan_hand(self, rgb: np.ndarray, scan_badges: bool = True) -> list[HandCard]:
         """Ultra-fast scan of HAND_AREA (~120ms via 0.5x grayscale + optional badge OCR)."""
@@ -1279,8 +1349,9 @@ class ChessVision:
             raw_hits.append(cand)
             claimed_xs.append(cand.xy[0])
 
-        # 3. Fast 0.5x grayscale left-65% occlusion-proof match for ALL 57 shikigami (~60ms)
-        # Works even when 10-12 cards overlap in hand!
+        # 3. Fast 0.5x grayscale left-65% occlusion-proof match + FULL-RES RGB verification!
+        #    Real hand cards score rgb>=0.92 & mae<=17 at y in [570, 578]; grayscale false positives
+        #    (e.g. zenhyou->hon_shin_sanbi or empty snow->shiki) score rgb<=0.73 & mae>=34 -> 100% rejected!
         shiki_cands: list[HandCard] = []
         for rom, tmpl in self.hand_shiki_left_half.items():
             th, tw = tmpl.shape[:2]
@@ -1291,16 +1362,40 @@ class ChessVision:
                 _, sc, _, (px, py) = cv2.minMaxLoc(res)
                 if not np.isfinite(sc) or sc < 0.78:
                     break
-                cx = min(1250, hx + (px + tw // 2) * 2 + 8)
-                cy = max(612, min(645, hy + (py + th // 2) * 2 - 4))
+                res[max(0, py - 16) : py + 17, max(0, px - 12) : px + 13] = -1.0
+                x0_est = hx + px * 2
+                y0_est = hy + py * 2
+                # Real hand cards sit strictly on the fixed bottom hand row (y0 ~ 571..576)
+                if not (562 <= y0_est <= 586):
+                    continue
+                eff_score = float(sc)
+                t_rgb = self.hand_shiki_left_rgb.get(rom)
+                if t_rgb is not None:
+                    trh, trw = t_rgb.shape[:2]
+                    px0 = max(0, x0_est - 4)
+                    py0 = max(0, y0_est - 4)
+                    patch = rgb[py0 : min(720, py0 + trh + 8), px0 : min(1280, px0 + trw + 8)]
+                    if patch.shape[0] < trh or patch.shape[1] < trw:
+                        continue
+                    r_rgb = cv2.matchTemplate(patch, t_rgb, cv2.TM_CCOEFF_NORMED)
+                    _, sc_rgb, _, (rx, ry) = cv2.minMaxLoc(r_rgb)
+                    matched = patch[ry : ry + trh, rx : rx + trw]
+                    mae = float(np.abs(matched.astype(np.int16) - t_rgb.astype(np.int16)).mean())
+                    if sc_rgb < 0.80 or mae > 28.0:
+                        continue
+                    eff_score = float(sc_rgb)
+                    x0_est = px0 + rx
+                    y0_est = py0 + ry
+                cx = min(1250, x0_est + tw + 8)
+                cy = max(612, min(645, y0_est + th - 4))
                 if any(abs(cx - ox) <= 22 for ox in claimed_xs):
-                    res[max(0, py - 16) : py + 17, max(0, px - 12) : px + 13] = -1.0
+                    continue
+                if self.is_non_shikigami_hand_card(rgb, cx):
                     continue
                 u = UNIT_BY_ROMAJI.get(rom)
                 shiki_cands.append(
-                    HandCard("shikigami", rom, u.name if u else rom, (cx, cy), (hx + px * 2, hy + py * 2, tw * 2, th * 2), float(sc))
+                    HandCard("shikigami", rom, u.name if u else rom, (cx, cy), (x0_est, y0_est, tw * 2, th * 2), eff_score)
                 )
-                res[max(0, py - 16) : py + 17, max(0, px - 12) : px + 13] = -1.0
 
         kept_shiki: list[HandCard] = []
         for cand in sorted(shiki_cands, key=lambda c: c.score, reverse=True):
@@ -1459,32 +1554,57 @@ class ChessVision:
     # --- Hyakki Draft ('鬼' round) -------------------------------------------
 
     def scan_hyakki(self, rgb: np.ndarray) -> tuple[bool, list[dict]]:
-        """Return (is_our_turn, loot_cards) during Hyakki draft round."""
+        """Return (is_our_turn, loot_cards) during Hyakki draft round.
+
+        Strictly detects OUR OWN avatar row (unique gold name highlight, with sidebar OCR
+        fallback for player name) and checks the padlock icon directly on our own avatar row:
+          - While our avatar's padlock is visible -> our_turn = False (WAIT, never spam beans!).
+          - The exact moment our avatar's padlock disappears -> our_turn = True immediately!
+        """
         turn_boxes = self.ocr_boxes(rgb, (420, 180, 440, 180), min_score=0.70)
         prompt = any(k in t for t, _, _ in turn_boxes for k in ("轮到你", "撒豆", "选择奖励"))
-        # Check sidebar gold highlight (our row 0..7) and padlock icon to detect unlock cleanly!
-        # CRITICAL: In R12/R18/R24/R30, "轮到你" only flashes for ~1.5s, whereas our padlock stays
-        # GONE for our entire active turn (even when we are rank 1..7, not just rank 8)!
-        rgb16 = rgb.astype(np.int16)
-        r, g, b = rgb16[:, :, 0], rgb16[:, :, 1], rgb16[:, :, 2]
-        gold = (r > 170) & (g > 150) & (65 < b) & (b < 155) & (r - b > 65) & (r - g < 45)
+
         rows = [54 + 85 * i for i in range(8)]
-        scores = [int(gold[y - 12 : y + 12, 1108:1220].sum()) for y in rows]
+        # 1. Identify OUR OWN row: OCR player name ('tomoe'/'小号') first (100% immune to pink/gold background
+        #    effects), then unique gold-name pixel highlight as fast fallback!
+        own_i: Optional[int] = None
+        for text, _sc, (_x0, y0, _x1, y1) in self.ocr_boxes(rgb, (1080, 20, 150, 695), min_score=0.55):
+            low = text.lower()
+            if "tomoe" in low or "小号" in text:
+                cy_name = (y0 + y1) // 2
+                own_i = min(range(8), key=lambda idx: abs(rows[idx] - cy_name))
+                break
+        if own_i is None:
+            rgb16 = rgb.astype(np.int16)
+            r, g, b = rgb16[:, :, 0], rgb16[:, :, 1], rgb16[:, :, 2]
+            gold = (r > 170) & (g > 150) & (65 < b) & (b < 155) & (r - b > 65) & (r - g < 45)
+            scores = [int(gold[max(0, y - 12) : min(720, y + 12), 1108:1220].sum()) for y in rows]
+            ranked_rows = sorted(range(8), key=lambda idx: scores[idx], reverse=True)
+            best_i, second_i = ranked_rows[0], ranked_rows[1]
+            if scores[best_i] >= 20 and (scores[second_i] < 12 or scores[best_i] >= scores[second_i] * 2 + 12):
+                own_i = best_i
+
+        # Calibrated across live Hyakki frames (53e7ae_hyakki_r6 & 95c299_hyakki_r6):
+        #   Locked rows score 0.844..0.932 at x=1163..1171; unlocked rows score 0.369..0.620 -> threshold 0.72!
         own_locked = False
-        own_i = int(np.argmax(scores)) if max(scores) >= 20 else None
         if own_i is not None and self._hyakki_lock_gray is not None:
             gray = cv2.cvtColor(rgb, cv2.COLOR_RGB2GRAY)
             y = rows[own_i]
-            crop = gray[y + 16 : min(720, y + 55), 1163:1203]
-            if crop.shape[0] >= self._hyakki_lock_gray.shape[0]:
+            crop = gray[max(0, y + 6) : min(720, y + 66), 1152:1218]
+            if crop.shape[0] >= self._hyakki_lock_gray.shape[0] and crop.shape[1] >= self._hyakki_lock_gray.shape[1]:
                 _, lsc, _, _ = cv2.minMaxLoc(
                     cv2.matchTemplate(crop, self._hyakki_lock_gray, cv2.TM_CCOEFF_NORMED)
                 )
-                own_locked = float(lsc) >= 0.65
+                own_locked = float(lsc) >= 0.72
 
-        # Whenever our sidebar row is detected and unlocked (padlock gone), it IS our active turn
-        # (covers R6 simultaneous AND R12/R18/R24/R30 turns for ranks 1..8 even after banner fades!).
-        our_turn = (prompt or (own_i is not None and not own_locked)) and not own_locked
+        # When our avatar row is identified:
+        #   - Padlock visible  -> NEVER throw (strictly wait for unlock!).
+        #   - Padlock GONE     -> Throw IMMEDIATELY (even after the 1.5s "轮到你" banner fades!).
+        # When our row cannot be located -> fall back ONLY to explicit center prompt.
+        if own_i is not None:
+            our_turn = not own_locked
+        else:
+            our_turn = prompt
         loot: list[dict] = []
         if our_turn:
             for text, score, (x0, y0, x1, y1) in self.ocr_boxes(rgb, (15, 105, 1055, 310), 0.70):

@@ -19,10 +19,15 @@ ADAPTERS = {
         'queue_stop',
     )),
     'DailyTrifles': ('daily_mail_courtyard', ('dt_mail_open', 'dt_mail_claimed', 'dt_mail_pass_done',
-        'dt_mail_absent_latch', 'dt_done', 'dt_courtyard_done', 'dt_stop')),
+        'dt_mail_absent_latch', 'dt_done', 'dt_courtyard_done', 'dt_stop',
+        'dt_enabled_count', 'dt_completed_count', 'dt_failed_count')),
     'KekkaiActivation': ('kekkai_activation', ('ka_harvested', 'ku_stop')),
     'KekkaiUtilize': ('kekkai_utilize', KU_FIELDS),
     'WantedQuests': ('wanted_quests', ('wq_seal_click', 'backrow_stop')),
+    'WeeklyPurchase': ('weekly_purchase', (
+        'wp_enabled_count', 'wp_completed_count', 'wp_failed_count',
+        'wp_exchanged', 'wp_shrine_seen',
+    )),
 }
 
 # 战斗类任务（除单独处理的 AreaBoss 外）：正常完成必须观测到胜利/失败/结算弹窗证据，
@@ -269,6 +274,51 @@ def verify_record(rec, *, expected_id, expected_task, expected_config='tomoe1',
                 'needs_verification',
                 '地域鬼王最终动作观测不在庭院（page_main）；回到庭院后才算完成',
                 'area_boss_not_at_courtyard',
+            )
+    if expected_task == 'WeeklyPurchase':
+        failed_n = (
+            int(stats.get('wp_failed_count') or 0)
+            if _number(stats.get('wp_failed_count'))
+            else len(stats.get('wp_failed_sections') or ())
+        )
+        if stats.get('task_completed') is not True:
+            if out['terminal_reason'] == 'target_checked_returned':
+                wp_reason = '每周购买仅巡检未执行用户配置商店，不能判定为完成'
+            elif failed_n > 0 or out['terminal_reason'] == 'weekly_purchase_incomplete':
+                wp_reason = f'每周购买未全部完成（{failed_n} 个已启用商店执行失败或中断）'
+            else:
+                wp_reason = '每周购买缺少明确完成证明；程序退出不等于完成'
+            return result('needs_verification', wp_reason, 'no_completion_certificate')
+        if failed_n > 0 or out['terminal_reason'] in ('target_checked_returned', 'weekly_purchase_incomplete'):
+            return result(
+                'needs_verification',
+                '每周购买存在失败商店或仅巡检退出，与完成标记冲突',
+                'weekly_purchase_postcondition_missing',
+            )
+    if expected_task == 'DailyTrifles':
+        failed_n = (
+            int(stats.get('dt_failed_count') or 0)
+            if _number(stats.get('dt_failed_count'))
+            else len(stats.get('dt_failed_sections') or ())
+        )
+        if stats.get('task_completed') is not True:
+            if out['terminal_reason'] == 'progress':
+                return result(
+                    'needs_verification',
+                    '每日琐事仅局部进展，未完成全部已启用日常子项',
+                    'no_completion_certificate',
+                )
+            if failed_n > 0 or out['terminal_reason'] == 'daily_trifles_incomplete':
+                return result(
+                    'needs_verification',
+                    f'每日琐事未全部完成（{failed_n} 个已启用子项执行失败或中断）',
+                    'no_completion_certificate',
+                )
+        elif failed_n > 0 or out['terminal_reason'] in ('progress', 'daily_trifles_incomplete', 'target_checked_returned'):
+            return result(
+                'needs_verification',
+                '每日琐事存在失败子项或仅局部进展退出，与完成标记冲突',
+                'daily_trifles_postcondition_missing',
             )
     if expected_task in BATTLE_TASKS:
         has_battle_settlement = (

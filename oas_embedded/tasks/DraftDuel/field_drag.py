@@ -19,6 +19,16 @@ def drag_to_field(device, p1, p2, name='draft_battle_field'):
     step = movement / max(len(points) - 1, 1)
     method = device.config.script.device.control_method
     device._invalidate_image_batch_cache()
+    _e2e_rec = getattr(device, '_e2e_recorder', None)
+    if _e2e_rec is not None:
+        try:
+            _e2e_rec.begin_action(
+                'drag', getattr(device, 'image', None),
+                x1=p1[0], y1=p1[1], x2=p2[0], y2=p2[1],
+                control_name=str(name),
+            )
+        except Exception:
+            pass
     start = time.perf_counter()
     if method == 'minitouch':
         builder = device.minitouch_builder

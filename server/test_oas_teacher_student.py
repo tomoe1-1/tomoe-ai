@@ -1749,6 +1749,60 @@ class TeacherStudentDistillationTests(unittest.TestCase):
         self.assertEqual(live_ku.stats.get("ku_res_time"), "06:00:00")
         self.assertTrue(bool(live_ku.stats.get("recommended_next_run")))
 
+        # 6) 好友双坑位结界（右侧坑位被其他玩家占用 04:27:35，左侧 [友] 为空）：
+        #    本轮刚从自家空 "+" 进好友结界且尚未确认寄养时，绝不把对方 04:27:35 误判为已寄养，
+        #    必须放行 _ku_hard_place_confirm；确认寄养后按 6 小时周期排程而非对方的 04:27:35！
+        from datetime import timedelta
+        vis_2slot = {"I_U_ADD_2", "I_UI_BACK_BLUE"}
+        rules_2s = {nm: types.SimpleNamespace(name=nm, match=lambda *a: True) for nm in (
+            "I_UTILIZE_ADD", "I_U_ADD_1", "I_U_ADD_2", "I_UI_BACK_BLUE", "I_CHECK_MAIN",
+        )}
+        place_calls = []
+        runner_2s = types.SimpleNamespace(
+            device=types.SimpleNamespace(image=object()),
+            O_UTILIZE_RES_TIME=types.SimpleNamespace(ocr=lambda img: timedelta(hours=4, minutes=27, seconds=35)),
+            appear=lambda r, **kw: getattr(r, "name", None) in vis_2slot,
+            screenshot=lambda: None,
+            **rules_2s,
+        )
+        live_2s = types.SimpleNamespace(
+            runner=runner_2s,
+            stats={"ku_add_click": 1, "ku_enter_click": 1, "ku_confirm_click": 0},
+            _ku_add_click=1,
+            _ku_enter_click=1,
+            _ku_confirm_click=0,
+            _click_cooldown={},
+            _resolve_rule=lambda nm: rules_2s.get(nm),
+            _ku_in_friend_realm=lambda: True,
+            _ku_friend_realm_name=lambda: True,
+            _ku_foster_slot_available=lambda: False,
+            _ku_foster_timer_visible=lambda: True,
+            _ku_hard_place_confirm=lambda: (place_calls.append("placed") or True),
+            _kekkai_progress_stop=lambda pg: (
+                live_2s.stats.update({"ku_hung": 1, "ku_hung_via": "foster_timer_preexist", "ku_foster_timer": "04:27:35"})
+                or "hung"
+            ),
+        )
+        pol_2s = teacher_student.HybridTeacherPolicy("KekkaiUtilize", base_model=fake_base, enable_archive=False)
+        pol_2s.bind_live_runner(live_2s)
+        self.assertFalse(live_2s._ku_foster_timer_visible())
+        self.assertNotIn("ku_res_time", live_2s.stats)
+        self.assertTrue(live_2s._ku_hard_place_confirm())
+        self.assertEqual(place_calls, ["placed"])
+        self.assertIsNone(live_2s._kekkai_progress_stop("page_guild_realm_growth"))
+        self.assertFalse(pol_2s._cr.pending)
+        # 确认放上式神后：允许识别完成，且最终排程用新寄养 6 小时，不被对方 04:27:35 污染
+        live_2s._ku_confirm_click = 1
+        live_2s.stats["ku_confirm_click"] = 1
+        live_2s.stats["ku_foster_timer"] = "04:27:35"
+        self.assertTrue(live_2s._ku_foster_timer_visible())
+        self.assertNotIn("ku_res_time", live_2s.stats)
+        vis_2slot.add("I_CHECK_MAIN")
+        done_2s = pol_2s._finalize_generic_courtyard_completion("page_main", "hung")
+        self.assertEqual(done_2s, "hung")
+        self.assertEqual(live_2s.stats.get("ku_res_seconds"), 6 * 3600)
+        self.assertEqual(live_2s.stats.get("next_run_source"), "foster_default_6h")
+
     def test_hunt_window_and_town_not_open_guard(self):
         from datetime import datetime
         from unittest import mock
@@ -3290,14 +3344,20 @@ class TeacherStudentDistillationTests(unittest.TestCase):
         self.assertIs(live_a.stats.get("courtyard_verified"), True)
 
         # 场景 B：自动匹配后界面退回庭院（page_main）且顶部挂着 I_N_WAITING 横幅：
-        #        等待期不会误点进组队；超时后不会直接把带排队横幅的庭院当成干净庭院结束，必须先取消+确认再完成
+        #        95s 时仍耐心等待（对齐 OAS 480s 匹配上限，绝不 90s 早退）；超 480s 后必须先取消+确认再完成
         pol_b, live_b, vis_b, pg_b = _make_nian_env({"I_CHECK_MAIN", "I_MAIN_GOTO_TEAM", "I_N_WAITING"}, page_ret="page_main")
+        self.assertGreaterEqual(pol_b._effective_time_budget_s(), 620.0)
         pol_b._nian_wait_started_at = _t.monotonic() - 5.0
         act_wait = pol_b.predict_with_backoff(Pair("Nian", "page_main", "I_GR_AUTO_MATCH", 0, True, "click", None, 0, 0))
         self.assertEqual((act_wait[0], act_wait[2]), (None, "cooldown_exhausted"))
         self.assertFalse(pol_b._cr.pending)
 
         pol_b._nian_wait_started_at = _t.monotonic() - 95.0
+        act_wait_95 = pol_b.predict_with_backoff(Pair("Nian", "page_main", None, 0, True, "click", None, 0, 0))
+        self.assertEqual((act_wait_95[0], act_wait_95[2]), (None, "cooldown_exhausted"))
+        self.assertFalse(pol_b._cr.pending)
+
+        pol_b._nian_wait_started_at = _t.monotonic() - 485.0
         act_c1 = pol_b.predict_with_backoff(Pair("Nian", "page_main", None, 0, True, "click", None, 0, 0))
         self.assertEqual(act_c1[0], "click:I_N_WAITING")
         self.assertIsNone(live_b._queue_progress_stop("page_main"))  # 横幅尚在，拒绝提前结案
@@ -3312,6 +3372,58 @@ class TeacherStudentDistillationTests(unittest.TestCase):
         vis_b.discard("I_UI_CONFIRM")
         self.assertEqual(live_b._queue_progress_stop("page_main"), "matchmaking_timeout")
         self.assertIs(live_b.stats.get("courtyard_verified"), True)
+
+        # 场景 C（复现 2026-12-05 527ddd6b）：点完 I_N_WAITING 后弹出新版双菱形「确定」悬浮窗（旧 I_UI_CONFIRM 失配，
+        # 仅新版 I_EXIT_ENSURE_NEW / I_HARVEST_MAIL_CONFIRM 命中，且顶部 I_N_WAITING 仍可见）：
+        # 必须立刻点悬浮窗确定按钮，严禁反复死点 I_N_WAITING 导致排队残留污染后续任务！
+        pol_c, live_c, vis_c, pg_c = _make_nian_env(
+            {"I_CHECK_MAIN", "I_N_WAITING", "I_HARVEST_MAIL_CONFIRM"},
+            page_ret="page_main",
+        )
+        pol_c._nian_wait_started_at = _t.monotonic() - 490.0
+        vis_c.discard("I_HARVEST_MAIL_CONFIRM")
+        act_n1 = pol_c.predict_with_backoff(Pair("Nian", "page_main", None, 0, True, "click", None, 0, 0))
+        self.assertEqual(act_n1[0], "click:I_N_WAITING")
+        # 弹出新版悬浮窗「确定」（I_HARVEST_MAIL_CONFIRM），顶部 I_N_WAITING 仍在
+        vis_c.add("I_HARVEST_MAIL_CONFIRM")
+        act_n2 = pol_c.predict_with_backoff(Pair("Nian", "page_main", "I_N_WAITING", 0, True, "click", None, 0, 0))
+        self.assertEqual(act_n2[0], "click:I_HARVEST_MAIL_CONFIRM")
+        vis_c.difference_update({"I_N_WAITING", "I_HARVEST_MAIL_CONFIRM"})
+        self.assertEqual(live_c._queue_progress_stop("page_main"), "matchmaking_timeout")
+        self.assertIs(live_c.stats.get("courtyard_verified"), True)
+
+        # 场景 D：连模板都未命中时，通过弹窗区域 OCR 定位「确定」按钮（并严禁点中「退出游戏」弹窗）
+        import numpy as _np
+        pol_d, live_d, vis_d, pg_d = _make_nian_env({"I_CHECK_MAIN", "I_N_WAITING"}, page_ret="page_main")
+        pol_d._nian_wait_started_at = _t.monotonic() - 490.0
+        live_d.runner.device.image = _np.zeros((720, 1280, 3), dtype=_np.uint8)
+        act_d1 = pol_d.predict_with_backoff(Pair("Nian", "page_main", None, 0, True, "click", None, 0, 0))
+        self.assertEqual(act_d1[0], "click:I_N_WAITING")
+
+        def _mk_ocr_item(txt, x, y, w, h):
+            pts = _np.array([[x, y], [x + w, y], [x + w, y + h], [x, y + h]], dtype=_np.float32)
+            return types.SimpleNamespace(ocr_text=txt, box=pts, score=0.99)
+
+        pol_d._nian_cancel_modal_ocr = types.SimpleNamespace(
+            detect_and_ocr=lambda img, logDisplay=False: [
+                _mk_ocr_item("确认取消年兽排队吗？", 200, 180, 260, 32),
+                _mk_ocr_item("取消", 180, 300, 90, 36),
+                _mk_ocr_item("确定", 420, 300, 90, 36),
+            ]
+        )
+        act_d2 = pol_d.predict_with_backoff(Pair("Nian", "page_main", "I_N_WAITING", 0, True, "click", None, 0, 0))
+        self.assertEqual(act_d2[0], "click:C_NIAN_CANCEL_CONFIRM")
+        self.assertTrue(hasattr(live_d.runner, "C_NIAN_CANCEL_CONFIRM"))
+        # 退出游戏弹窗绝对拒绝点击
+        pol_d._nian_cancel_clicked = True
+        pol_d._nian_cancel_modal_ocr = types.SimpleNamespace(
+            detect_and_ocr=lambda img, logDisplay=False: [
+                _mk_ocr_item("确定要退出游戏吗？", 200, 180, 240, 32),
+                _mk_ocr_item("取消", 180, 300, 90, 36),
+                _mk_ocr_item("确定", 420, 300, 90, 36),
+            ]
+        )
+        self.assertIsNone(pol_d._nian_find_cancel_confirm_btn(live_d.runner))
 
     def test_wanted_quests_real_panel_ocr_blocks_false_already_done(self):
         """复现 2026-12-04 tomoe2 d4d7fe71：新版菱形「一键追踪」导致旧模板 I_TRACE_ENABLE 失配时，
@@ -3589,6 +3701,1439 @@ class TeacherStudentDistillationTests(unittest.TestCase):
         self.assertEqual(live_b._queue_progress_stop("page_main"), "wanted_budget_courtyard_return")
         self.assertIs(live_b.stats.get("task_completed"), False)
         self.assertIs(live_b.stats.get("wq_panel_verified"), False)
+
+    def test_weekly_purchase_strictly_honors_config_and_rejects_false_completion(self):
+        """验证每周购买严格遵守用户配置：未启用千物宝箱绝不进珍旅居；仅执行已启用商店；
+        任意商店失败或仅巡检返回一律报 weekly_purchase_incomplete / task_completed=False，绝不伪报成功。"""
+        from server import completion, oas_task_config
+        from server.mission import Missions
+
+        def _make_wp_cfg(*, tt_on=False, all_off=False):
+            return types.SimpleNamespace(
+                weekly_purchase=types.SimpleNamespace(
+                    thousand_things=types.SimpleNamespace(
+                        enable=tt_on and not all_off,
+                        earn_money=True,
+                        mystery_amulet=True,
+                        black_daruma_fragment=True,
+                        ap=True,
+                    ),
+                    shrine=types.SimpleNamespace(
+                        enable=not all_off,
+                        black_daruma=True,
+                        white_daruma_five=True,
+                        white_daruma_four=True,
+                    ),
+                    guild_store=types.SimpleNamespace(
+                        enable=False,
+                        honor_gift=True,
+                        mystery_amulet=True,
+                        black_daruma_scrap=True,
+                        skin_ticket=5,
+                    ),
+                    itachi_coin_shop=types.SimpleNamespace(itachi_coin_buy_jade=False),
+                    consignment=types.SimpleNamespace(enable=False, buy_sale_ticket=False),
+                    scales=types.SimpleNamespace(
+                        enable=not all_off,
+                        orochi_scales=40,
+                        demon_souls=0,
+                        picture_book_scrap=0,
+                    ),
+                    bondlings=types.SimpleNamespace(
+                        enable=False,
+                        random_soul=0,
+                        bondling_stone=0,
+                        high_bondling_discs=0,
+                        medium_bondling_discs=0,
+                    ),
+                    special_room=types.SimpleNamespace(
+                        enable=not all_off,
+                        totem_pass=True,
+                        medium_bondling_discs=0,
+                        low_bondling_discs=0,
+                    ),
+                    honor_room=types.SimpleNamespace(
+                        enable=not all_off,
+                        mystery_amulet=True,
+                        black_daruma_scrap=True,
+                    ),
+                    friendship_points=types.SimpleNamespace(
+                        enable=not all_off,
+                        white_daruma=True,
+                        red_daruma=0,
+                        broken_amulet=0,
+                    ),
+                    medal_room=types.SimpleNamespace(
+                        enable=not all_off,
+                        black_daruma=True,
+                        mystery_amulet=True,
+                        ap_100=True,
+                        random_soul=True,
+                        white_daruma=False,
+                        challenge_pass=0,
+                        red_daruma=0,
+                        broken_amulet=0,
+                    ),
+                    charisma=types.SimpleNamespace(
+                        enable=not all_off,
+                        black_daruma_scrap=True,
+                        mystery_amulet=True,
+                    ),
+                )
+            )
+
+        def _make_wp_env(cfg, *, fail_section=None):
+            calls = []
+            events = []
+            state_box = {"page": "page_main"}
+            vis = {"I_CHECK_MAIN"}
+            rules = {
+                n: types.SimpleNamespace(name=n, roi_front=[10, 10, 30, 30], roi_back=[10, 10, 30, 30], match=lambda *a: True)
+                for n in ("I_CHECK_MAIN", "I_CHECK_MALL", "I_CHECK_SUMMON", "I_S_NEXT_PERIOD", "I_UI_BACK_YELLOW", "I_UI_BACK_RED", "I_TT_ENTER")
+            }
+
+            class FakeWPRunner:
+                def __init__(self):
+                    self.config = cfg
+                    self.device = types.SimpleNamespace(
+                        image=None,
+                        click_record_clear=lambda: None,
+                        stuck_record_clear=lambda: None,
+                    )
+                    for k, v in rules.items():
+                        setattr(self, k, v)
+
+                def appear(self, rule):
+                    return getattr(rule, "name", None) in vis
+
+                def screenshot(self):
+                    return None
+
+                def goto_page(self, target, **kw):
+                    tname = getattr(target, "name", str(target))
+                    calls.append(f"goto:{tname}")
+                    if "main" in tname:
+                        state_box["page"] = "page_main"
+                        vis.clear(); vis.add("I_CHECK_MAIN")
+                    elif "mall" in tname:
+                        state_box["page"] = "page_mall"
+                        vis.clear(); vis.add("I_CHECK_MALL")
+
+                def back_mall(self):
+                    calls.append("back_mall")
+
+                def _run(self, name):
+                    calls.append(name)
+                    if fail_section == name:
+                        raise RuntimeError(f"boom:{name}")
+
+                def execute_tt(self, con): self._run("thousand_things")
+                def execute_shrine(self, con): self._run("shrine")
+                def execute_guild(self, con): self._run("guild_store")
+                def execute_itachi_coin_shop(self, con): self._run("itachi_coin_shop")
+                def execute_consignment(self): self._run("consignment")
+                def execute_scales(self): self._run("scales")
+                def execute_bondlings(self): self._run("bondlings")
+                def execute_special(self): self._run("special_room")
+                def execute_honor(self): self._run("honor_room")
+                def execute_friendship(self): self._run("friendship_points")
+                def execute_medal(self): self._run("medal_room")
+                def execute_charisma(self): self._run("charisma")
+
+            runner = FakeWPRunner()
+            live = types.SimpleNamespace(
+                runner=runner,
+                stats={},
+                _click_cooldown={},
+                _resolve_rule=lambda nm: getattr(runner, nm, None) or rules.get(nm),
+                _label_likely_executable=lambda lab: True,
+                _identify_page=lambda settled=False: state_box["page"],
+                _backrow_progress_stop=lambda pg: "already_bought",
+                _queue_progress_stop=lambda pg: None,
+                _wp_hard_enter_shrine=lambda: True,
+                _wp_hard_leave_guild=lambda: True,
+            )
+            llm_calls = []
+            pol = teacher_student.HybridTeacherPolicy(
+                "WeeklyPurchase",
+                base_model=types.SimpleNamespace(
+                    predict_with_backoff=lambda s, thr: (None, 0.0, "abstain"),
+                    predict_topk=lambda s, k=5: [],
+                    predict_one=lambda s: (None, 0.0),
+                ),
+                llm_callable=lambda msgs: llm_calls.append(msgs) or ('{"selected":"click:I_MAIN_GOTO_TRAVEL"}', {}),
+                sink=events.append,
+                enable_archive=False,
+            )
+            pol.bind_live_runner(live)
+            return pol, live, calls, events, llm_calls
+
+        # --- 场景 A：tomoe2 配置（禁用千物宝箱/寮商店/鼬乐币/寄售屋/契灵，启用神龛+蛇皮+杂货铺 5 项） ---
+        pol_a, live_a, calls_a, _, llm_a = _make_wp_env(_make_wp_cfg(tt_on=False))
+        # 冻结 _backrow_progress_stop 和硬点击神龛必须全部被拦截
+        self.assertIsNone(live_a._backrow_progress_stop("page_main"))
+        self.assertFalse(live_a._wp_hard_enter_shrine())
+        self.assertFalse(live_a._wp_hard_leave_guild())
+
+        res_a = pol_a.predict_with_backoff(Pair("WeeklyPurchase", "page_main", None, 0, True, "click", None, 0, 0))
+        self.assertEqual((res_a[0], res_a[2]), (None, "cooldown_exhausted"))
+        self.assertEqual(llm_a, [])
+        self.assertNotIn("thousand_things", calls_a)
+        self.assertNotIn("guild_store", calls_a)
+        self.assertNotIn("itachi_coin_shop", calls_a)
+        self.assertNotIn("consignment", calls_a)
+        self.assertNotIn("bondlings", calls_a)
+        self.assertEqual(
+            [c for c in calls_a if not c.startswith("goto:") and c != "back_mall"],
+            ["shrine", "scales", "special_room", "honor_room", "friendship_points", "medal_room", "charisma"],
+        )
+        stop_a = live_a._queue_progress_stop("page_main")
+        self.assertEqual(stop_a, "weekly_purchase_completed")
+        self.assertIs(live_a.stats.get("task_completed"), True)
+        self.assertIs(live_a.stats.get("courtyard_verified"), True)
+        self.assertEqual(live_a.stats.get("wp_failed_count"), 0)
+        self.assertEqual(live_a.stats.get("wp_completed_count"), 7)
+
+        # --- 场景 B：任一已启用商店执行失败 -> 诚实报 weekly_purchase_incomplete + task_completed=False ---
+        pol_b, live_b, _, _, _ = _make_wp_env(_make_wp_cfg(tt_on=False), fail_section="honor_room")
+        pol_b.predict_with_backoff(Pair("WeeklyPurchase", "page_main", None, 0, True, "click", None, 0, 0))
+        stop_b = live_b._queue_progress_stop("page_main")
+        self.assertEqual(stop_b, "weekly_purchase_incomplete")
+        self.assertIs(live_b.stats.get("task_completed"), False)
+        self.assertEqual(live_b.stats.get("wp_failed_count"), 1)
+        self.assertEqual(live_b.stats["wp_failed_sections"][0]["section"], "honor_room")
+        # 绝不把未完成轨迹归档为成功专家日志
+        pol_b.enable_archive = True
+        pol_b._verified_steps = [{"page": "page_main", "target": "click:I_MAIN_GOTO_TRAVEL", "tap": (10, 10), "ts": 1.0}]
+        fin_b = pol_b.finalize_episode({"reason": "weekly_purchase_incomplete", "task_completed": False, "actions": 1})
+        self.assertFalse(fin_b["archived"])
+
+        # --- 场景 C：全部商店均未启用 -> 0 次进店，直接 nothing_to_do + task_completed=True ---
+        pol_c, live_c, calls_c, _, _ = _make_wp_env(_make_wp_cfg(all_off=True))
+        pol_c.predict_with_backoff(Pair("WeeklyPurchase", "page_main", None, 0, True, "click", None, 0, 0))
+        stop_c = live_c._queue_progress_stop("page_main")
+        self.assertEqual(stop_c, "nothing_to_do")
+        self.assertEqual(calls_c, [])
+        self.assertIs(live_c.stats.get("task_completed"), True)
+
+        # --- 场景 D：completion.verify_record 与 Missions 绝不放行 target_checked_returned 或 weekly_purchase_incomplete ---
+        now_ts = 1796437000.0
+        bogus_rec = {
+            "id": "wp_bogus",
+            "task": "WeeklyPurchase",
+            "config": "tomoe2",
+            "mode": "model",
+            "status": "finished",
+            "worker_alive": False,
+            "started": now_ts - 30,
+            "finished": now_ts - 1,
+            "stats": {
+                "reason": "target_checked_returned",
+                "courtyard_verified": True,
+                "page": "page_main",
+                "worker_exit_code": 0,
+            },
+            "events": [
+                {"type": "start", "run_id": "wp_bogus", "task": "WeeklyPurchase", "config": "tomoe2", "ts": now_ts - 29},
+                {"type": "done", "terminal": True, "run_id": "wp_bogus", "task": "WeeklyPurchase", "config": "tomoe2", "ts": now_ts - 1,
+                 "stats": {"reason": "target_checked_returned", "courtyard_verified": True}},
+            ],
+        }
+        v_bogus = completion.verify_record(bogus_rec, expected_id="wp_bogus", expected_task="WeeklyPurchase", expected_config="tomoe2", now=now_ts)
+        self.assertEqual(v_bogus["state"], "needs_verification")
+        self.assertFalse(v_bogus["can_advance"])
+        self.assertFalse(Missions._clean_auto_advance_ok(bogus_rec, v_bogus["state"]))
+
+        ok_rec = {
+            "id": "wp_ok",
+            "task": "WeeklyPurchase",
+            "config": "tomoe2",
+            "mode": "model",
+            "status": "finished",
+            "worker_alive": False,
+            "started": now_ts - 30,
+            "finished": now_ts - 1,
+            "stats": {
+                "reason": "weekly_purchase_completed",
+                "task_completed": True,
+                "courtyard_verified": True,
+                "wp_enabled_count": 7,
+                "wp_completed_count": 7,
+                "wp_failed_count": 0,
+                "page": "page_main",
+                "worker_exit_code": 0,
+            },
+            "events": [
+                {"type": "start", "run_id": "wp_ok", "task": "WeeklyPurchase", "config": "tomoe2", "ts": now_ts - 29},
+                {"type": "done", "terminal": True, "run_id": "wp_ok", "task": "WeeklyPurchase", "config": "tomoe2", "ts": now_ts - 1,
+                 "stats": {"reason": "weekly_purchase_completed", "task_completed": True, "courtyard_verified": True, "wp_failed_count": 0}},
+            ],
+        }
+        v_ok = completion.verify_record(ok_rec, expected_id="wp_ok", expected_task="WeeklyPurchase", expected_config="tomoe2", now=now_ts)
+        self.assertEqual(v_ok["state"], "completed")
+        self.assertTrue(v_ok["can_advance"])
+        self.assertTrue(Missions._clean_auto_advance_ok(ok_rec, v_ok["state"]))
+
+        # --- 场景 E：配置提示词必须完整列出已启用商店与「未启用(禁止进入)=...千物宝箱...」 ---
+        repo = oas_task_config._resolve_oas_repo()
+        cfg_model, _, _ = oas_task_config._load_config_model("tomoe2", repo)
+        prompt = oas_task_config.format_active_task_config_prompt("WeeklyPurchase", cfg_model, repo)
+        self.assertIn("未启用(禁止进入)", prompt)
+        self.assertIn("千物宝箱", prompt)
+        self.assertIn("神龛", prompt)
+        self.assertIn("勋章", prompt)
+
+    def test_thousand_things_exits_cleanly_when_disabled_or_items_sold_out(self):
+        """验证 ThousandThings：禁用时不进珍旅居；启用且黑蛋/蓝票/体力已售罄且 I_TT_CHECK 失配时
+        能通过 OCR/红叉立即退出千物宝库，不卡死也不误点唤妖借处。"""
+        import sys
+        oas_dir = str((WORKSPACE / "oas_embedded").resolve())
+        if oas_dir not in sys.path:
+            sys.path.append(oas_dir)
+        from tasks.WeeklyPurchase.thousand_things import ThousandThings
+        from tasks.WeeklyPurchase.config import ThousandThings as ConfigTT
+
+        class FakeTT(ThousandThings):
+            def __init__(self):
+                self.visited = []
+                self.clicked = []
+                self.in_panel = False
+                self.device = types.SimpleNamespace(image=None, click_record_clear=lambda: None)
+                self.I_TT_CHECK = types.SimpleNamespace(name="I_TT_CHECK")
+                self.I_TT_ENTER = types.SimpleNamespace(name="I_TT_ENTER")
+                self.I_TT_TICKET_BULE = types.SimpleNamespace(name="I_TT_TICKET_BULE", roi_front=(484, 176, 85, 91))
+                self.I_TT_BLACK = types.SimpleNamespace(name="I_TT_BLACK", roi_front=(710, 176, 91, 90))
+                self.I_TT_AP = types.SimpleNamespace(name="I_TT_AP", roi_front=(938, 177, 88, 87))
+                self.I_UI_BACK_RED = types.SimpleNamespace(name="I_UI_BACK_RED")
+
+            def goto_page(self, page, **kw):
+                self.visited.append(getattr(page, "name", str(page)))
+
+            def screenshot(self):
+                return None
+
+            def appear(self, rule):
+                nm = getattr(rule, "name", "")
+                if nm == "I_TT_CHECK":
+                    return False  # 模拟新版暖金色标题模板失配
+                if nm == "I_TT_ENTER":
+                    return not self.in_panel
+                if nm == "I_UI_BACK_RED":
+                    return self.in_panel
+                return False  # 蓝票/黑蛋/体力均已售罄移至底排，不在顶排
+
+            def _tt_panel_open(self):
+                return self.in_panel
+
+            def appear_then_click(self, rule, interval=1):
+                nm = getattr(rule, "name", "")
+                if not self.appear(rule):
+                    return False
+                self.clicked.append(nm)
+                if nm == "I_TT_ENTER":
+                    self.in_panel = True
+                elif nm == "I_UI_BACK_RED":
+                    self.in_panel = False
+                return True
+
+            def click(self, rule, interval=1):
+                self.clicked.append(getattr(rule, "name", "click"))
+                self.in_panel = False
+                return True
+
+            def tt_earn_money(self):
+                self.clicked.append("EARN_MONEY")
+
+        # 1) 禁用时完全不进入珍旅居
+        tt_off = FakeTT()
+        tt_off.execute_tt(ConfigTT(enable=False, earn_money=True, mystery_amulet=True, black_daruma_fragment=True, ap=True))
+        self.assertEqual(tt_off.visited, [])
+        self.assertEqual(tt_off.clicked, [])
+
+        # 2) 启用但蓝票/黑蛋/体力均已售罄（且 earn_money=False）：进千物宝库核查后立刻点红叉退出，不点唤妖借处
+        tt_on = FakeTT()
+        tt_on.execute_tt(ConfigTT(enable=True, earn_money=False, mystery_amulet=True, black_daruma_fragment=True, ap=True))
+        self.assertEqual(tt_on.visited, ["page_travel"])
+        self.assertEqual(tt_on.clicked, ["I_TT_ENTER", "I_UI_BACK_RED"])
+        self.assertFalse(tt_on.in_panel)
+
+    def test_ryou_toppa_blocks_false_already_done_and_runs_multi_battle_lifecycle(self):
+        """验证寮突破（RyouToppa）：
+        1) 拦截冻结 trace/live.py 的 _backrow_progress_stop（见到 I_RYOU_REWARD 且无 I_FIRE 即误报 already_done）；
+        2) 锁阵容对齐 -> 精准点击结界卡勋章带热点 -> 进战结算 -> 战后继续连打直至 0/6 才返庭院；
+        3) 遇到已被他人攻打（浮窗仍在且未进战）时自动点 C_SAFE_AREA 关窗跳过该卡换下一目标；
+        4) 战败目标按 skip_difficult=True 自动跳过；
+        5) 0/6 冷却、未开寮突、已 100% 攻破时能识别并安全返庭院且不伪报 task_completed=True。
+        """
+        from server import completion
+        from server.mission import Missions
+        import sys
+        oas_dir = str((WORKSPACE / "oas_embedded").resolve())
+        if oas_dir not in sys.path:
+            sys.path.append(oas_dir)
+
+        def _make_rt_env(*, tickets=(2, 4, 6), lock_team_enable=True, skip_difficult=True, limit_count=50):
+            vis = {
+                "I_TOPPA_RECORD",
+                "I_RYOU_REWARD",
+                "I_TOPPA_UNLOCK_TEAM",
+                "I_UI_BACK_RED",
+                "I_UI_BACK_YELLOW",
+                "I_CHECK_MAIN",
+            }
+            ticket_box = {"val": tickets}
+            attacked_box = {"flag": False}
+            complete_box = {"flag": False}
+            page_box = {"page": "page_kekkai_toppa"}
+            events = []
+
+            rule_names = (
+                "I_CHECK_MAIN",
+                "I_MAIN_GOTO_EXPLORATION",
+                "I_EXPLORATION_GOTO_REALM_RAID",
+                "I_RYOU_TOPPA",
+                "I_REAL_RAID_REFRESH",
+                "I_TOPPA_RECORD",
+                "I_RYOU_REWARD",
+                "I_RYOU_REWARD_90",
+                "I_TOPPA_LOCK_TEAM",
+                "I_TOPPA_UNLOCK_TEAM",
+                "I_NO_SELECT_RYOU",
+                "I_SELECT_RYOU_BUTTON",
+                "I_GUILD_ORDERS_REWARDS",
+                "I_START_TOPPA_BUTTON",
+                "I_SUCCESS_PENETRATION",
+                "I_RR_FIRE",
+                "I_FIRE",
+                "I_WIN",
+                "I_FALSE",
+                "I_REWARD",
+                "I_UI_BACK_RED",
+                "I_UI_BACK_YELLOW",
+                *[f"I_AREA_{k}_FINISHED" for k in range(1, 9)],
+                *[f"I_AREA_{k}_FINISHED_NEW" for k in range(1, 9)],
+                *[f"I_AREA_{k}_IS_FAILURE" for k in range(1, 9)],
+                *[f"I_AREA_{k}_IS_FAILURE_NEW" for k in range(1, 9)],
+            )
+            rules = {
+                n: types.SimpleNamespace(name=n, match=lambda img, _n=n: _n in vis)
+                for n in rule_names
+            }
+            cfg = types.SimpleNamespace(
+                ryou_toppa=types.SimpleNamespace(
+                    raid_config=types.SimpleNamespace(
+                        limit_count=limit_count,
+                        limit_time="00:30:00",
+                        skip_difficult=skip_difficult,
+                        ryou_access=False,
+                    ),
+                    general_battle_config=types.SimpleNamespace(
+                        lock_team_enable=lock_team_enable,
+                    ),
+                )
+            )
+
+            class FakeRTRunner:
+                def __init__(self):
+                    self.config = cfg
+                    self.device = types.SimpleNamespace(
+                        image="fake_frame",
+                        click_record_clear=lambda: None,
+                        stuck_record_clear=lambda: None,
+                    )
+                    self.O_NUMBER = types.SimpleNamespace(ocr=lambda img: ticket_box["val"])
+                    self.C_SAFE_AREA = types.SimpleNamespace(name="safe_area", roi_front=(182, 213, 160, 229))
+                    for k in range(1, 9):
+                        setattr(self, f"C_AREA_{k}", types.SimpleNamespace(name=f"area_{k}"))
+                    for k, v in rules.items():
+                        setattr(self, k, v)
+
+                def appear(self, rule):
+                    return getattr(rule, "name", None) in vis
+
+                def screenshot(self):
+                    return self.device.image
+
+                def _ryou_raid_complete(self):
+                    return bool(complete_box["flag"])
+
+                def _area_finished(self, idx):
+                    return False
+
+                def _area_already_attacked(self):
+                    return bool(attacked_box["flag"])
+
+            runner = FakeRTRunner()
+            live = types.SimpleNamespace(
+                runner=runner,
+                stats={},
+                _click_cooldown={},
+                _resolve_rule=lambda nm: getattr(runner, nm, None) or rules.get(nm),
+                _label_likely_executable=lambda lab: True,
+                _identify_page=lambda settled=False: page_box["page"],
+                _backrow_progress_stop=lambda pg: "already_done" if ("I_RYOU_REWARD" in vis and "I_FIRE" not in vis) else None,
+                _queue_progress_stop=lambda pg: None,
+            )
+            pol = teacher_student.HybridTeacherPolicy(
+                "RyouToppa",
+                base_model=types.SimpleNamespace(
+                    predict_with_backoff=lambda s, thr: (None, 0.0, "abstain"),
+                    predict_topk=lambda s, k=5: [],
+                    predict_one=lambda s: (None, 0.0),
+                ),
+                llm_callable=lambda msgs: ('{"selected":"click:I_UI_BACK_RED"}', {}),
+                sink=events.append,
+                enable_archive=False,
+            )
+            pol.bind_live_runner(live)
+            return pol, live, runner, vis, ticket_box, attacked_box, complete_box, page_box
+
+        # --- 场景 A + B：拦截冻结伪早停 + 锁阵容 + 连打 2 场（含中途被抢打关窗换目标）+ 0/6 安全返庭院 ---
+        pol, live, runner, vis, ticket_box, attacked_box, _, page_box = _make_rt_env(tickets=(2, 4, 6))
+        # 1) 冻结 _backrow_progress_stop 见到 I_RYOU_REWARD 无 I_FIRE 伪报 already_done 必须被拦截
+        self.assertIsNone(live._backrow_progress_stop("page_kekkai_toppa"))
+
+        # 2) 配置开启 lock_team_enable=True 且当前未锁，先点击 I_TOPPA_UNLOCK_TEAM 锁阵容
+        lab, _, src = pol.predict_with_backoff(Pair("RyouToppa", "page_kekkai_toppa", None, 0, True, "click", None, 0, 0))
+        self.assertEqual((lab, src), ("click:I_TOPPA_UNLOCK_TEAM", "oas_modal_action"))
+        vis.discard("I_TOPPA_UNLOCK_TEAM")
+        vis.add("I_TOPPA_LOCK_TEAM")
+
+        # 3) 选第 1 张卡片（精准勋章带热点 560,205,145,30）
+        lab, _, src = pol.predict_with_backoff(Pair("RyouToppa", "page_kekkai_toppa", None, 1, True, "click", None, 0, 0))
+        self.assertEqual((lab, src), ("click:C_RT_AREA_1", "oas_modal_action"))
+        self.assertEqual(tuple(runner.C_RT_AREA_1.roi_front), (560, 205, 145, 30))
+
+        # 4) 弹出进攻浮窗 -> 点击 I_RR_FIRE 开打第 1 场
+        vis.add("I_RR_FIRE")
+        vis.add("I_FIRE")
+        lab, _, src = pol.predict_with_backoff(Pair("RyouToppa", "page_kekkai_toppa", None, 2, True, "click", None, 0, 0))
+        self.assertEqual((lab, src), ("click:I_RR_FIRE", "oas_modal_action"))
+
+        # 5) 第 1 场战斗胜利并结算
+        vis.discard("I_RR_FIRE")
+        vis.discard("I_FIRE")
+        vis.add("I_WIN")
+        lab, _, src = pol.predict_with_backoff(Pair("RyouToppa", "page_battle_result", None, 0, True, "click", None, 0, 0))
+        self.assertEqual(src, "battle_settlement_click")
+        vis.discard("I_WIN")
+        ticket_box["val"] = (1, 5, 6)
+
+        # 6) 第 1 场落回 page_kekkai_toppa：绝不可提前返庭院，必须继续选卡打第 2 场！
+        self.assertIsNone(live._queue_progress_stop("page_kekkai_toppa"))
+        self.assertIsNone(live._backrow_progress_stop("page_kekkai_toppa"))
+        lab, _, src = pol.predict_with_backoff(Pair("RyouToppa", "page_kekkai_toppa", None, 0, True, "click", None, 0, 0))
+        self.assertEqual((lab, src), ("click:C_RT_AREA_1", "oas_modal_action"))
+        self.assertEqual(pol._rt_battles_fought, 1)
+        self.assertEqual(pol._rt_battles_won, 1)
+
+        # 7) 第 2 场第 1 张卡被寮友抢先攻打：点 I_RR_FIRE 后浮窗仍在且 _area_already_attacked()=True -> 自动点 C_SAFE_AREA 关窗换第 2 张卡
+        vis.add("I_RR_FIRE")
+        vis.add("I_FIRE")
+        lab, _, _ = pol.predict_with_backoff(Pair("RyouToppa", "page_kekkai_toppa", None, 1, True, "click", None, 0, 0))
+        self.assertEqual(lab, "click:I_RR_FIRE")
+        attacked_box["flag"] = True
+        lab, _, src = pol.predict_with_backoff(Pair("RyouToppa", "page_kekkai_toppa", None, 2, False, "click", None, 0, 0))
+        self.assertEqual((lab, src), ("click:C_SAFE_AREA", "oas_modal_action"))
+        vis.discard("I_RR_FIRE")
+        vis.discard("I_FIRE")
+        attacked_box["flag"] = False
+
+        # 8) 跳过被抢打的 1 号卡，自动改选 2 号卡（热点 890,205,145,30）并开打获胜
+        lab, _, _ = pol.predict_with_backoff(Pair("RyouToppa", "page_kekkai_toppa", None, 3, True, "click", None, 0, 0))
+        self.assertEqual(lab, "click:C_RT_AREA_2")
+        self.assertEqual(tuple(runner.C_RT_AREA_2.roi_front), (890, 205, 145, 30))
+        vis.add("I_RR_FIRE")
+        lab, _, _ = pol.predict_with_backoff(Pair("RyouToppa", "page_kekkai_toppa", None, 4, True, "click", None, 0, 0))
+        self.assertEqual(lab, "click:I_RR_FIRE")
+        vis.discard("I_RR_FIRE")
+        vis.add("I_WIN")
+        pol.predict_with_backoff(Pair("RyouToppa", "page_battle_result", None, 0, True, "click", None, 0, 0))
+        vis.discard("I_WIN")
+        ticket_box["val"] = (0, 6, 6)
+
+        # 9) 回到寮突破页读到 0/6 -> 锁定返庭院（ryou_tickets_exhausted） -> 回到 page_main 签发 task_completed=True
+        lab, _, src = pol.predict_with_backoff(Pair("RyouToppa", "page_kekkai_toppa", None, 0, True, "click", None, 0, 0))
+        self.assertEqual((lab, src), ("click:I_UI_BACK_RED", "return_to_courtyard"))
+        self.assertEqual(pol._rt_battles_fought, 2)
+        self.assertEqual(pol._rt_battles_won, 2)
+        page_box["page"] = "page_main"
+        stop_reason = live._queue_progress_stop("page_main")
+        self.assertEqual(stop_reason, "ryou_tickets_exhausted")
+        self.assertIs(live.stats.get("task_completed"), True)
+        self.assertIs(live.stats.get("battle_settlement_verified"), True)
+        self.assertEqual(live.stats.get("ryou_battles_fought"), 2)
+        self.assertEqual(live.stats.get("ryou_battles_won"), 2)
+
+        now_ts = 1796441000.0
+        ok_rec = {
+            "id": "rt_ok",
+            "task": "RyouToppa",
+            "config": "tomoe2",
+            "mode": "model",
+            "status": "finished",
+            "worker_alive": False,
+            "started": now_ts - 60,
+            "finished": now_ts - 1,
+            "stats": {
+                **live.stats,
+                "reason": "ryou_tickets_exhausted",
+                "page": "page_main",
+                "worker_exit_code": 0,
+            },
+            "events": [
+                {"type": "start", "run_id": "rt_ok", "task": "RyouToppa", "config": "tomoe2", "ts": now_ts - 59},
+                {"type": "battle_settlement", "run_id": "rt_ok", "task": "RyouToppa", "config": "tomoe2", "outcome": "win", "ts": now_ts - 20},
+                {"type": "done", "terminal": True, "run_id": "rt_ok", "task": "RyouToppa", "config": "tomoe2", "ts": now_ts - 1,
+                 "stats": {**live.stats, "reason": "ryou_tickets_exhausted"}},
+            ],
+        }
+        v_ok = completion.verify_record(ok_rec, expected_id="rt_ok", expected_task="RyouToppa", expected_config="tomoe2", now=now_ts)
+        self.assertEqual(v_ok["state"], "completed")
+        self.assertTrue(v_ok["can_advance"])
+        self.assertTrue(Missions._clean_auto_advance_ok(ok_rec, v_ok["state"]))
+
+        # --- 场景 C：战败目标在 skip_difficult=True 时自动跳过换下一张卡 ---
+        pol_c, live_c, _, vis_c, _, _, _, _ = _make_rt_env(tickets=(3, 3, 6), lock_team_enable=False, skip_difficult=True)
+        vis_c.discard("I_TOPPA_UNLOCK_TEAM")
+        lab, _, _ = pol_c.predict_with_backoff(Pair("RyouToppa", "page_kekkai_toppa", None, 0, True, "click", None, 0, 0))
+        self.assertEqual(lab, "click:C_RT_AREA_1")
+        vis_c.add("I_RR_FIRE")
+        pol_c.predict_with_backoff(Pair("RyouToppa", "page_kekkai_toppa", None, 1, True, "click", None, 0, 0))
+        vis_c.discard("I_RR_FIRE")
+        vis_c.add("I_FALSE")
+        pol_c.predict_with_backoff(Pair("RyouToppa", "page_battle_result", None, 0, True, "click", None, 0, 0))
+        vis_c.discard("I_FALSE")
+        lab, _, _ = pol_c.predict_with_backoff(Pair("RyouToppa", "page_kekkai_toppa", None, 0, True, "click", None, 0, 0))
+        self.assertEqual(lab, "click:C_RT_AREA_2")
+
+        # --- 场景 D：开局即 0/6 冷却 / 100% 攻破 / 未开寮突，绝不误点 I_RYOU_TOPPA 死循环且不伪报 task_completed ---
+        for mode_d, expect_reason in (("cooldown", "cooldown"), ("complete", "already_completed"), ("not_open", "not_open")):
+            pol_d, live_d, _, vis_d, ticket_d, _, complete_d, page_d = _make_rt_env(tickets=(0, 6, 6) if mode_d == "cooldown" else (6, 0, 6))
+            vis_d.discard("I_TOPPA_UNLOCK_TEAM")
+            vis_d.add("I_RYOU_TOPPA")  # 模拟 threshold=0.6 误匹配右侧已选中标签
+            if mode_d == "complete":
+                complete_d["flag"] = True
+                vis_d.add("I_SUCCESS_PENETRATION")
+                page_d["page"] = "page_realm_raid"  # 模拟 100% 攻破时无百分比导致原识别退回 page_realm_raid
+            elif mode_d == "not_open":
+                vis_d.discard("I_RYOU_REWARD")
+                vis_d.add("I_NO_SELECT_RYOU")
+                page_d["page"] = "page_realm_raid"
+            self.assertEqual(live_d._identify_page(), "page_kekkai_toppa")
+            lab, _, src = pol_d.predict_with_backoff(Pair("RyouToppa", "page_realm_raid" if mode_d != "cooldown" else "page_kekkai_toppa", None, 0, True, "click", None, 0, 0))
+            self.assertEqual((lab, src), ("click:I_UI_BACK_RED", "return_to_courtyard"))
+            page_d["page"] = "page_main"
+            st_d = live_d._queue_progress_stop("page_main")
+            self.assertEqual(st_d, expect_reason)
+            self.assertIs(live_d.stats.get("task_completed"), False)
+
+        # --- 场景 E：点击结界卡弹出「进攻」浮窗时，冻结 trace/live.py 会因 I_FIRE 误判为 page_area_boss，
+        # 必须纠偏回 page_kekkai_toppa 并由确定性闭环 1 拍直点 I_RR_FIRE，绝不落入慢速 LLM 误点锁阵容/返回！
+        llm_calls_e = []
+        pol_e, live_e, _, vis_e, _, _, _, page_e = _make_rt_env(tickets=(4, 2, 6), lock_team_enable=True)
+        pol_e.llm_callable = lambda msgs: (llm_calls_e.append(msgs) or '{"selected":"click:I_TOPPA_LOCK_TEAM"}', {})
+        vis_e.discard("I_TOPPA_UNLOCK_TEAM")
+        vis_e.add("I_TOPPA_LOCK_TEAM")
+        vis_e.add("I_RR_FIRE")
+        vis_e.add("I_FIRE")
+        page_e["page"] = "page_area_boss"
+        fixed_pg = live_e._identify_page()
+        self.assertEqual(fixed_pg, "page_kekkai_toppa")
+        lab_e, _, src_e = pol_e.predict_with_backoff(Pair("RyouToppa", fixed_pg, None, 1, True, "click", None, 0, 0))
+        self.assertEqual((lab_e, src_e), ("click:I_RR_FIRE", "oas_modal_action"))
+        self.assertEqual(llm_calls_e, [])
+
+        # 真地域鬼王页（I_CHECK_AREA_BOSS 在场）绝不可被误纠偏成 page_kekkai_toppa
+        vis_e.add("I_CHECK_AREA_BOSS")
+        setattr(live_e.runner, "I_CHECK_AREA_BOSS", types.SimpleNamespace(name="I_CHECK_AREA_BOSS", match=lambda img: "I_CHECK_AREA_BOSS" in vis_e))
+        self.assertEqual(live_e._identify_page(), "page_area_boss")
+
+    def test_realm_raid_fire_popup_not_misclassified_as_area_boss(self):
+        vis = {"I_FIRE", "I_MEDAL_2"}
+        page_box = {"page": "page_area_boss"}
+        rules = {
+            n: types.SimpleNamespace(name=n, match=lambda img, _n=n: _n in vis)
+            for n in ("I_CHECK_AREA_BOSS", "I_AB_FILTER_OPENED", "I_CHECK_REALM_RAID", "I_REAL_RAID_REFRESH", "I_RR_FIRE", "I_FIRE", "I_MEDAL_2")
+        }
+        runner = types.SimpleNamespace(
+            device=types.SimpleNamespace(image="fake", click_record_clear=lambda: None, stuck_record_clear=lambda: None),
+            appear=lambda r: getattr(r, "name", None) in vis,
+            **rules,
+        )
+        live = types.SimpleNamespace(
+            runner=runner,
+            stats={},
+            _click_cooldown={},
+            _resolve_rule=lambda nm: getattr(runner, nm, None),
+            _label_likely_executable=lambda lab: True,
+            _identify_page=lambda settled=False: page_box["page"],
+        )
+        pol = teacher_student.HybridTeacherPolicy(
+            "RealmRaid",
+            base_model=types.SimpleNamespace(
+                predict_with_backoff=lambda s, thr: (None, 0.0, "abstain"),
+                predict_topk=lambda s, k=5: [],
+                predict_one=lambda s: (None, 0.0),
+            ),
+            llm_callable=lambda msgs: ('{"selected":"click:I_UI_BACK_RED"}', {}),
+            enable_archive=False,
+        )
+        pol.bind_live_runner(live)
+        self.assertEqual(live._identify_page(), "page_realm_raid")
+        vis.add("I_CHECK_AREA_BOSS")
+        self.assertEqual(live._identify_page(), "page_area_boss")
+
+    def test_daily_trifles_strictly_honors_config_and_rejects_partial_progress(self):
+        """验证每日琐事按用户配置执行已启用子项（含召唤/庭院事务/邮件/吉闻/商店签到），
+        拦截旧 _dt_progress_stop 局部早停，并在任意子项失败或仅局部 progress 时诚实报未完成。"""
+        from server import completion
+        import time as _time
+
+        def _make_dt_cfg(*, guild_donate=False, all_off=False):
+            saves = []
+            cfg = types.SimpleNamespace(
+                save=lambda: saves.append("save"),
+                daily_trifles=types.SimpleNamespace(
+                    trifles_config=types.SimpleNamespace(
+                        one_summon=not all_off,
+                        courtyard_affairs=not all_off,
+                        pickup_email=not all_off,
+                        luck_msg=not all_off,
+                        store_sign=not all_off,
+                        buy_sushi_count=-1,
+                    ),
+                    guild_donate=types.SimpleNamespace(enable=guild_donate and not all_off),
+                    done_record=types.SimpleNamespace(
+                        courtyard_affairs_dt=None,
+                        pickup_email_dt=None,
+                        summon_dt=None,
+                        guild_donate_dt=None,
+                        luck_msg_dt=None,
+                        store_sign_dt=None,
+                        sushi_dt=None,
+                        guild_donate_finish=False,
+                    ),
+                ),
+            )
+            return cfg, saves
+
+        def _make_dt_env(cfg, *, fail_section=None):
+            calls = []
+            events = []
+            state_box = {"page": "page_main"}
+            vis = {"I_CHECK_MAIN"}
+            rules = {
+                n: types.SimpleNamespace(name=n, roi_front=[10, 10, 30, 30], roi_back=[10, 10, 30, 30], match=lambda *a: True)
+                for n in ("I_CHECK_MAIN", "I_UI_BACK_YELLOW", "I_UI_BACK_RED")
+            }
+
+            class FakeDTRunner:
+                def __init__(self):
+                    self.config = cfg
+                    self.device = types.SimpleNamespace(
+                        image=None,
+                        click_record_clear=lambda: None,
+                        stuck_record_clear=lambda: None,
+                    )
+                    for k, v in rules.items():
+                        setattr(self, k, v)
+
+                def appear(self, rule):
+                    return getattr(rule, "name", None) in vis
+
+                def screenshot(self):
+                    return None
+
+                def goto_page(self, target, **kw):
+                    tname = getattr(target, "name", str(target))
+                    calls.append(f"goto:{tname}")
+                    if "main" in tname:
+                        state_box["page"] = "page_main"
+                        vis.clear(); vis.add("I_CHECK_MAIN")
+
+                def _run(self, name):
+                    calls.append(name)
+                    if fail_section == name:
+                        raise RuntimeError(f"boom:{name}")
+
+                def run_one_summon(self): self._run("one_summon")
+                def run_courtyard_affairs(self): self._run("courtyard_affairs")
+                def run_pickup_email(self): self._run("pickup_email")
+                def run_guild_donate(self): self._run("guild_donate")
+                def run_luck_msg(self): self._run("luck_msg")
+                def run_store(self): self._run("store")
+
+            runner = FakeDTRunner()
+            live = types.SimpleNamespace(
+                runner=runner,
+                stats={},
+                _click_cooldown={},
+                _resolve_rule=lambda nm: getattr(runner, nm, None) or rules.get(nm),
+                _label_likely_executable=lambda lab: True,
+                _identify_page=lambda settled=False: state_box["page"],
+                _dt_progress_stop=lambda pg: "progress",
+                _queue_progress_stop=lambda pg: None,
+                _dt_hard_enter_courtyard=lambda: True,
+            )
+            pol = teacher_student.HybridTeacherPolicy(
+                "DailyTrifles",
+                base_model=types.SimpleNamespace(
+                    predict_with_backoff=lambda s, thr: (None, 0.0, "abstain"),
+                    predict_topk=lambda s, k=5: [],
+                    predict_one=lambda s: (None, 0.0),
+                ),
+                llm_callable=lambda msgs: ('{"selected":"click:I_UI_BACK_RED"}', {}),
+                enable_archive=False,
+                sink=events.append,
+            )
+            pol.bind_live_runner(live)
+            return pol, live, calls, events
+
+        # 1) 全启用子项成功 -> 不执行未启用的 guild_donate，拦截旧 _dt_progress_stop，返庭院并签发 task_completed=True
+        cfg_a, saves_a = _make_dt_cfg(guild_donate=False, all_off=False)
+        pol_a, live_a, calls_a, _ = _make_dt_env(cfg_a)
+        self.assertIsNone(live_a._dt_progress_stop("page_main"))
+        self.assertFalse(live_a._dt_hard_enter_courtyard())
+        res_a = pol_a.predict_with_backoff(Pair("DailyTrifles", "page_main", None, 0, True, "click", None, 0, 0))
+        self.assertEqual(res_a[2], "cooldown_exhausted")
+        self.assertEqual(
+            [c for c in calls_a if not c.startswith("goto:")],
+            ["one_summon", "courtyard_affairs", "pickup_email", "luck_msg", "store"],
+        )
+        self.assertNotIn("guild_donate", calls_a)
+        self.assertGreaterEqual(len(saves_a), 5)
+        stop_a = live_a._queue_progress_stop("page_main")
+        self.assertEqual(stop_a, "daily_trifles_completed")
+        self.assertTrue(live_a.stats.get("task_completed"))
+        self.assertEqual(live_a.stats.get("dt_failed_count"), 0)
+
+        # 2) 某子项失败（如 store 失败）-> 其他子项继续执行，但终态报 daily_trifles_incomplete 且 task_completed=False
+        cfg_b, _ = _make_dt_cfg(guild_donate=False, all_off=False)
+        pol_b, live_b, calls_b, _ = _make_dt_env(cfg_b, fail_section="store")
+        pol_b.predict_with_backoff(Pair("DailyTrifles", "page_main", None, 0, True, "click", None, 0, 0))
+        self.assertIn("luck_msg", calls_b)
+        stop_b = live_b._queue_progress_stop("page_main")
+        self.assertEqual(stop_b, "daily_trifles_incomplete")
+        self.assertFalse(live_b.stats.get("task_completed"))
+        self.assertEqual(live_b.stats.get("dt_failed_count"), 1)
+        self.assertFalse(getattr(live_b, "_dt_courtyard_done", False))
+
+        # 3) 全部子项关闭 -> 直接返回 nothing_to_do 且不执行任何子项
+        cfg_c, _ = _make_dt_cfg(all_off=True)
+        pol_c, live_c, calls_c, _ = _make_dt_env(cfg_c)
+        pol_c.predict_with_backoff(Pair("DailyTrifles", "page_main", None, 0, True, "click", None, 0, 0))
+        self.assertEqual(calls_c, [])
+        stop_c = live_c._queue_progress_stop("page_main")
+        self.assertEqual(stop_c, "nothing_to_do")
+        self.assertTrue(live_c.stats.get("task_completed"))
+
+        # 4) completion.verify_record: 拒绝 progress / daily_trifles_incomplete，放行 daily_trifles_completed
+        now_ts = _time.time()
+        prog_stats = {"reason": "progress", "dt_done": 4, "courtyard_verified": True, "task_completed": False}
+        prog_rec = {
+            "id": "dt_prog",
+            "task": "DailyTrifles",
+            "config": "tomoe2",
+            "mode": "model",
+            "status": "done",
+            "started": now_ts - 30,
+            "finished": now_ts - 1,
+            "worker_alive": False,
+            "stats": prog_stats,
+            "events": [
+                {"type": "start", "run_id": "dt_prog", "task": "DailyTrifles", "config": "tomoe2", "ts": now_ts - 29},
+                {"type": "done", "terminal": True, "run_id": "dt_prog", "task": "DailyTrifles", "config": "tomoe2", "ts": now_ts - 1, "stats": prog_stats},
+            ],
+        }
+        v_prog = completion.verify_record(prog_rec, expected_id="dt_prog", expected_task="DailyTrifles", expected_config="tomoe2", now=now_ts)
+        self.assertEqual(v_prog["state"], "needs_verification")
+        self.assertIn("局部进展", v_prog["reason"])
+
+        ok_stats = {
+            "reason": "daily_trifles_completed",
+            "dt_enabled_count": 5,
+            "dt_completed_count": 5,
+            "dt_failed_count": 0,
+            "courtyard_verified": True,
+            "task_completed": True,
+        }
+        ok_rec = {
+            "id": "dt_ok",
+            "task": "DailyTrifles",
+            "config": "tomoe2",
+            "mode": "model",
+            "status": "done",
+            "started": now_ts - 30,
+            "finished": now_ts - 1,
+            "worker_alive": False,
+            "stats": ok_stats,
+            "events": [
+                {"type": "start", "run_id": "dt_ok", "task": "DailyTrifles", "config": "tomoe2", "ts": now_ts - 29},
+                {"type": "action", "run_id": "dt_ok", "task": "DailyTrifles", "config": "tomoe2", "ts": now_ts - 2, "page": "page_main"},
+                {"type": "done", "terminal": True, "run_id": "dt_ok", "task": "DailyTrifles", "config": "tomoe2", "ts": now_ts - 1, "stats": ok_stats},
+            ],
+        }
+        v_ok = completion.verify_record(ok_rec, expected_id="dt_ok", expected_task="DailyTrifles", expected_config="tomoe2", now=now_ts)
+        self.assertEqual(v_ok["state"], "completed")
+
+    def test_daily_trifles_courtyard_affairs_handles_confirm_and_already_clear(self):
+        """验证 OAS run_courtyard_affairs 在一键完成已清空时不抛错，且支持 I_UI_CONFIRM_YES 确认弹窗。"""
+        import sys
+        oas_root = str(Path(r"F:\tomoe-ai\oas_embedded"))
+        if oas_root not in sys.path:
+            sys.path.insert(0, oas_root)
+        from tasks.DailyTrifles import script_task as dt_mod
+        from unittest import mock
+
+        class FakeCourtyardTask:
+            I_ENTER_COURTYARD_AFFAIRS = "enter"
+            I_CHECK_IN_DAILY = "in_daily"
+            I_ENTER_DAILY = "enter_daily"
+            I_ONE_COMPLETE = "one_complete"
+            I_UI_CONFIRM_YES = "confirm_yes"
+            I_UI_CONFIRM = "confirm"
+            I_CHECK_COURTYARD_AFFAIRS = "check_ca"
+
+            def __init__(self, has_one_complete=True, needs_confirm=True):
+                self.has_one_complete = has_one_complete
+                self.needs_confirm = needs_confirm
+                self.clicked = []
+                self.pages = []
+                self.saved = 0
+                self.device = types.SimpleNamespace(image="fake_img")
+                self.config = types.SimpleNamespace(
+                    save=lambda: setattr(self, "saved", self.saved + 1),
+                    daily_trifles=types.SimpleNamespace(
+                        done_record=types.SimpleNamespace(courtyard_affairs_dt=None)
+                    ),
+                )
+
+            def goto_page(self, p):
+                self.pages.append(getattr(p, "name", str(p)))
+
+            def screenshot(self):
+                return None
+
+            def appear(self, target, interval=0):
+                if target == self.I_ENTER_COURTYARD_AFFAIRS:
+                    return True
+                if target == self.I_CHECK_IN_DAILY:
+                    return True
+                return False
+
+            def appear_then_click(self, target, interval=0):
+                if target == self.I_ONE_COMPLETE and self.has_one_complete and "one_complete" not in self.clicked:
+                    self.clicked.append("one_complete")
+                    return True
+                if target == self.I_UI_CONFIRM_YES and self.needs_confirm and "one_complete" in self.clicked and "confirm_yes" not in self.clicked:
+                    self.clicked.append("confirm_yes")
+                    return True
+                return False
+
+            def ui_reward_appear_click(self):
+                return False
+
+        # Case 1: 一键完成已清空（无 I_ONE_COMPLETE）-> 不报错并安全回到 page_main
+        t_empty = FakeCourtyardTask(has_one_complete=False, needs_confirm=False)
+        with mock.patch.object(dt_mod, "Timer", side_effect=lambda sec: types.SimpleNamespace(
+            _n=0,
+            start=lambda: types.SimpleNamespace(
+                _calls=[0],
+                reached=lambda self_or_none=None: False,
+                reset=lambda: None,
+            ),
+        )):
+            # Use a simple countdown timer mock
+            class _CountdownTimer:
+                def __init__(self, limit):
+                    self.n = 0
+                    self.limit = 2
+                def start(self):
+                    return self
+                def reset(self):
+                    self.n = 0
+                def reached(self):
+                    self.n += 1
+                    return self.n > self.limit
+
+            with mock.patch.object(dt_mod, "Timer", _CountdownTimer):
+                dt_mod.ScriptTask.run_courtyard_affairs(t_empty)
+        self.assertEqual(t_empty.clicked, [])
+        self.assertGreaterEqual(len(t_empty.pages), 3)  # page_main -> page_courtyard_affairs -> page_main
+
+        # Case 2: 一键完成 -> 弹出 I_UI_CONFIRM_YES -> 点击确认 -> close_courtyard_claim_popups -> 保存 courtyard_affairs_dt
+        t_ok = FakeCourtyardTask(has_one_complete=True, needs_confirm=True)
+        class _CountdownTimer2:
+            def __init__(self, limit):
+                self.n = 0
+            def start(self):
+                return self
+            def reset(self):
+                self.n = 0
+            def reached(self):
+                self.n += 1
+                return self.n > 3
+
+        with mock.patch.object(dt_mod, "Timer", _CountdownTimer2), \
+             mock.patch.object(dt_mod, "courtyard_claim_popup", return_value=None), \
+             mock.patch.object(dt_mod, "courtyard_claim_succeeded", return_value=True), \
+             mock.patch.object(dt_mod, "close_courtyard_claim_popups", side_effect=lambda task, on_success=None: on_success()):
+            dt_mod.ScriptTask.run_courtyard_affairs(t_ok)
+        self.assertEqual(t_ok.clicked, ["one_complete", "confirm_yes"])
+        self.assertIsNotNone(t_ok.config.daily_trifles.done_record.courtyard_affairs_dt)
+        self.assertGreaterEqual(t_ok.saved, 1)
+
+    def test_hero_test_multi_battle_loop_and_guards(self):
+        """英杰试炼按 limit_count 连打、PVE 祝福选卡、防 I_REAL_MONEY 误退、门票耗尽/满级收尾与防切错副本。"""
+        import numpy as np
+
+        fake_base = types.SimpleNamespace(
+            predict_with_backoff=lambda s, t: (None, 0.0, "abstain"),
+            predict_one=lambda s: (None, 0.0),
+        )
+
+        def _make_ht(
+            *,
+            layer: str = "梦虚秘境",
+            skill_mode: str = "PVE",
+            limit_count: int = 3,
+            lock_team_enable=None,
+            card_ocr=(5, 0, 5),
+            plus_ocr="0",
+            real_img: bool = True,
+        ):
+            visible: set[str] = set()
+            card_state = {"cu": card_ocr, "plus": plus_ocr}
+            events: list[dict] = []
+
+            def _appear(rule, threshold=None):
+                return getattr(rule, "name", "") in visible
+
+            cfg = types.SimpleNamespace(
+                hero_test=types.SimpleNamespace(
+                    herotest=types.SimpleNamespace(
+                        layer=layer,
+                        skill_mode=skill_mode,
+                        limit_count=limit_count,
+                        limit_time="00:30:00",
+                    ),
+                    general_battle=types.SimpleNamespace(
+                        lock_team_enable=lock_team_enable,
+                    ),
+                )
+            )
+            img = np.zeros((720, 1280, 3), dtype=np.uint8) if real_img else None
+            runner = types.SimpleNamespace(
+                config=cfg,
+                device=types.SimpleNamespace(image=img, click_record_clear=lambda: None),
+                appear=_appear,
+                screenshot=lambda: None,
+                C_SWITCH_HERO_BTN=types.SimpleNamespace(name="C_SWITCH_HERO_BTN"),
+                O_ART_WAR_CARD=types.SimpleNamespace(ocr=lambda _im: card_state["cu"]),
+                O_ART_WAR_CARD_PLUS=types.SimpleNamespace(ocr=lambda _im: card_state["plus"]),
+            )
+            for nm in (
+                "I_MAIN_GOTO_EXPLORATION", "I_EXPLORATION_GOTO_HERO_TEST",
+                "I_CHECK_HERO_TEST", "I_CHECK_HERO1", "I_CHECK_HERO2",
+                "I_SWITCH_HERO1", "I_SWITCH_HERO2",
+                "I_GBB", "I_BCMJ", "I_ENTER_CCSL", "I_ENTER_MXMJ",
+                "I_CHECK_HERO1_EXP", "I_CHECK_HERO1_SKILL",
+                "I_CHECK_HERO2_EXP", "I_CHECK_HERO2_SKILL",
+                "I_BATTLE", "I_BCMJ_BATTLE",
+                "I_LOCK", "I_UNLOCK", "I_BCMJ_LOCK", "I_BCMJ_UNLOCK",
+                "I_START_CHALLENGE", "I_BCMJ_RESET_CONFIRM", "I_REAL_MONEY",
+                "I_HERO_EXP_MAX", "I_BCMJ_SKILL_ADD_CONFIRM", "I_BCMJ_WIN",
+                "I_HERO2_SKILL1", "I_HERO2_SKILL7", "I_BCMJ_SKILL_ADD1",
+                "I_RED_CLOSE", "I_UI_BACK_RED", "I_UI_CANCEL", "I_WT_TF_GOTO_MAIN",
+                "I_BATTLE_INFO", "I_WIN", "I_UI_REWARD", "I_CHECK_MAIN",
+            ):
+                setattr(runner, nm, types.SimpleNamespace(name=nm, match=lambda _im=None: True))
+
+            live = types.SimpleNamespace(
+                runner=runner,
+                stats={},
+                _click_cooldown={},
+                _resolve_rule=lambda nm: getattr(runner, nm, None),
+                _emit=lambda **kw: events.append(kw),
+                _identify_page=lambda settled=False: (
+                    "page_main" if "I_CHECK_MAIN" in visible else None
+                ),
+            )
+            pol = teacher_student.HybridTeacherPolicy(
+                "HeroTest",
+                base_model=fake_base,
+                llm_callable=lambda msgs: ('{"selected":null}', {}),
+                enable_archive=False,
+            )
+            pol.bind_live_runner(live)
+            pol._ht_real_money_ocr = types.SimpleNamespace(detect_and_ocr=lambda _im, logDisplay=False: [])
+            pol._hero_start_ocr = types.SimpleNamespace(ocr=lambda _im: "")
+            pol._ht_bless_header_ocr = types.SimpleNamespace(ocr=lambda _im: "")
+            return pol, live, visible, card_state, events
+
+        # 1) 梦虚秘境多场闭环（limit_count=3）：切换英杰(不误点鬼兵演武) -> 锁阵容 ->
+        #    第1场(含透底page_hero_mode祝福弹窗按PVE选I_HERO2_SKILL1) -> 回到挑战入口继续第2场(不早退!) ->
+        #    重置确认 -> 第3场 -> 达上限回庭院签发 task_completed=True
+        pol, live, visible, card_state, events = _make_ht(
+            layer="梦虚秘境", skill_mode="PVE", limit_count=3, lock_team_enable=True,
+        )
+        # 在英杰试炼页但当前是源赖光（I_GBB 可见、I_ENTER_MXMJ 不可见）：必须点切换英杰，绝不误点 I_GBB
+        visible.update({"I_CHECK_HERO_TEST", "I_CHECK_HERO1", "I_GBB"})
+        self.assertEqual(pol.predict_with_backoff(Pair("HeroTest", "page_hero_test", None, 0, True, "click", None, 0, 0))[0], "click:C_SWITCH_HERO_BTN")
+        visible.clear()
+        visible.add("I_SWITCH_HERO2")
+        self.assertEqual(pol.predict_with_backoff(Pair("HeroTest", None, None, 0, True, "click", None, 0, 0))[0], "click:I_SWITCH_HERO2")
+        visible.clear()
+        visible.update({"I_CHECK_HERO_TEST", "I_CHECK_HERO2", "I_ENTER_MXMJ"})
+        self.assertEqual(pol.predict_with_backoff(Pair("HeroTest", "page_hero_test", None, 0, True, "click", None, 0, 0))[0], "click:I_ENTER_MXMJ")
+
+        # 进入梦虚秘境模式页：即使 I_REAL_MONEY 误匹配（无购买弹窗文本且未点挑战），也绝不误退！先锁阵容再开打
+        visible.clear()
+        visible.update({"I_CHECK_HERO2_SKILL", "I_BCMJ_BATTLE", "I_BCMJ_UNLOCK", "I_REAL_MONEY"})
+        self.assertEqual(pol.predict_with_backoff(Pair("HeroTest", "page_hero_mode", None, 0, True, "click", None, 0, 0))[0], "click:I_BCMJ_UNLOCK")
+        visible.discard("I_BCMJ_UNLOCK")
+        visible.add("I_BCMJ_LOCK")
+        self.assertEqual(pol.predict_with_backoff(Pair("HeroTest", "page_hero_mode", None, 0, True, "click", None, 0, 0))[0], "click:I_BCMJ_BATTLE")
+
+        # 第1场战斗结算 -> 祝福弹窗（即使底层透出 page_hero_mode，也先按 PVE 选 I_HERO2_SKILL1 再点确定）
+        pol._note_battle_settlement_outcome("win")
+        visible.clear()
+        visible.update({"I_BCMJ_SKILL_ADD_CONFIRM", "I_HERO2_SKILL1", "I_CHECK_HERO2_SKILL"})
+        self.assertEqual(pol.predict_with_backoff(Pair("HeroTest", "page_hero_mode", None, 0, True, "click", None, 0, 0))[0], "click:I_HERO2_SKILL1")
+        self.assertEqual(pol.predict_with_backoff(Pair("HeroTest", "page_hero_mode", None, 0, True, "click", None, 0, 0))[0], "click:I_BCMJ_SKILL_ADD_CONFIRM")
+
+        # 落回梦虚秘境挑战入口：绝不因单场 battle_settled 提前退回庭院，必须继续点 I_BCMJ_BATTLE 打第2场！
+        visible.clear()
+        visible.update({"I_CHECK_HERO2_SKILL", "I_BCMJ_BATTLE", "I_BCMJ_LOCK", "I_WT_TF_GOTO_MAIN"})
+        self.assertIsNone(pol._intercept_progress_stop("_queue_progress_stop", lambda _p: None, "page_hero_mode"))
+        self.assertEqual(pol.predict_with_backoff(Pair("HeroTest", "page_hero_mode", None, 0, True, "click", None, 0, 0))[0], "click:I_BCMJ_BATTLE")
+        self.assertEqual(pol._ht_battles_fought, 1)
+        self.assertFalse(pol._cr.pending)
+
+        # 第2场结算后出现「确认重置」弹窗 -> 点重置 -> 再点挑战打第3场
+        pol._note_battle_settlement_outcome("win")
+        visible.clear()
+        visible.update({"I_CHECK_HERO2_SKILL", "I_BCMJ_RESET_CONFIRM", "I_BCMJ_BATTLE", "I_BCMJ_LOCK"})
+        self.assertEqual(pol.predict_with_backoff(Pair("HeroTest", "page_hero_mode", None, 0, True, "click", None, 0, 0))[0], "click:I_BCMJ_RESET_CONFIRM")
+        self.assertEqual(pol._ht_battles_fought, 2)
+        visible.discard("I_BCMJ_RESET_CONFIRM")
+        self.assertEqual(pol.predict_with_backoff(Pair("HeroTest", "page_hero_mode", None, 0, True, "click", None, 0, 0))[0], "click:I_BCMJ_BATTLE")
+
+        # 第3场结算落回挑战入口 -> 达到 limit_count=3 -> 启动回庭院并完成验收
+        pol._note_battle_settlement_outcome("win")
+        visible.clear()
+        visible.update({"I_CHECK_HERO2_SKILL", "I_BCMJ_BATTLE", "I_WT_TF_GOTO_MAIN"})
+        self.assertEqual(pol.predict_with_backoff(Pair("HeroTest", "page_hero_mode", None, 0, True, "click", None, 0, 0))[0], "click:I_WT_TF_GOTO_MAIN")
+        self.assertTrue(pol._cr.pending)
+        self.assertEqual(pol._cr.trigger_reason, "hero_test_limit_reached")
+        visible.clear()
+        visible.add("I_CHECK_MAIN")
+        done_r = pol._intercept_progress_stop("_queue_progress_stop", lambda _p: None, "page_main")
+        self.assertEqual(done_r, "hero_test_limit_reached")
+        self.assertTrue(live.stats.get("task_completed"))
+        self.assertEqual(live.stats.get("hero_test_battles_fought"), 3)
+        self.assertEqual(live.stats.get("hero_test_battles_won"), 3)
+        self.assertEqual(live.stats.get("hero_test_battles_settled"), 3)
+
+        # 2) 门票耗尽检查：普通票 0/10 但机密票 >= 1 时继续开打；两者皆 0 时双帧复核后安全返庭院
+        pol2, live2, vis2, card2, _ = _make_ht(
+            layer="梦虚秘境", limit_count=10, card_ocr=(0, 10, 10), plus_ocr="2",
+        )
+        vis2.update({"I_CHECK_HERO2_SKILL", "I_BCMJ_BATTLE", "I_WT_TF_GOTO_MAIN"})
+        self.assertEqual(pol2.predict_with_backoff(Pair("HeroTest", "page_hero_mode", None, 0, True, "click", None, 0, 0))[0], "click:I_BCMJ_BATTLE")
+        pol2._note_battle_settlement_outcome("win")
+        card2["plus"] = "0"
+        self.assertEqual(pol2.predict_with_backoff(Pair("HeroTest", "page_hero_mode", None, 0, True, "click", None, 0, 0))[0], "click:I_WT_TF_GOTO_MAIN")
+        self.assertEqual(pol2._cr.trigger_reason, "hero_test_tickets_exhausted")
+
+        # 3) 点击挑战后弹出真钱购买弹窗（I_REAL_MONEY + I_RED_CLOSE）：先关弹窗再安全返庭院
+        pol3, live3, vis3, _, _ = _make_ht(layer="梦虚秘境", limit_count=10, card_ocr=(0, 0, 0), plus_ocr="")
+        vis3.update({"I_CHECK_HERO2_SKILL", "I_BCMJ_BATTLE", "I_WT_TF_GOTO_MAIN"})
+        self.assertEqual(pol3.predict_with_backoff(Pair("HeroTest", "page_hero_mode", None, 0, True, "click", None, 0, 0))[0], "click:I_BCMJ_BATTLE")
+        vis3.update({"I_REAL_MONEY", "I_RED_CLOSE"})
+        self.assertEqual(pol3.predict_with_backoff(Pair("HeroTest", "page_hero_mode", None, 0, True, "click", None, 0, 0))[0], "click:I_RED_CLOSE")
+        self.assertEqual(pol3._cr.trigger_reason, "ticket_exhausted")
+
+        # 4) 传承试炼满级（I_HERO_EXP_MAX）：安全返庭院
+        pol4, live4, vis4, _, _ = _make_ht(layer="传承试炼", limit_count=10)
+        vis4.update({"I_CHECK_HERO2_EXP", "I_BATTLE", "I_HERO_EXP_MAX", "I_WT_TF_GOTO_MAIN"})
+        self.assertEqual(pol4.predict_with_backoff(Pair("HeroTest", "page_hero_mode", None, 0, True, "click", None, 0, 0))[0], "click:I_WT_TF_GOTO_MAIN")
+        self.assertEqual(pol4._cr.trigger_reason, "hero_test_level_max")
+
+    def test_dec05_failed_tasks_regressions_wanted_draft_settings_mail(self):
+        """复现 2026-12-05 实机失败任务修复：
+        1) WantedQuests 6b8a1e56：新版悬赏详情页 OCR 解析「前往」路由并避免误点 I_WT_TF_GOTO_MAIN；
+        2) DraftDuel f7854759：未进协同大厅前被外来战斗（残留年兽）拉战绝不误置 _dd_combat_entered；
+        3) 跨任务 25036501：任意非 DraftDuel 任务遇到残留「确认退出协同对弈? -> 暂离」弹窗立刻点暂离脱困；
+        4) RealmRaid d7223fc9：庭院叠加设置弹窗（I_UI_BACK_RED 可见且未确认庭院）返庭院时优先关红叉；
+        5) DailyTrifles 078aef6c：邮箱无红点时在确认庭院上直点右上信封打开并验证清空。
+        """
+        # 1) WantedQuests 新版详情页（真实截图 6b8a1e56）
+        shot_wq = WORKSPACE / "data" / "model-runs" / "6b8a1e56" / "cleanup" / "frame_01.png"
+        if shot_wq.is_file():
+            import cv2
+            img_wq = cv2.cvtColor(cv2.imread(str(shot_wq)), cv2.COLOR_BGR2RGB)
+            vis_wq = {"I_UI_BACK_RED", "I_WT_TF_GOTO_MAIN"}
+            rules_wq = {
+                n: types.SimpleNamespace(name=n, roi_front=[0, 0, 10, 10], roi_back=[0, 0, 10, 10], match=lambda *a: True)
+                for n in ("I_UI_BACK_RED", "I_WT_TF_GOTO_MAIN", "I_TRACE_TRUE", "I_TRACE_FALSE", "I_GOTO_1", "I_GOTO_2", "I_GOTO_3", "I_GOTO_4")
+            }
+
+            class FakeWqDetailRunner:
+                def __init__(self):
+                    for k, v in rules_wq.items():
+                        setattr(self, k, v)
+                    self.device = types.SimpleNamespace(image=img_wq, image_frame_id=1, click_record_clear=lambda: None)
+                    self.O_WQ_NUMBER = types.SimpleNamespace(ocr=lambda _im: 1974)
+                    self.config = types.SimpleNamespace(
+                        wanted_quests=types.SimpleNamespace(
+                            wanted_quests_config=types.SimpleNamespace(
+                                battle_priority="挑战 > 秘闻 > 探索",
+                                unwanted_boss_names="酒吞童子",
+                            )
+                        )
+                    )
+
+                def appear(self, rule):
+                    return getattr(rule, "name", None) in vis_wq
+
+                def screenshot(self):
+                    return self.device.image
+
+            r_wq = FakeWqDetailRunner()
+            live_wq = types.SimpleNamespace(
+                runner=r_wq,
+                stats={},
+                _click_cooldown={},
+                _resolve_rule=lambda nm: getattr(r_wq, nm, None) or rules_wq.get(nm),
+                _label_likely_executable=lambda lab: True,
+                _identify_page=lambda settled=False: "page_wanted",
+                _queue_progress_stop=lambda pg: None,
+            )
+            pol_wq = teacher_student.HybridTeacherPolicy(
+                "WantedQuests",
+                base_model=types.SimpleNamespace(
+                    predict_with_backoff=lambda s, thr: (None, 0.0, "abstain"),
+                    predict_topk=lambda s, k=5: [],
+                    predict_one=lambda s: (None, 0.0),
+                ),
+                llm_callable=lambda msgs: ('{"selected":null}', {}),
+                enable_archive=False,
+            )
+            pol_wq.bind_live_runner(live_wq)
+            pol_wq._wq_need_num = 7
+            # 识别为 page_wanted_detail 而非主面板
+            self.assertEqual(live_wq._identify_page(settled=True), "page_wanted_detail")
+            self.assertFalse(pol_wq._wq_analyze_panel(r_wq)["is_panel"])
+            # 选中第一行「式神碎片 第九章(数量:14)」-> 归一化为「挑战」并点击 C_WQ_GOTO_OCR
+            act_wq = pol_wq.predict_with_backoff(Pair("WantedQuests", "page_wanted_detail", None, 0, True, "click", None, 0, 0))
+            self.assertEqual(act_wq[0], "click:C_WQ_GOTO_OCR")
+            self.assertEqual(pol_wq._wq_current_route_type, "挑战")
+            self.assertEqual(pol_wq._wq_current_monster, "山兔")
+            # 返庭院时在 page_wanted / page_wanted_detail 优先点 I_UI_BACK_RED，绝不点 I_WT_TF_GOTO_MAIN
+            pol_wq._latch_generic_courtyard_return("page_wanted", "wanted_unfinished")
+            cr_wq = pol_wq._drive_generic_courtyard_return("page_wanted", last_changed=True)
+            self.assertEqual(cr_wq[0], "click:I_UI_BACK_RED")
+
+        # 2) DraftDuel 未进大厅前被外来战斗（如残留年兽）拉战，绝不误置 _dd_combat_entered 导致进厅秒退
+        vis_dd = {"I_BATTLE_INFO"}
+        rules_dd = {
+            n: types.SimpleNamespace(name=n, roi_front=[0, 0, 10, 10], roi_back=[0, 0, 10, 10], match=lambda *a: True)
+            for n in ("I_BATTLE_INFO", "I_DRAFT_NOT_OPEN", "I_LOBBY_BATTLE", "I_CHECK_MAIN", "I_MAIN_GOTO_TOWN")
+        }
+
+        class FakeDdAlienRunner:
+            def __init__(self):
+                for k, v in rules_dd.items():
+                    setattr(self, k, v)
+                self.device = types.SimpleNamespace(image=None, click_record_clear=lambda: None)
+
+            def appear(self, rule):
+                return getattr(rule, "name", None) in vis_dd
+
+        r_dd = FakeDdAlienRunner()
+        live_dd = types.SimpleNamespace(
+            runner=r_dd,
+            stats={},
+            _click_cooldown={},
+            _resolve_rule=lambda nm: getattr(r_dd, nm, None) or rules_dd.get(nm),
+            _label_likely_executable=lambda lab: True,
+            _identify_page=lambda settled=False: "page_draft_duel",
+            _queue_progress_stop=lambda pg: None,
+        )
+        pol_dd = teacher_student.HybridTeacherPolicy(
+            "DraftDuel",
+            base_model=types.SimpleNamespace(
+                predict_with_backoff=lambda s, thr: (None, 0.0, "abstain"),
+                predict_topk=lambda s, k=5: [],
+                predict_one=lambda s: (None, 0.0),
+            ),
+            llm_callable=lambda msgs: ('{"selected":null}', {}),
+            enable_archive=False,
+        )
+        pol_dd.bind_live_runner(live_dd)
+        pol_dd._is_draft_duel_open_window = lambda now=None: True
+        pol_dd._handle_battle_phase("page_battle")
+        self.assertFalse(getattr(pol_dd, "_dd_combat_entered", False))
+        vis_dd.clear()
+        vis_dd.update({"I_DRAFT_NOT_OPEN", "I_LOBBY_BATTLE"})
+        act_dd = pol_dd.predict_with_backoff(Pair("DraftDuel", "page_draft_duel", None, 0, True, "click", None, 0, 0))
+        self.assertEqual(act_dd[0], "click:I_LOBBY_BATTLE")
+        self.assertFalse(pol_dd._cr.pending)
+
+        # 3) 跨任务遇到残留「确认退出协同对弈? -> 暂离」弹窗（25036501）：立刻点 I_DRAFT_TEMP_LEAVE 脱困
+        vis_ku = {"I_DRAFT_TEMP_LEAVE", "I_WT_TF_GOTO_MAIN", "I_UI_BACK_YELLOW"}
+        rules_ku = {
+            n: types.SimpleNamespace(name=n, roi_front=[0, 0, 10, 10], roi_back=[0, 0, 10, 10], match=lambda *a: True)
+            for n in vis_ku
+        }
+        r_ku = types.SimpleNamespace(
+            device=types.SimpleNamespace(image=None, click_record_clear=lambda: None),
+            appear=lambda rule: getattr(rule, "name", None) in vis_ku,
+            **rules_ku,
+        )
+        live_ku = types.SimpleNamespace(
+            runner=r_ku,
+            stats={},
+            _click_cooldown={},
+            _resolve_rule=lambda nm: getattr(r_ku, nm, None) or rules_ku.get(nm),
+            _label_likely_executable=lambda lab: True,
+            _identify_page=lambda settled=False: None,
+            _queue_progress_stop=lambda pg: None,
+        )
+        pol_ku = teacher_student.HybridTeacherPolicy(
+            "KekkaiUtilize",
+            base_model=types.SimpleNamespace(
+                predict_with_backoff=lambda s, thr: (None, 0.0, "abstain"),
+                predict_topk=lambda s, k=5: [],
+                predict_one=lambda s: (None, 0.0),
+            ),
+            llm_callable=lambda msgs: ('{"selected":null}', {}),
+            enable_archive=False,
+        )
+        pol_ku.bind_live_runner(live_ku)
+        act_ku = pol_ku.predict_with_backoff(Pair("KekkaiUtilize", None, None, 0, True, "click", None, 0, 0))
+        self.assertEqual(act_ku[0], "click:I_DRAFT_TEMP_LEAVE")
+
+        # 4) 庭院叠加设置弹窗（d7223fc9）：page_main 上 I_UI_BACK_RED 可见且未确认庭院时，返庭院优先点 I_UI_BACK_RED 关闭
+        vis_rr = {"I_UI_BACK_RED"}
+        rules_rr = {
+            n: types.SimpleNamespace(name=n, roi_front=[0, 0, 10, 10], roi_back=[0, 0, 10, 10], match=lambda *a: True)
+            for n in ("I_UI_BACK_RED", "I_CHECK_MAIN", "I_EXIT_ENSURE", "I_EXIT_ENSURE_NEW", "I_EXIT_DIALOG_NEW")
+        }
+        r_rr = types.SimpleNamespace(
+            device=types.SimpleNamespace(image=None, click_record_clear=lambda: None),
+            appear=lambda rule: getattr(rule, "name", None) in vis_rr,
+            **rules_rr,
+        )
+        live_rr = types.SimpleNamespace(
+            runner=r_rr,
+            stats={},
+            _click_cooldown={},
+            _resolve_rule=lambda nm: getattr(r_rr, nm, None) or rules_rr.get(nm),
+            _label_likely_executable=lambda lab: True,
+            _identify_page=lambda settled=False: "page_main",
+            _queue_progress_stop=lambda pg: None,
+        )
+        pol_rr = teacher_student.HybridTeacherPolicy(
+            "RealmRaid",
+            base_model=types.SimpleNamespace(
+                predict_with_backoff=lambda s, thr: (None, 0.0, "abstain"),
+                predict_topk=lambda s, k=5: [],
+                predict_one=lambda s: (None, 0.0),
+            ),
+            llm_callable=lambda msgs: ('{"selected":null}', {}),
+            enable_archive=False,
+        )
+        pol_rr.bind_live_runner(live_rr)
+        pol_rr._latch_generic_courtyard_return("page_main", "time_budget_courtyard_return")
+        cr_rr = pol_rr._drive_generic_courtyard_return("page_main", last_changed=True)
+        self.assertEqual(cr_rr[0], "click:I_UI_BACK_RED")
+
+        # 5) DailyTrifles 邮箱无红点时直点右上信封打开并完成清空验收（078aef6c）
+        from tasks.DailyTrifles.script_task import ScriptTask as _DTSt
+        from tasks.GameUi.page import page_main as _oas_pm
+
+        class FakeEmptyMailRunner:
+            I_HARVEST_MAIL = "mail_doll"
+            I_HARVEST_MAIL_COPY = "mail_doll2"
+            I_DT_HARVEST_MAIL_COPY2 = "mail_dot"
+            I_HARVEST_MAIL_ALL = "mail_all"
+            I_HARVEST_MAIL_CONFIRM = "mail_confirm"
+            I_READ_ALL_MAIL = "read_all"
+            I_UI_REWARD = "reward"
+
+            def __init__(self):
+                self.opened = False
+                self.clicked = []
+                self.device = types.SimpleNamespace(image=None, image_frame_id=0, _mail_preview_confirm_pending=None)
+                self.config = types.SimpleNamespace(
+                    daily_trifles=types.SimpleNamespace(
+                        done_record=types.SimpleNamespace(pickup_email_dt=None)
+                    )
+                )
+
+            def screenshot(self):
+                self.device.image_frame_id += 1
+                return None
+
+            def goto_page(self, pg):
+                return True
+
+            def get_current_page(self):
+                return _oas_pm if not self.opened else None
+
+            def appear(self, target, threshold=None):
+                if target == self.I_READ_ALL_MAIL:
+                    return self.opened
+                return False
+
+            def appear_then_click(self, target, action=None, interval=0):
+                if target == self.I_READ_ALL_MAIL and self.opened:
+                    self.clicked.append("read_all")
+                    return True
+                return False
+
+            def click(self, target, interval=0):
+                nm = getattr(target, "name", str(target))
+                self.clicked.append(nm)
+                if nm == "DT_MAIL_ENVELOPE_NO_DOT":
+                    self.opened = True
+                return True
+
+        import tasks.DailyTrifles.script_task as _dt_mod
+
+        class _FastTimer:
+            def __init__(self, limit):
+                self.limit = limit
+                self.ticks = 0
+
+            def start(self):
+                self.ticks = 0
+                return self
+
+            def reset(self):
+                self.ticks = 0
+                return self
+
+            def current(self):
+                self.ticks += 1
+                return float(self.ticks)
+
+            def reached(self):
+                self.ticks += 1
+                return self.ticks > self.limit
+
+        orig_timer = _dt_mod.Timer
+        _dt_mod.Timer = _FastTimer
+        try:
+            r_mail = FakeEmptyMailRunner()
+            _DTSt.run_pickup_email(r_mail)
+            self.assertIn("DT_MAIL_ENVELOPE_NO_DOT", r_mail.clicked)
+            self.assertIsNotNone(r_mail.config.daily_trifles.done_record.pickup_email_dt)
+        finally:
+            _dt_mod.Timer = orig_timer
 
 
 if __name__ == "__main__":

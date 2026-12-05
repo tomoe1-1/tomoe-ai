@@ -63,6 +63,14 @@ def run_isolated(rec, oas_repo, max_actions):
                 base_timeout = max(base_timeout, 900.0)
             if getattr(rec, 'task', None) == 'DraftDuel':
                 base_timeout = max(base_timeout, 1800.0)
+            if getattr(rec, 'task', None) == 'WeeklyPurchase':
+                base_timeout = max(base_timeout, 600.0)
+            if getattr(rec, 'task', None) == 'RyouToppa':
+                base_timeout = max(base_timeout, 720.0)
+            if getattr(rec, 'task', None) == 'HeroTest':
+                base_timeout = max(base_timeout, 1200.0)
+            if getattr(rec, 'task', None) == 'Nian':
+                base_timeout = max(base_timeout, 720.0)
             if chess_lineup is not None:
                 base_timeout = MATCH_TIME_LIMIT_S + 45
             env_timeout = os.environ.get("TOMOE_WORKER_TIMEOUT_S", "").strip()

@@ -145,7 +145,7 @@ class Session:
     """A session-level cadence that does not replace task-defined click intervals."""
     rounds_per_burst: tuple[int, int] = (18, 45)
     micro_pause: tuple[float, float] = (1.2, 4.0)
-    long_rest: tuple[float, float] = (12.0, 90.0)
+    long_rest: tuple[float, float] = (3.0, 8.0)
     fatigue_gain: float = .35
     rng: random.Random = field(default_factory=random.Random)
     _left: int = 0

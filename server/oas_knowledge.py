@@ -526,6 +526,18 @@ def oas_guide_summary(task: str, current_page: Optional[str] = None,
             "地域鬼王闭环要求：进入地域鬼王后打开筛选（热门/收藏）-> 选鬼王挑战 -> 准备页必须点击准备鼓（I_PREPARE_HIGHLIGHT）"
             " -> 等待战斗结束并完成结算领奖验收 -> 关闭鬼王详情（I_AB_CLOSE_RED） -> 从地域鬼王与探索逐级返回庭院（page_main），回到庭院后才算完成。"
         )
+    if task == "WeeklyPurchase":
+        lines.append(
+            "每周购买闭环要求：必须严格按当前用户 weekly_purchase 配置中明确启用的商店模块执行，"
+            "绝禁止进入未启用的商店（特别是千物宝箱 thousand_things.enable=关 时严禁进入珍旅居 page_travel / 千物宝库）；"
+            "目标商品已售罄或已买完时立即关闭弹窗并退出到庭院（page_main），全部已启用模块执行完毕且回到庭院后才算完成。"
+        )
+    if task == "HeroTest":
+        lines.append(
+            "英杰试炼闭环要求：按配置 herotest.layer（鬼兵演武/兵藏秘境/传承试炼/梦虚秘境）切换对应英杰并进入模式页，"
+            "按 limit_count、limit_time 与门票/满级状态连续挑战，战后祝福 4 选 1 弹窗先按 skill_mode 选卡再点确定，"
+            "绝不可打 1 场或在挑战入口未消耗次数前草率退出，满足收尾条件后安全返回庭院（page_main）。"
+        )
     lines.append("通用原则：遇准备页点准备鼓（I_PREPARE_HIGHLIGHT），遇结算/奖励页点继续领取，次数耗尽/已完成则安全返回庭院。")
 
     return {

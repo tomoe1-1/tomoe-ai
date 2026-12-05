@@ -1,0 +1,527 @@
+"""Scheduled training flywheel daemon for the End-to-End Visual + Liquid-CfC Policy.
+
+Periodically checks `data/e2e_trajectories/` for newly recorded real gameplay
+episodes, runs GPU training for the unified model + ready priority-task
+specialists (`DraftDuel`, `WantedQuests`, `KekkaiUtilize`), evaluates on strict
+episode-level holdouts, updates `models/e2e_policy/registry.json`, and writes
+live heartbeat/progress JSON read by `server/training_status.py` for the
+Tomoe Bot "自动学习" panel.
+
+Usage:
+    # Run as background scheduled flywheel (every 30 minutes):
+    pythonw.exe -B -m e2e_policy.flywheel --interval 1800 --epochs 25 --device cuda
+
+    # Run a single immediate cycle and exit:
+    python.exe -B -m e2e_policy.flywheel --once --force --epochs 20 --device cuda
+"""
+from __future__ import annotations
+
+import argparse
+import gc
+import hashlib
+import json
+import os
+import threading
+import time
+from datetime import datetime
+from pathlib import Path
+from typing import Optional
+
+from . import MODEL_ROOT, PRIORITY_TASKS, REGISTRY_PATH, TRAJECTORY_ROOT
+from .dataset import discover_episodes
+
+FLYWHEEL_STATUS_FILE = MODEL_ROOT / "flywheel_status.json"
+FLYWHEEL_STATE_FILE = MODEL_ROOT / "flywheel_state.json"
+FLYWHEEL_HISTORY_FILE = MODEL_ROOT / "flywheel_history.jsonl"
+FLYWHEEL_LOG_FILE = MODEL_ROOT / "flywheel.log"
+FLYWHEEL_LOCK_FILE = MODEL_ROOT / "flywheel.lock"
+FLYWHEEL_TRIGGER_FILE = MODEL_ROOT / "TRIGGER"
+FLYWHEEL_STOP_FILE = MODEL_ROOT / "STOP"
+
+DEFAULT_INTERVAL_S = 1800  # 30 minutes
+
+
+def _iso(ts: Optional[float]) -> Optional[str]:
+    return datetime.fromtimestamp(ts).isoformat(timespec="seconds") if ts else None
+
+
+def _atomic_write_json(path: Path, payload: dict) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_name(path.name + f".{os.getpid()}.tmp")
+    tmp.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
+    os.replace(tmp, path)
+
+
+def _load_json(path: Path, default=None):
+    try:
+        return json.loads(path.read_text(encoding="utf-8"))
+    except Exception:
+        return default
+
+
+def _log(msg: str, log_file: Path = FLYWHEEL_LOG_FILE) -> None:
+    line = f"{time.strftime('%Y-%m-%d %H:%M:%S')} | {msg}"
+    try:
+        log_file.parent.mkdir(parents=True, exist_ok=True)
+        with log_file.open("a", encoding="utf-8") as fh:
+            fh.write(line + "\n")
+    except Exception:
+        pass
+    try:
+        print(line, flush=True)
+    except Exception:
+        pass
+
+
+def scan_trajectory_inventory(root: Path = TRAJECTORY_ROOT) -> dict:
+    """Summarize all recorded episodes & compute a deterministic data fingerprint."""
+    episodes = discover_episodes([root], tasks=None, include_unchanged=False)
+    by_task: dict[str, dict] = {}
+    sig_parts: list[str] = []
+    total_steps = 0
+    live_steps = 0
+
+    for ep in episodes:
+        t = ep["task"]
+        n = len(ep["steps"])
+        total_steps += n
+        is_live = not ep["episode_id"].split("/", 1)[-1].startswith(("bootstrap", "vlm_"))
+        if is_live:
+            live_steps += n
+        info = by_task.setdefault(t, {"episodes": 0, "steps": 0, "live_episodes": 0, "live_steps": 0})
+        info["episodes"] += 1
+        info["steps"] += n
+        if is_live:
+            info["live_episodes"] += 1
+            info["live_steps"] += n
+        sig_parts.append(f"{ep['episode_id']}:{n}")
+
+    sig_parts.sort()
+    fingerprint = hashlib.sha1("|".join(sig_parts).encode("utf-8")).hexdigest()[:16]
+    return {
+        "fingerprint": fingerprint,
+        "total_episodes": len(episodes),
+        "total_steps": total_steps,
+        "live_steps": live_steps,
+        "tasks_count": len(by_task),
+        "by_task": by_task,
+    }
+
+
+def _pid_is_flywheel(pid: int) -> bool:
+    if not pid or pid <= 0:
+        return False
+    try:
+        import psutil
+
+        proc = psutil.Process(int(pid))
+        if not proc.is_running():
+            return False
+        name = (proc.name() or "").lower()
+        cmd = " ".join(proc.cmdline() or []).lower()
+        return name.startswith("python") and "e2e_policy.flywheel" in cmd
+    except Exception:
+        return False
+
+
+def acquire_lock(lock_file: Path = FLYWHEEL_LOCK_FILE) -> bool:
+    lock_file.parent.mkdir(parents=True, exist_ok=True)
+    if lock_file.is_file():
+        try:
+            old_pid = int(lock_file.read_text(encoding="utf-8").strip())
+            if old_pid != os.getpid() and _pid_is_flywheel(old_pid):
+                return False
+        except Exception:
+            pass
+    lock_file.write_text(str(os.getpid()), encoding="utf-8")
+    return True
+
+
+def release_lock(lock_file: Path = FLYWHEEL_LOCK_FILE) -> None:
+    try:
+        if lock_file.is_file() and lock_file.read_text(encoding="utf-8").strip() == str(os.getpid()):
+            lock_file.unlink()
+    except Exception:
+        pass
+
+
+class E2EFlywheel:
+    """Background scheduled trainer for the End-to-End Visual + Liquid-CfC policy."""
+
+    def __init__(
+        self,
+        *,
+        interval_s: int = DEFAULT_INTERVAL_S,
+        epochs: int = 25,
+        batch_size: int = 8,
+        seq_len: int = 8,
+        device_str: Optional[str] = None,
+        trajectory_root: Path = TRAJECTORY_ROOT,
+        model_root: Path = MODEL_ROOT,
+    ):
+        self.interval_s = max(60, int(interval_s))
+        self.epochs = max(1, int(epochs))
+        self.batch_size = max(1, int(batch_size))
+        self.seq_len = max(1, int(seq_len))
+        self.device_str = device_str
+        self.trajectory_root = Path(trajectory_root)
+        self.model_root = Path(model_root)
+        self.status_file = self.model_root / "flywheel_status.json"
+        self.state_file = self.model_root / "flywheel_state.json"
+        self.history_file = self.model_root / "flywheel_history.jsonl"
+        self.log_file = self.model_root / "flywheel.log"
+        self.registry_path = self.model_root / "registry.json"
+        self.trigger_file = self.model_root / "TRIGGER"
+        self.stop_file = self.model_root / "STOP"
+
+        self._lock = threading.Lock()
+        self._stop_evt = threading.Event()
+        self._state_data = _load_json(self.state_file, {}) or {}
+        self._cycles = int(self._state_data.get("cycles") or 0)
+        self._status: dict = {
+            "pid": os.getpid(),
+            "engine": "e2e_visual_cfc",
+            "state": "starting",
+            "phase": "starting",
+            "phase_label": "启动中",
+            "progress": 0.02,
+            "interval": self.interval_s,
+            "cycle": self._cycles,
+            "snapshot": None,
+            "started_ts": None,
+            "finished_ts": None,
+            "next_cycle_ts": None,
+            "last_seconds": self._state_data.get("last_seconds"),
+            "last_event": "started",
+            "error": None,
+            "note": "",
+            "inventory": {},
+            "last_result": self._state_data.get("last_result") or {},
+        }
+
+    def _write_status(self, **updates) -> None:
+        with self._lock:
+            now = time.time()
+            self._status.update(updates)
+            self._status["pid"] = os.getpid()
+            self._status["heartbeat_ts"] = now
+            self._status["heartbeat_at"] = _iso(now)
+            self._status["updated_ts"] = now
+            self._status["updated_at"] = _iso(now)
+            if self._status.get("started_ts"):
+                self._status["started_at"] = _iso(self._status["started_ts"])
+            if self._status.get("finished_ts"):
+                self._status["finished_at"] = _iso(self._status["finished_ts"])
+            if self._status.get("next_cycle_ts"):
+                self._status["next_cycle_at"] = _iso(self._status["next_cycle_ts"])
+            _atomic_write_json(self.status_file, dict(self._status))
+
+    def _save_state(self) -> None:
+        self._state_data["cycles"] = self._cycles
+        self._state_data["updated_at"] = _iso(time.time())
+        _atomic_write_json(self.state_file, self._state_data)
+
+    def _heartbeat_loop(self) -> None:
+        while not self._stop_evt.wait(5.0):
+            try:
+                self._write_status()
+            except Exception:
+                pass
+
+    def _consume_trigger(self) -> bool:
+        if self.trigger_file.is_file():
+            try:
+                self.trigger_file.unlink()
+            except Exception:
+                pass
+            return True
+        return False
+
+    def run_cycle(self, *, force: bool = False) -> dict:
+        t0 = time.time()
+        self._write_status(
+            state="running",
+            phase="checking",
+            phase_label="扫描实机与冷启动轨迹",
+            progress=0.04,
+            started_ts=t0,
+            finished_ts=None,
+            error=None,
+        )
+
+        inv = scan_trajectory_inventory(self.trajectory_root)
+        snap_label = f"E2E视觉CfC · {inv['tasks_count']}任务 · {inv['total_steps']}步"
+        last_fp = self._state_data.get("last_fingerprint")
+        has_registry_multi = (self.model_root / "multi" / "checkpoint.pt").is_file()
+
+        if inv["total_steps"] == 0:
+            self._write_status(
+                state="waiting",
+                phase="waiting",
+                phase_label="等待实机轨迹",
+                progress=0.0,
+                finished_ts=time.time(),
+                next_cycle_ts=time.time() + self.interval_s,
+                last_event="skip",
+                snapshot=snap_label,
+                inventory=inv,
+                note="尚无端到端视觉轨迹，等待协同对弈/悬赏/蹭卡实机录制",
+            )
+            return {"skipped": True, "reason": "no_trajectories"}
+
+        # If data hasn't changed since last trained cycle and model already exists, skip GPU work
+        if not force and last_fp == inv["fingerprint"] and has_registry_multi:
+            now = time.time()
+            _log(f"cycle skip: no new trajectory data ({inv['total_steps']} steps, fp={inv['fingerprint']})", self.log_file)
+            self._write_status(
+                state="waiting",
+                phase="waiting",
+                phase_label="等待下一轮",
+                progress=0.0,
+                finished_ts=now,
+                next_cycle_ts=now + self.interval_s,
+                last_event="skip",
+                snapshot=snap_label,
+                inventory=inv,
+            )
+            return {"skipped": True, "reason": "no_new_data"}
+
+        self._cycles += 1
+        cycle_no = self._cycles
+        _log(
+            f"cycle {cycle_no}: start E2E Visual+CfC training | eps={inv['total_episodes']} "
+            f"steps={inv['total_steps']} (live={inv['live_steps']}) fp={inv['fingerprint']}",
+            self.log_file,
+        )
+
+        # Build job list: unified multi-task model + priority task specialists (>=2 eps, >=20 steps)
+        # plus top high-volume tasks (like RyouToppa) that are close to crossing the 80% gate.
+        jobs: list[tuple[str, Optional[list[str]]]] = [("multi", None)]
+        scheduled: set[str] = set()
+        for pt in PRIORITY_TASKS:
+            tinfo = inv["by_task"].get(pt)
+            if tinfo and tinfo["episodes"] >= 2 and tinfo["steps"] >= 20:
+                jobs.append((pt, [pt]))
+                scheduled.add(pt)
+        extra_candidates = sorted(
+            (
+                (t, info)
+                for t, info in inv["by_task"].items()
+                if t not in scheduled
+                and not t.startswith("_")
+                and t != "Chess"
+                and info["episodes"] >= 4
+                and info["steps"] >= 50
+            ),
+            key=lambda kv: -kv[1]["steps"],
+        )
+        for t, _ in extra_candidates[:2]:
+            jobs.append((t, [t]))
+            scheduled.add(t)
+
+        results: dict[str, dict] = {}
+        try:
+            total_jobs = len(jobs)
+            for j_idx, (m_key, t_list) in enumerate(jobs):
+                if self._stop_evt.is_set() or self.stop_file.is_file():
+                    break
+                base_p = 0.08 + 0.80 * (j_idx / max(1, total_jobs))
+                span_p = 0.80 / max(1, total_jobs)
+
+                def _on_ep(ep_i: int, ep_tot: int, row: dict, _k=m_key, _bp=base_p, _sp=span_p) -> None:
+                    frac = ep_i / max(1, ep_tot)
+                    self._write_status(
+                        state="running",
+                        phase="train",
+                        phase_label=f"训练 {_k} ({ep_i}/{ep_tot})",
+                        progress=round(min(0.92, _bp + _sp * frac), 3),
+                        cycle=cycle_no,
+                        snapshot=snap_label,
+                        inventory=inv,
+                        note=(
+                            f"正在 RTX GPU 上训练端到端视觉+CfC ({_k}) · "
+                            f"第 {ep_i}/{ep_tot} 轮 · 60px命中 {row['val_hit_60px']*100:.1f}% · "
+                            f"中位误差 {row.get('val_median_px_err', 0.0):.1f}px"
+                        ),
+                    )
+
+                self._write_status(
+                    state="running",
+                    phase="train",
+                    phase_label=f"训练 {m_key} (0/{self.epochs})",
+                    progress=round(base_p, 3),
+                    cycle=cycle_no,
+                    snapshot=snap_label,
+                    inventory=inv,
+                )
+                import torch
+                from .train import train_e2e_policy
+
+                rep = train_e2e_policy(
+                    tasks=t_list,
+                    trajectory_root=self.trajectory_root,
+                    output_dir=self.model_root / m_key,
+                    model_key=m_key,
+                    epochs=self.epochs,
+                    batch_size=self.batch_size,
+                    seq_len=self.seq_len,
+                    device_str=self.device_str,
+                    registry_path=self.registry_path,
+                    on_epoch=_on_ep,
+                )
+                results[m_key] = rep
+                gc.collect()
+                if torch.cuda.is_available():
+                    torch.cuda.empty_cache()
+
+            elapsed = round(time.time() - t0, 1)
+            multi_rep = results.get("multi") or {}
+            mv = multi_rep.get("best_val") or {}
+            bench = multi_rep.get("benchmark") or {}
+            any_promoted = any(bool(r.get("promoted")) for r in results.values())
+            decision = "promote" if any_promoted else "keep_current"
+
+            hist_row = {
+                "ts": _iso(time.time()),
+                "cycle": cycle_no,
+                "run_id": f"e2e-cycle-{cycle_no:04d}",
+                "snapshot": snap_label,
+                "top1": mv.get("action_acc"),
+                "macro_top1": mv.get("coord_hit_60px"),
+                "precision_at_conf": mv.get("coord_hit_40px"),
+                "coverage_at_conf": round(
+                    sum(1 for r in results.values() if r.get("promoted")) / max(1, len(results)),
+                    4,
+                ),
+                "median_px_err": mv.get("median_px_err"),
+                "latency_ms": bench.get("latency_ms_per_step"),
+                "peak_vram_mb": bench.get("peak_vram_mb"),
+                "certified": any_promoted,
+                "eligible": any_promoted,
+                "promoted": any_promoted,
+                "decision": decision,
+                "seconds": elapsed,
+                "jobs": {
+                    k: {
+                        "action_acc": (v.get("best_val") or {}).get("action_acc"),
+                        "coord_hit_60px": (v.get("best_val") or {}).get("coord_hit_60px"),
+                        "median_px_err": (v.get("best_val") or {}).get("median_px_err"),
+                        "promoted": bool(v.get("promoted")),
+                        "gate_reasons": v.get("gate_reasons") or [],
+                    }
+                    for k, v in results.items()
+                },
+            }
+            self.history_file.parent.mkdir(parents=True, exist_ok=True)
+            with self.history_file.open("a", encoding="utf-8") as fh:
+                fh.write(json.dumps(hist_row, ensure_ascii=False) + "\n")
+
+            self._state_data["last_fingerprint"] = inv["fingerprint"]
+            self._state_data["last_seconds"] = elapsed
+            self._state_data["last_result"] = hist_row
+            self._save_state()
+
+            now = time.time()
+            self._write_status(
+                state="waiting",
+                phase="waiting",
+                phase_label="等待下一轮",
+                progress=0.0,
+                cycle=cycle_no,
+                finished_ts=now,
+                next_cycle_ts=now + self.interval_s,
+                last_seconds=elapsed,
+                last_event="cycle_done",
+                snapshot=snap_label,
+                inventory=inv,
+                last_result=hist_row,
+                error=None,
+            )
+            _log(
+                f"cycle {cycle_no}: done in {elapsed}s | decision={decision} "
+                f"act_acc={mv.get('action_acc')} hit60={mv.get('coord_hit_60px')} "
+                f"med_err={mv.get('median_px_err')}px",
+                self.log_file,
+            )
+            return {"ok": True, "cycle": cycle_no, "result": hist_row}
+
+        except Exception as exc:
+            elapsed = round(time.time() - t0, 1)
+            err_msg = f"{type(exc).__name__}: {exc}"
+            _log(f"cycle {cycle_no}: FAILED ({elapsed}s): {err_msg}", self.log_file)
+            now = time.time()
+            self._write_status(
+                state="waiting",
+                phase="waiting",
+                phase_label="等待下一轮",
+                progress=0.0,
+                finished_ts=now,
+                next_cycle_ts=now + self.interval_s,
+                last_event="failed",
+                error=err_msg[:400],
+            )
+            return {"ok": False, "error": err_msg}
+
+    def run_forever(self, *, once: bool = False, force_first: bool = False) -> None:
+        hb = threading.Thread(target=self._heartbeat_loop, daemon=True)
+        hb.start()
+        _log(
+            f"e2e flywheel started (pid={os.getpid()}, interval={self.interval_s}s, "
+            f"epochs={self.epochs}, device={self.device_str or 'auto'})",
+            self.log_file,
+        )
+        try:
+            first = True
+            while not self._stop_evt.is_set():
+                if self.stop_file.is_file():
+                    try:
+                        self.stop_file.unlink()
+                    except Exception:
+                        pass
+                    break
+                triggered = self._consume_trigger()
+                self.run_cycle(force=(force_first and first) or triggered)
+                first = False
+                if once:
+                    break
+                deadline = time.time() + self.interval_s
+                while time.time() < deadline and not self._stop_evt.is_set():
+                    if self.stop_file.is_file() or self.trigger_file.is_file():
+                        break
+                    time.sleep(1.0)
+        finally:
+            self._stop_evt.set()
+            hb.join(timeout=1.5)
+            self._write_status(state="stopped", phase="stopped", phase_label="已停止", progress=0.0)
+            _log("e2e flywheel stopped", self.log_file)
+
+
+def main() -> None:
+    ap = argparse.ArgumentParser(description="Scheduled E2E Visual + Liquid-CfC training flywheel")
+    ap.add_argument("--interval", type=int, default=DEFAULT_INTERVAL_S, help="Seconds between checks (default 1800)")
+    ap.add_argument("--epochs", type=int, default=25)
+    ap.add_argument("--batch-size", type=int, default=8)
+    ap.add_argument("--seq-len", type=int, default=8)
+    ap.add_argument("--device", default=None)
+    ap.add_argument("--once", action="store_true", help="Run a single cycle and exit")
+    ap.add_argument("--force", action="store_true", help="Force training even if fingerprint unchanged")
+    args = ap.parse_args()
+
+    if not acquire_lock():
+        print("E2E flywheel already running; exiting.", flush=True)
+        return
+    try:
+        fw = E2EFlywheel(
+            interval_s=args.interval,
+            epochs=args.epochs,
+            batch_size=args.batch_size,
+            seq_len=args.seq_len,
+            device_str=args.device,
+        )
+        fw.run_forever(once=args.once, force_first=args.force)
+    finally:
+        release_lock()
+
+
+if __name__ == "__main__":
+    main()

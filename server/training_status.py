@@ -23,6 +23,13 @@ HISTORY_FILE = MODEL_DIR / "history.jsonl"
 CURRENT_FILE = MODEL_DIR / "current.json"
 MODEL_FILE = MODEL_DIR / "model_v2.json"
 LOG_FILE = MODEL_DIR / "autotrain.log"
+E2E_MODEL_DIR = MODEL_DIR / "e2e_policy"
+E2E_STATUS_FILE = E2E_MODEL_DIR / "flywheel_status.json"
+E2E_STATE_FILE = E2E_MODEL_DIR / "flywheel_state.json"
+E2E_HISTORY_FILE = E2E_MODEL_DIR / "flywheel_history.jsonl"
+E2E_REGISTRY_FILE = E2E_MODEL_DIR / "registry.json"
+E2E_TRIGGER_FILE = E2E_MODEL_DIR / "TRIGGER"
+E2E_TRAJ_DIR = WORKSPACE / "data" / "e2e_trajectories"
 DEFAULT_INTERVAL = 900
 HEARTBEAT_STALE = 45.0
 DELAY_GRACE = 120.0
@@ -80,11 +87,17 @@ _PID_CACHE = {"at": 0.0, "pid": None}
 
 
 def _load(path: Path, default=None):
-    try:
-        data = json.loads(Path(path).read_text(encoding="utf-8"))
-        return data
-    except (OSError, ValueError):
-        return default
+    for attempt in range(3):
+        try:
+            data = json.loads(Path(path).read_text(encoding="utf-8"))
+            return data
+        except PermissionError:
+            if attempt < 2:
+                time.sleep(0.02)
+                continue
+            return default
+        except (OSError, ValueError):
+            return default
 
 
 def _tail(path: Path, limit: int):
@@ -240,7 +253,247 @@ def _result_row(row: dict) -> dict:
     }
 
 
-def build_status() -> dict:
+def _e2e_pid_ok(pid) -> bool:
+    try:
+        import psutil
+        proc = psutil.Process(int(pid))
+        name = (proc.name() or "").lower()
+        cmd = " ".join(proc.cmdline() or []).lower()
+        return bool(proc.is_running()) and name.startswith("python") and "e2e_policy.flywheel" in cmd
+    except Exception:
+        return False
+
+
+def _find_e2e_pid(status: dict):
+    pid = status.get("pid")
+    if pid and _e2e_pid_ok(pid):
+        return int(pid)
+    try:
+        import psutil
+        for proc in psutil.process_iter(["pid", "name", "cmdline"]):
+            try:
+                name = (proc.info.get("name") or "").lower()
+                cmd = " ".join(proc.info.get("cmdline") or []).lower()
+            except Exception:
+                continue
+            if name.startswith("python") and "e2e_policy.flywheel" in cmd:
+                return int(proc.info["pid"])
+    except Exception:
+        pass
+    return None
+
+
+def _e2e_history(limit: int = 12) -> list:
+    rows = []
+    for raw in _tail(E2E_HISTORY_FILE, max(limit * 4, 80)):
+        try:
+            row = json.loads(raw)
+        except ValueError:
+            continue
+        if isinstance(row, dict) and row.get("cycle") is not None:
+            rows.append(row)
+    return rows[-limit:]
+
+
+def _quick_e2e_inventory() -> dict:
+    """Fast filesystem scan of `data/e2e_trajectories` (counts steps without reading JPEGs)."""
+    by_task: dict[str, dict] = {}
+    total_eps = 0
+    total_steps = 0
+    live_steps = 0
+    if not E2E_TRAJ_DIR.is_dir():
+        return {"total_episodes": 0, "total_steps": 0, "live_steps": 0, "tasks_count": 0, "by_task": {}}
+    try:
+        for tdir in sorted(E2E_TRAJ_DIR.iterdir()):
+            if not tdir.is_dir():
+                continue
+            tname = tdir.name
+            t_eps = 0
+            t_steps = 0
+            t_live = 0
+            for ep in tdir.iterdir():
+                sf = ep / "steps.jsonl"
+                if not sf.is_file():
+                    continue
+                try:
+                    n = sum(1 for ln in sf.open("r", encoding="utf-8", errors="ignore") if ln.strip())
+                except OSError:
+                    continue
+                if n <= 0:
+                    continue
+                t_eps += 1
+                t_steps += n
+                if not ep.name.startswith(("bootstrap", "vlm_")):
+                    t_live += n
+            if t_eps > 0:
+                by_task[tname] = {"episodes": t_eps, "steps": t_steps, "live_steps": t_live}
+                total_eps += t_eps
+                total_steps += t_steps
+                live_steps += t_live
+    except OSError:
+        pass
+    return {
+        "total_episodes": total_eps,
+        "total_steps": total_steps,
+        "live_steps": live_steps,
+        "tasks_count": len(by_task),
+        "by_task": by_task,
+    }
+
+
+def build_e2e_status() -> dict:
+    """Read-only live view of the End-to-End Visual + Liquid-CfC training flywheel."""
+    now = time.time()
+    status = _load(E2E_STATUS_FILE, {}) or {}
+    state = _load(E2E_STATE_FILE, {}) or {}
+    reg = _load(E2E_REGISTRY_FILE, {}) or {}
+    history = _e2e_history(12)
+
+    pid = _find_e2e_pid(status)
+    hb_ts = _num_ts(status.get("heartbeat_ts"), _num_ts(status.get("heartbeat_at")))
+    hb_age = now - hb_ts if hb_ts else None
+    alive = bool(pid) or (hb_age is not None and hb_age <= HEARTBEAT_STALE)
+
+    raw_state = status.get("state") or ("waiting" if alive else "stopped")
+    if not alive:
+        raw_state = "stopped"
+
+    interval = status.get("interval") or 1800
+    try:
+        interval = max(60, int(interval))
+    except (TypeError, ValueError):
+        interval = 1800
+
+    cycle = status.get("cycle")
+    if cycle is None:
+        cycle = state.get("cycles") or (history[-1].get("cycle") if history else 0)
+
+    started_ts = _num_ts(status.get("started_ts"), _num_ts(status.get("started_at")))
+    finished_ts = _num_ts(status.get("finished_ts"), _num_ts(status.get("finished_at")))
+    next_ts = _num_ts(status.get("next_cycle_ts"), _num_ts(status.get("next_cycle_at")))
+    if raw_state == "waiting" and not next_ts:
+        next_ts = (finished_ts or now) + interval
+    next_in = max(0.0, next_ts - now) if next_ts else 0.0
+    if raw_state == "waiting" and next_ts and now > next_ts + DELAY_GRACE:
+        raw_state = "delayed"
+
+    elapsed = max(0.0, now - started_ts) if (raw_state == "running" and started_ts) else 0.0
+    last_row = _result_row(history[-1]) if history else _result_row(status.get("last_result") or {})
+    last_seconds = status.get("last_seconds") or last_row.get("seconds")
+
+    if raw_state == "running":
+        progress = float(status.get("progress") or 0.1)
+    elif raw_state == "waiting":
+        progress = 0.0 if not next_ts else min(1.0, max(0.0, 1.0 - next_in / interval))
+    elif raw_state == "delayed":
+        progress = 1.0
+    else:
+        progress = 0.0
+
+    inv = status.get("inventory") if (alive and isinstance(status.get("inventory"), dict) and status["inventory"]) else _quick_e2e_inventory()
+    models_map = reg.get("models") if isinstance(reg.get("models"), dict) else {}
+    promoted_by_task = reg.get("promoted_by_task") if isinstance(reg.get("promoted_by_task"), dict) else {}
+
+    primary_model = models_map.get("multi") or (next(iter(models_map.values())) if models_map else {})
+    pm_val = primary_model.get("val_metrics") or {}
+    pm_bench = primary_model.get("benchmark") or {}
+
+    by_task = inv.get("by_task") or {}
+    dd_steps = (by_task.get("DraftDuel") or {}).get("steps", 0)
+    wq_steps = (by_task.get("WantedQuests") or {}).get("steps", 0)
+    ku_steps = (by_task.get("KekkaiUtilize") or {}).get("steps", 0)
+
+    snapshot = status.get("snapshot") or f"E2E视觉CfC · {inv.get('tasks_count', 0)}任务 · {inv.get('total_steps', 0)}步"
+    phase_name = status.get("phase") or raw_state
+    phase_label = status.get("phase_label") or PHASE_LABELS.get(phase_name, STATE_LABELS.get(raw_state, "未知"))
+
+    custom_note = status.get("note") or ""
+    if raw_state == "running" and custom_note:
+        note = custom_note
+    elif status.get("error") and raw_state != "running":
+        note = f"上一轮异常：{status.get('error')}"
+    else:
+        hit60 = pm_val.get("coord_hit_60px")
+        med_err = pm_val.get("median_px_err")
+        lat_ms = pm_bench.get("latency_ms_per_step")
+        vram_mb = pm_bench.get("peak_vram_mb")
+        parts = ["端到端视觉+CfC像素坐标飞轮"]
+        if lat_ms is not None and vram_mb is not None:
+            parts.append(f"{lat_ms}ms/步 · {vram_mb}MB显存")
+        if hit60 is not None:
+            err_s = f" (中位{med_err}px)" if med_err is not None else ""
+            parts.append(f"60px命中 {hit60*100:.1f}%{err_s}")
+        parts.append(f"难任务样本: 蹭卡{ku_steps}/悬赏{wq_steps}/协同{dd_steps}")
+        if not alive:
+            parts.append("飞轮进程未运行")
+        elif status.get("last_event") == "skip":
+            parts.append("本轮无新轨迹已跳过")
+        note = " | ".join(parts)
+
+    recent = [_result_row(r) for r in history if _result_row(r)]
+    promoted_ratio = round(len(promoted_by_task) / max(1, len(models_map)), 4) if models_map else 0.0
+
+    return {
+        "ok": True,
+        "engine": "e2e_visual_cfc",
+        "alive": alive,
+        "pid": pid,
+        "state": raw_state,
+        "state_label": STATE_LABELS.get(raw_state, "未知"),
+        "phase": phase_name,
+        "phase_label": phase_label,
+        "cycle": cycle,
+        "run_id": f"e2e-cycle-{int(cycle or 0):04d}",
+        "snapshot": snapshot,
+        "interval_seconds": interval,
+        "started_at": _iso(started_ts),
+        "started_ts": started_ts,
+        "finished_at": _iso(finished_ts),
+        "finished_ts": finished_ts,
+        "next_cycle_at": _iso(next_ts),
+        "next_cycle_ts": next_ts,
+        "next_in_seconds": round(next_in, 1),
+        "elapsed_seconds": round(elapsed, 1),
+        "last_seconds": last_seconds,
+        "estimated_seconds": round(float(last_seconds or 120.0), 1),
+        "eta_seconds": round(max(0.0, float(last_seconds or 120.0) - elapsed), 1) if raw_state == "running" else 0.0,
+        "progress": round(progress, 3),
+        "last_event": status.get("last_event"),
+        "note": note,
+        "error": status.get("error"),
+        "last_result": last_row,
+        "current": {
+            "version": "E2E-1",
+            "n_labels": 6,
+            "experiment": "e2e_visual_cfc",
+            "snapshot": snapshot,
+            "promoted_at": primary_model.get("updated_at"),
+            "top1": pm_val.get("action_acc"),
+            "macro_top1": pm_val.get("coord_hit_60px"),
+            "precision_at_conf": pm_val.get("coord_hit_40px"),
+            "coverage_at_conf": promoted_ratio,
+            "median_px_err": pm_val.get("median_px_err"),
+            "latency_ms": pm_bench.get("latency_ms_per_step"),
+            "peak_vram_mb": pm_bench.get("peak_vram_mb"),
+            "certified": bool(promoted_by_task),
+            "eligible": bool(promoted_by_task),
+        },
+        "recent": recent,
+        "best": {
+            "macro": pm_val.get("coord_hit_60px"),
+            "certified": len(promoted_by_task),
+        },
+        "heartbeat_at": _iso(hb_ts),
+        "heartbeat_age_seconds": round(hb_age, 1) if hb_age is not None else None,
+        "source": "e2e_flywheel",
+        "server_time": _iso(now),
+        "inventory": inv,
+        "models": models_map,
+        "promoted_by_task": promoted_by_task,
+    }
+
+
+def _build_legacy_status() -> dict:
     now = time.time()
     status = _load(STATUS_FILE, {}) or {}
     state = _load(STATE_FILE, {}) or {}
@@ -437,3 +690,36 @@ def build_status() -> dict:
         "source": "status_file" if status else "log",
         "server_time": _iso(now),
     }
+
+
+def build_status() -> dict:
+    """Return live flywheel status for the console Auto-Learning panel.
+
+    Prefers the new End-to-End Visual + Liquid-CfC flywheel whenever its
+    status/registry exists (and legacy autotrain is not active), while still
+    embedding `legacy_cfc` and `e2e` sub-objects for full observability.
+    """
+    import os
+
+    view = os.environ.get("TOMOE_FLYWHEEL_VIEW", "auto").strip().lower()
+    legacy = _build_legacy_status()
+    has_e2e = E2E_STATUS_FILE.is_file() or E2E_REGISTRY_FILE.is_file()
+    e2e = build_e2e_status() if has_e2e else None
+
+    if view == "legacy" or e2e is None:
+        if e2e is not None:
+            legacy["e2e"] = e2e
+        return legacy
+
+    if view == "e2e" or e2e.get("alive") or not legacy.get("alive"):
+        out = dict(e2e)
+        out["legacy_cfc"] = {
+            "alive": legacy.get("alive"),
+            "cycle": legacy.get("cycle"),
+            "state": legacy.get("state"),
+            "note": legacy.get("note"),
+        }
+        return out
+
+    legacy["e2e"] = e2e
+    return legacy

@@ -44,6 +44,12 @@ class Control(Minitouch, Adb, Scrcpy, Window):
         Keep exactly one device-scoped input per recovery attempt for every
         click backend, including window_message.
         """
+        _e2e_rec = getattr(self, '_e2e_recorder', None)
+        if _e2e_rec is not None:
+            try:
+                _e2e_rec.begin_action('back', getattr(self, 'image', None), control_name='KEYCODE_BACK')
+            except Exception:
+                pass
         result = self.adb_shell(['input', 'keyevent', 'KEYCODE_BACK'])
         if result and str(result).strip():
             raise RuntimeError(f'Android back input returned an error: {result}')
@@ -130,6 +136,12 @@ class Control(Minitouch, Adb, Scrcpy, Window):
                 or getattr(self, '_escape_generation', 0) != fast_owner[1]
                 or getattr(self, '_accepted_invitation_generation', 0) != fast_owner[2]):
             raise TaskRecoveryFailed('Chess click owner changed before physical input')
+        _e2e_rec = getattr(self, '_e2e_recorder', None)
+        if _e2e_rec is not None:
+            try:
+                _e2e_rec.begin_action('click', getattr(self, 'image', None), x1=x, y1=y, control_name=str(control_name))
+            except Exception:
+                pass
         if self.config.script.device.control_method == 'window_message':
             # Keep the ordinary-click handle routing, which differs from long-click.
             self.click_window_message(x, y, duration=dwell)
@@ -169,6 +181,11 @@ class Control(Minitouch, Adb, Scrcpy, Window):
         logger.info(f'{self._format_action_duration(elapsed)}Click {point2str(x, y)} @ {control_name}')
         if control_check:
             after_click(self, x, y, control_name, before, exploration_retry=True)
+        if _e2e_rec is not None:
+            try:
+                _e2e_rec.finish_action(getattr(self, 'image', None))
+            except Exception:
+                pass
         rest = session.after_click() if session is not None else None
         if rest is not None and getattr(self, '_time_critical_clicks', False):
             # Chess rounds have live deadlines; random burst rests (up to
@@ -273,6 +290,16 @@ class Control(Minitouch, Adb, Scrcpy, Window):
                 return
 
         self._invalidate_image_batch_cache()
+        _e2e_rec = getattr(self, '_e2e_recorder', None)
+        if _e2e_rec is not None:
+            try:
+                _e2e_rec.begin_action(
+                    'swipe', getattr(self, 'image', None),
+                    x1=p1[0], y1=p1[1], x2=p2[0], y2=p2[1],
+                    control_name=str(control_name),
+                )
+            except Exception:
+                pass
         start = time.perf_counter()
         if method == 'minitouch' and not getattr(self, '_minitouch_fallback_adb', False):
             try:
@@ -329,6 +356,16 @@ class Control(Minitouch, Adb, Scrcpy, Window):
         p1, p2 = ensure_int(p1, p2)
         drag_log = 'Drag %s -> %s' % (point2str(*p1), point2str(*p2))
         method = self.config.script.emulator.control_method
+        _e2e_rec = getattr(self, '_e2e_recorder', None)
+        if _e2e_rec is not None:
+            try:
+                _e2e_rec.begin_action(
+                    'drag', getattr(self, 'image', None),
+                    x1=p1[0], y1=p1[1], x2=p2[0], y2=p2[1],
+                    control_name=str(name),
+                )
+            except Exception:
+                pass
         start = time.perf_counter()
         if method == 'minitouch':
             self.drag_minitouch(p1, p2, point_random=point_random)

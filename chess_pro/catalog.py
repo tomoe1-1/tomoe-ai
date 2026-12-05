@@ -326,8 +326,8 @@ PLAYBOOKS: dict[str, LineupPlaybook] = {
             LineupUnitPlan("kingyohime", 6, 1, True, ("poshi", "wangqie", "yinmoluo", "fuyi")),
             LineupUnitPlan("arakawa_no_nushi", 8, 1, True, ("poshi", "wangqie", "yinmoluo", "fuyi")),
             LineupUnitPlan("kujira", 10, 1, True, ("yingshengchong", "poshi", "wangqie", "zhaocaimao")),
-            LineupUnitPlan("tsukuyomi", 7, 2, False, ("zhaocaimao", "poshi", "bangjing", "niepanzhihuo")),
-            LineupUnitPlan("kujaku_myoo", 12, 3, False, ("poshi", "wangqie", "fuyi")),
+            LineupUnitPlan("tsukuyomi", 12, 2, False, ("zhaocaimao", "poshi", "bangjing", "niepanzhihuo")),
+            LineupUnitPlan("kujaku_myoo", 7, 3, False, ("poshi", "wangqie", "fuyi")),
         ),
     ),
     # 2. 冥府伤魂鸟献祭流 (S4 T0/T1: 纯6冥府含3费荒骷髅 + 4鬼火 + 伤魂鸟收割 + 甲胄!)
@@ -389,14 +389,15 @@ PLAYBOOKS: dict[str, LineupPlaybook] = {
             LineupUnitPlan("keisei_chihime", 1, 1, False, ("zhaocaimao", "bangjing", "huoling", "beifu")),
             LineupUnitPlan("aoandon", 2, 2, False, ("zhaocaimao", "zheng", "huoling")),
             LineupUnitPlan("yuki_onna", 3, 1, False, ("bangjing", "beifu", "dizangxiang", "niepanzhihuo")),
-            LineupUnitPlan("zenhyou_setsunajo", 5, 1, False, ("zhaocaimao", "bangjing", "niepanzhihuo", "beifu")),
-            LineupUnitPlan("umi_no_Chou", 7, 2, False, ("bangjing", "beifu", "dizangxiang")),
-            LineupUnitPlan("yuki_gozen", 9, 1, True, ("poshi", "wangqie", "yinmoluo", "kuanggu")),
-            LineupUnitPlan("fuu_youkunn", 4, 1, False, ("poshi", "wangqie", "yinmoluo", "yingshengchong")),
+            LineupUnitPlan("zenhyou_setsunajo", 5, 1, True, ("zhaocaimao", "bangjing", "niepanzhihuo", "beifu")),
+            LineupUnitPlan("kachou_fuugetsu", 7, 2, False, ("zhaocaimao", "bangjing", "beifu", "diaopinghuo")),
+            LineupUnitPlan("umi_no_Chou", 9, 3, False, ("bangjing", "beifu", "dizangxiang")),
+            LineupUnitPlan("yuki_gozen", 10, 1, True, ("poshi", "wangqie", "yinmoluo", "kuanggu")),
+            LineupUnitPlan("fuu_youkunn", 4, 1, True, ("poshi", "wangqie", "yinmoluo", "yingshengchong")),
             LineupUnitPlan("kingyohime", 6, 2, False, ("poshi", "wangqie", "fuyi", "yinmoluo")),
-            LineupUnitPlan("suzuka_gozen", 8, 2, False, ("yingshengchong", "poshi", "wangqie", "zhaocaimao")),
+            LineupUnitPlan("suzuka_gozen", 8, 3, False, ("yingshengchong", "poshi", "wangqie", "zhaocaimao")),
             LineupUnitPlan("yuki_douji", 11, 1, False, ("beifu", "niepanzhihuo")),
-            LineupUnitPlan("ootakemaru", 10, 2, False, ("yingshengchong", "poshi", "wangqie", "fuyi")),
+            LineupUnitPlan("ootakemaru", 12, 3, False, ("yingshengchong", "poshi", "wangqie", "fuyi")),
         ),
     ),
     # 5. 大江山源氏兵器六核流 (S4 T0: 自然6大江山含2费鬼切 + 2源氏兵器 + 2追击 + 2嗜战 + 2强体 + 2鬼火!)
@@ -429,8 +430,8 @@ PLAYBOOKS: dict[str, LineupPlaybook] = {
         display_name="平安京",
         primary_bond="平安京",
         secondary_bonds=("追击", "回响", "甲胄", "鬼火", "嗜战"),
-        archetype="reroll7",
-        target_roll_level=7,
+        archetype="fast8",
+        target_roll_level=8,
         final_level=9,
         recommended_preset_name="平安京",
         units=(
@@ -443,7 +444,7 @@ PLAYBOOKS: dict[str, LineupPlaybook] = {
             LineupUnitPlan("onikiri", 6, 2, False, ("poshi", "wangqie", "yinmoluo", "yingshengchong")),
             LineupUnitPlan("ubume", 8, 1, True, ("yingshengchong", "fuyi", "poshi", "wangqie")),
             LineupUnitPlan("kujira", 10, 2, False, ("yingshengchong", "poshi", "wangqie", "zhaocaimao")),
-            LineupUnitPlan("youtou_hime", 12, 1, False, ("poshi", "yinmoluo", "wangqie", "yingshengchong")),
+            LineupUnitPlan("youtou_hime", 12, 1, True, ("poshi", "yinmoluo", "wangqie", "yingshengchong")),
         ),
     ),
     # 7. 狐妖鬼火爆发流 (A/S-tier: 6狐妖 + 2鬼火 + 2分裂 + 2甲胄 + 守护之印)
@@ -509,37 +510,38 @@ PLAYBOOKS: dict[str, LineupPlaybook] = {
             LineupUnitPlan("shiki", 3, 1, False, ("zhaocaimao", "poshi", "diaopinghuo")),
             LineupUnitPlan("zenga_ungaikyou", 5, 2, False, ("bangjing", "zhaocaimao", "beifu")),
             LineupUnitPlan("kaoru", 2, 1, True, ("zhaocaimao", "huoling", "diaopinghuo", "wangliangzhixia")),
-            LineupUnitPlan("hotarugusa", 4, 1, True, ("diaopinghuo", "bangjing", "zhaocaimao")),
+            LineupUnitPlan("hotarugusa", 7, 1, True, ("diaopinghuo", "bangjing", "zhaocaimao")),
             LineupUnitPlan("hakurou", 6, 1, True, ("poshi", "wangqie", "yinmoluo")),
             LineupUnitPlan("komatsumaru", 8, 1, True, ("poshi", "wangqie", "fuyi")),
             LineupUnitPlan("yamakaze", 10, 1, True, ("poshi", "wangqie", "yinmoluo", "yingshengchong")),
             LineupUnitPlan("hiromori_shikaotoko", 12, 1, False, ("poshi", "wangqie", "fuyi", "niepanzhihuo")),
-            LineupUnitPlan("kotodama", 7, 2, False, ("kuanggu", "yinmoluo", "poshi", "wangqie")),
+            LineupUnitPlan("kotodama", 4, 2, False, ("kuanggu", "yinmoluo", "poshi", "wangqie")),
         ),
     ),
-    # 10. 9阶鬼火言灵 / 六道之门 T0 吃鸡阵 (B站国服Top3 音你的纯粹 93%前四 / 58%吃鸡!)
+    # 10. 9阶鬼火遗念六道言灵 (S4 T0 吃鸡阵: 4鬼火 + 4遗念 + 2回响 + 常世 + 双5费言灵/月读!)
     "liudao": LineupPlaybook(
         key="liudao",
         display_name="六道言灵",
         primary_bond="六道",
-        secondary_bonds=("鬼火", "回响", "甲胄", "遗念", "分裂"),
+        secondary_bonds=("鬼火", "遗念", "回响", "常世", "甲胄"),
         archetype="fast8",
         target_roll_level=8,
         final_level=9,
         hakuzosu_protect_pos=10,  # Protect main carry 言灵!
         recommended_preset_name="六道",
         units=(
-            LineupUnitPlan("shiki", 1, 1, False, ("zhaocaimao", "poshi", "diaopinghuo")),
+            LineupUnitPlan("gashadokuro", 1, 1, False, ("bangjing", "niepanzhihuo", "beifu", "dizangxiang")),
             LineupUnitPlan("jinkougyou", 3, 1, False, ("zhaocaimao", "wangliangzhixia", "bangjing")),
-            LineupUnitPlan("zenga_ungaikyou", 5, 1, False, ("bangjing", "zhaocaimao", "niepanzhihuo")),
-            LineupUnitPlan("aoandon", 7, 1, False, ("dizangxiang", "qingnvfang", "zhaocaimao")),
-            LineupUnitPlan("yume_san_byakuzou", 9, 1, False, ("dizangxiang", "bangjing", "beifu")),
+            LineupUnitPlan("kumon_fuken_gaku", 5, 1, False, ("bangjing", "dizangxiang", "beifu", "niepanzhihuo")),
+            LineupUnitPlan("aoandon", 12, 1, False, ("dizangxiang", "qingnvfang", "zhaocaimao")),
+            LineupUnitPlan("yume_san_byakuzou", 9, 1, True, ("dizangxiang", "bangjing", "beifu", "niepanzhihuo")),
             LineupUnitPlan("zashiki_Warashi", 2, 2, False, ("zhaocaimao", "huoling", "diaopinghuo")),
-            LineupUnitPlan("kaoru", 4, 2, False, ("zhaocaimao", "huoling", "diaopinghuo")),
+            LineupUnitPlan("miketsu", 11, 2, False, ("bangjing", "beifu", "mumei")),
+            LineupUnitPlan("omoikane", 4, 2, False, ("zhaocaimao", "huoling", "zheng", "mumei")),
             LineupUnitPlan("kujaku_myoo", 6, 1, False, ("poshi", "wangqie", "yinmoluo", "fuyi")),
             LineupUnitPlan("tsukuyomi", 8, 1, True, ("poshi", "wangqie", "yinmoluo", "zhaocaimao")),
             LineupUnitPlan("kotodama", 10, 1, True, ("kuanggu", "yinmoluo", "poshi", "wangqie")),
-            LineupUnitPlan("arakawa_no_nushi", 12, 2, False, ("poshi", "wangqie", "yinmoluo", "fuyi")),
+            LineupUnitPlan("shiki", 7, 2, False, ("zhaocaimao", "poshi", "diaopinghuo")),
         ),
     ),
 }
@@ -574,13 +576,17 @@ def choose_opening_playbook(
     owned: list[str],
     affordable: list[str],
     exclude_lineups: Optional[set[str]] = None,
+    recent_counts: Optional[dict[str, int]] = None,
 ) -> LineupPlaybook:
-    """Favor owned units over shop offers, align with real opening deal, and prefer unwon T0 lineups."""
+    """Favor owned units over shop offers, align with real opening deal, and prefer unwon T0 lineups.
+    When multiple candidate lineups tie (e.g. 0-0 opening match), rotate by fewest recent games so
+    remaining un-cleared lineups all get balanced live attempts!"""
     owned_counts = Counter(owned)
     shop_counts = Counter(affordable)
     excluded = exclude_lineups or set()
+    rec = recent_counts or {}
 
-    def score(playbook: LineupPlaybook) -> tuple[float, int]:
+    def score(playbook: LineupPlaybook) -> tuple[float, int, int]:
         raw = 0.0
         primary_hits = 0
         for unit in playbook.units:
@@ -597,24 +603,29 @@ def choose_opening_playbook(
             # Opening pair (2+ copies) is a strong real-game signal for that lineup!
             if oc + sc >= 2:
                 raw += 3.5 * (1.2 if is_prim else 0.7)
-        # Allow S4 T0 liudao to score off genuine 2+ early 鬼火 openers without hijacking single-worker deals
+        # Only grant liudao a synthetic early-fire bonus when we ACTUALLY opened a real 六道/座敷 piece,
+        # so random 1-cost korouka/shiro_mujou workers never hijack huyao/hanshuang/pinganjing openers!
         if playbook.key == "liudao":
-            fire_hits = sum(
-                owned_counts[r] + shop_counts[r]
-                for r in ("zashiki_Warashi", "kaoru", "shiro_mujou", "korouka")
+            has_real_liudao = any(
+                (owned_counts[r] + shop_counts[r]) > 0
+                for r in ("shiki", "jinkougyou", "zenga_ungaikyou", "kujaku_myoo", "tsukuyomi", "kotodama", "zashiki_Warashi")
             )
-            if fire_hits >= 2:
-                raw += min(3.0, fire_hits * 1.2)
+            if has_real_liudao:
+                fire_hits = sum(
+                    owned_counts[r] + shop_counts[r]
+                    for r in ("zashiki_Warashi", "kaoru", "shiro_mujou", "korouka")
+                )
+                raw += min(3.0, fire_hits * 1.0)
         # Only commit to reroll6 (qijiaoshan) when we actually open >= 2 七角山 units (never off 1 lone kaoru)!
         if playbook.archetype == "reroll6" and primary_hits < 2:
             raw *= 0.12
         # Prefer lineups that have not yet achieved 1st place when multiple match the opening
         unwon_flag = 0 if playbook.key in excluded else 1
-        return (raw + (4.0 if (unwon_flag and raw > 0) else 0.0), unwon_flag)
+        return (raw + (4.0 if (unwon_flag and raw > 0) else 0.0), unwon_flag, -int(rec.get(playbook.key, 0)))
 
     pool = [pb for pb in PLAYBOOKS.values() if pb.key not in excluded] or list(PLAYBOOKS.values())
     if not owned and not affordable:
-        return pool[0]
+        return min(pool, key=lambda pb: int(rec.get(pb.key, 0))) if rec else pool[0]
     return max(pool, key=score)
 
 

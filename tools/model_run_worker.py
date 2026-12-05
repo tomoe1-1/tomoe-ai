@@ -418,7 +418,15 @@ def main():
                     if existing_server is not None and not hasattr(existing_server, '__path__'):
                         sys.modules.pop('server', None)
                     from server.teacher_student import HybridTeacherPolicy
-                    extended_budget = 440.0 if int(args.max_actions) >= 35 else None
+                    _LONG_BUDGET_TASKS = {
+                        'Secret', 'WantedQuests', 'Duel', 'RyouToppa', 'HeroTest',
+                        'DraftDuel', 'OtherWorldTwilight', 'TrueOrochi', 'Nian',
+                    }
+                    extended_budget = (
+                        440.0
+                        if (int(args.max_actions) >= 35 and args.task not in _LONG_BUDGET_TASKS)
+                        else None
+                    )
                     teacher = HybridTeacherPolicy(
                         args.task,
                         config_name=args.config,
@@ -453,6 +461,14 @@ def main():
                                     r_kw = dict(r_kw, max_actions=max(req_budget, 45))
                                 elif args.task == 'WantedQuests' and req_budget >= 15:
                                     r_kw = dict(r_kw, max_actions=max(req_budget, 120))
+                                elif args.task == 'RyouToppa' and req_budget >= 15:
+                                    r_kw = dict(r_kw, max_actions=max(req_budget, 80))
+                                elif args.task == 'HeroTest' and req_budget >= 15:
+                                    r_kw = dict(r_kw, max_actions=max(req_budget, 120))
+                                elif args.task == 'DraftDuel' and req_budget >= 15:
+                                    r_kw = dict(r_kw, max_actions=max(req_budget, 120))
+                                elif args.task == 'Nian' and req_budget >= 15:
+                                    r_kw = dict(r_kw, max_actions=max(req_budget, 45))
                                 elif req_budget >= 15:
                                     # Reserve up to 6 actions for returning cleanly to game courtyard (page_main)
                                     r_kw = dict(r_kw, max_actions=req_budget + 6)

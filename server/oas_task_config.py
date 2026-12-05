@@ -1114,6 +1114,9 @@ def format_active_task_config_prompt(
         return ""
 
     parts: list[str] = []
+    disabled_groups: list[str] = []
+    is_multi_shop = task_key == "weekly_purchase"
+    max_parts = 12 if is_multi_shop else 4
     for gkey, gval in dump.items():
         if gkey == "scheduler" or not isinstance(gval, dict):
             continue
@@ -1127,11 +1130,19 @@ def format_active_task_config_prompt(
                 and not any(k.startswith("enable_switch_") and bool(v) for k, v in gval.items())
             ):
                 continue
+        if is_multi_shop:
+            if ("enable" in gval and not gval.get("enable")) or (
+                gkey == "itachi_coin_shop" and not gval.get("itachi_coin_buy_jade")
+            ):
+                disabled_groups.append(gtitle)
+                continue
         items: list[str] = []
         for k, v in gval.items():
             if v in (None, "", [], "-1,-1", "group,team"):
                 continue
             if cat == "battle" and v is False:
+                continue
+            if is_multi_shop and v in (False, 0):
                 continue
             if cat == "invite" and k == "friend_list" and not str(v).strip():
                 continue
@@ -1147,8 +1158,10 @@ def format_active_task_config_prompt(
                 break
         if items:
             parts.append(f"{gtitle}({', '.join(items)})")
-        if len(parts) >= 4:
+        if len(parts) >= max_parts:
             break
+    if disabled_groups:
+        parts.append(f"未启用(禁止进入)={' / '.join(disabled_groups)}")
     return "；".join(parts)
 
 

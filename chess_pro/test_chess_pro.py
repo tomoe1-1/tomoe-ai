@@ -1341,6 +1341,767 @@ class TestChampionshipBrain(unittest.TestCase):
         self.assertEqual(b4.gold_reserve(), 30)
         self.assertEqual(b4.decide_economy_action(), "refresh")
 
+    def test_v75_never_blind_swap_untracked_with_nonprimary(self) -> None:
+        # At R23 in huyao (even if observed_bonds was cleared after a deploy!), a non-狐妖 P2 unit (2* 妖刀姬)
+        # MUST NOT blind-swap an untracked slot (which caused dbc704 to shatter 6 狐妖 -> 4 狐妖!).
+        b = ChessBrain("huyao", policy_mode="rule")
+        b.update_hud(round_no=23, gold=10, level=8, hp=26)
+        hand_p2 = [HandCard("shikigami", "youtou_hime", "妖刀姬", (300, 630), (270, 560, 60, 110), 0.95, star=2)]
+        self.assertIsNone(b.plan_worker_swap(hand_p2, observed_stars={1: 2, 11: 1, 12: 2}))
+        # Whereas if a CONFIRMED tracked off-comp worker sits on slot 11, 2* 妖刀姬 CAN still swap it out!
+        b.record_deploy("kappa", 11, is_worker=True, star=1)
+        sw = b.plan_worker_swap(hand_p2, observed_stars={1: 2, 11: 1, 12: 2})
+        self.assertIsNotNone(sw)
+        self.assertEqual(sw[0], 11)
+
+    def test_v76_no_r15_suicide_lv8_and_no_liudao_worker_hijack(self) -> None:
+        # 1) Bleeding at R15 Lv7 HP=29 with 0x2* and 42g MUST NOT burn 32g suicide-rushing Lv8 with 10g left —
+        #    target_level is 7 through R15 so it rolls at Lv7 to stabilize first!
+        b = ChessBrain("huyao", policy_mode="rule")
+        b.update_hud(round_no=15, gold=42, level=7, exp_cur=16, exp_max=48, hp=29)
+        self.assertEqual(b.target_level_for_round(), 7)
+        self.assertEqual(b.decide_economy_action(), "refresh")
+        # Meanwhile a HEALTHY rich player at R15 Lv7 HP=65 G=64 still invests excess above 50g toward Lv8!
+        b_rich = ChessBrain("huyao", policy_mode="rule")
+        b_rich.update_hud(round_no=15, gold=64, level=7, exp_cur=16, exp_max=48, hp=65)
+        self.assertEqual(b_rich.decide_economy_action(), "level_up")
+
+        # 2) Opening with random 1-cost workers (korouka + shiro_mujou) MUST NOT hijack into liudao!
+        cleared = {"arakawa", "mingfu", "haiguo", "dajiangshan", "liuhuo", "qijiaoshan"}
+        pb = choose_opening_playbook(["korouka"], ["shiro_mujou", "shiro_mujou", "kappa"], exclude_lineups=cleared)
+        self.assertNotEqual(pb.key, "liudao")
+
+    def test_v77_midgame_fill_specifics_phantom_and_pinganjing_fast8(self) -> None:
+        # 1) Under-populated mid-game board (R14 non-Boss Lv7 5/7 with empty bench, 70g) MUST buy a filler to stop 5/7 bleed!
+        b = ChessBrain("liudao", policy_mode="rule")
+        b.record_grigri_picked("修行·大")
+        b.update_hud(round_no=14, gold=70, level=7, hp=55)
+        for sl, rom in ((1, "kanihime"), (2, "zashiki_Warashi"), (3, "korouka"), (5, "yuki_douji"), (11, "kaoru")):
+            b.record_deploy(rom, sl, is_worker=(rom != "zashiki_Warashi"), star=2)
+        sc_fill = ShopCard(3, "bakedanuki", "狸猫", 2, (800, 155))
+        self.assertGreater(b.score_shop_card(sc_fill), 0.0)
+        # On 修行·大 (80g cap), buying a P1 core at G=70 (70-3=67 >= 50) MUST NOT be blocked by the 70-80g tier!
+        sc_shiki = ShopCard(2, "shiki", "季", 3, (990, 155))
+        self.assertGreater(b.score_shop_card(sc_shiki), 0.0)
+        self.assertIn("shiki", [c.romaji for c in b.pick_shop_buys([sc_shiki], hand_size=0)])
+
+        # 2) Phantom 1* primary-bond eviction (c96bcb R25: left_bonds 寒霜=4 while board claimed 5 & keisei in hand!)
+        b_hs = ChessBrain("hanshuang", policy_mode="rule")
+        b_hs.update_hud(round_no=25, gold=6, level=8, hp=15)
+        b_hs.record_deploy("yuki_douji", 1, star=1)
+        b_hs.record_deploy("zenhyou_setsunajo", 5, star=2)
+        b_hs.record_deploy("keisei_chihime", 6, star=1)
+        b_hs.record_deploy("yuki_onna", 8, star=1)
+        b_hs.record_deploy("fuu_youkunn", 4, star=1)
+        b_hs.update_observed_bonds({"寒霜": 4, "强体": 3})
+        hand_hs = [HandCard("shikigami", "keisei_chihime", "鲸汐千姬", (745, 628), (715, 560, 60, 110), 0.97, star=1)]
+        evicted = b_hs.reconcile_phantom_board_units(hand_hs)
+        self.assertEqual(evicted, [(6, "keisei_chihime")])
+        self.assertNotIn(6, b_hs.board)
+
+        # 3) Non-Umbrella pinganjing plays Fast-8 (pushes Lv8 at R16 instead of rolling at Lv7 forever!)
+        b_pa = ChessBrain("pinganjing", policy_mode="rule")
+        b_pa.update_hud(round_no=16, gold=62, level=7, exp_cur=28, exp_max=48, hp=60)
+        self.assertEqual(b_pa.target_level_for_round(), 8)
+        self.assertEqual(b_pa.decide_economy_action(), "level_up")
+        b_pa_umb = ChessBrain("pinganjing", policy_mode="rule")
+        b_pa_umb.record_grigri_picked("以伞为剑")
+        b_pa_umb.update_hud(round_no=14, gold=60, level=7, exp_cur=0, exp_max=48, hp=60)
+        self.assertEqual(b_pa_umb.target_level_for_round(), 7)
+        self.assertEqual(b_pa_umb.decide_economy_action(), "refresh")
+
+        # 4) Lone kaoru opener NEVER hijacks auto selection into liudao!
+        cleared = {"arakawa", "mingfu", "haiguo", "dajiangshan", "liuhuo", "qijiaoshan"}
+        pb_k = choose_opening_playbook(["kaoru"], ["kappa", "yamawaro", "shiro_mujou"], exclude_lineups=cleared)
+        self.assertNotEqual(pb_k.key, "liudao")
+
+        # 5) Live specifics screenshot with translucent sidebar player name MUST still lock '➖' at (1064, 436)!
+        p_sp2 = Path(__file__).resolve().parents[1] / "data" / "chess_pro" / "shots" / "20261205_005306_auto_c96bcb_specifics_r16_s2.png"
+        if p_sp2.is_file():
+            vis = ChessVision()
+            rgb_sp2 = cv2.cvtColor(cv2.imread(str(p_sp2), cv2.IMREAD_COLOR), cv2.COLOR_BGR2RGB)
+            u_rom2, sp_items2 = vis.read_specifics_souls(rgb_sp2)
+            self.assertEqual(u_rom2, "kaoru")
+            self.assertEqual(len(sp_items2), 1)
+            self.assertEqual(sp_items2[0]["name"], "mumei")
+            self.assertLessEqual(abs(sp_items2[0]["minus_xy"][0] - 1064), 3)
+            self.assertLessEqual(abs(sp_items2[0]["minus_xy"][1] - 436), 3)
+
+    def test_v79_no_full_carry_strip_loop_emblem_recall_and_hp34_guard(self) -> None:
+        # 1) When the only carry on board is ALREADY 2/2 full (including __full_ markers!),
+        #    plan_soul_strips MUST NOT strip low-cost units only to bounce off the full carry!
+        b = ChessBrain("huyao", policy_mode="rule")
+        b.update_hud(round_no=17, gold=30, level=8, hp=55)
+        b.record_deploy("jinten_tamamonomae", 8, star=2)
+        b.record_soul_equipped(8, "fuyi")
+        b.mark_slot_equips_full(8)
+        b.record_deploy("kuda_gitsune", 5, star=2)
+        b.record_soul_equipped(5, "beifu")
+        self.assertEqual(b.plan_soul_strips(observed_stars={5: 2, 8: 2}), [])
+
+        # 2) Recalling/selling an emblem-bearing worker MUST decrement emblems_equipped so phantom eviction
+        #    never misfires, and touched_slots protects freshly deployed units on the same turn!
+        b2 = ChessBrain("huyao", policy_mode="rule")
+        b2.update_hud(round_no=25, gold=20, level=8, hp=25)
+        b2.record_deploy("kaku", 11, is_worker=True, star=2)
+        b2.record_soul_equipped(11, "狐妖纹章", is_emblem=True)
+        self.assertEqual(b2.emblems_equipped.get("狐妖"), 1)
+        b2.record_recall(11)
+        self.assertEqual(b2.emblems_equipped.get("狐妖"), 0)
+        b2.record_deploy("kuzu_no_ha", 4, star=1)
+        b2.record_deploy("jinten_tamamonomae", 8, star=2)
+        b2.update_observed_bonds({"狐妖": 1})
+        hand_k = [HandCard("shikigami", "kuzu_no_ha", "葛叶", (647, 626), (617, 560, 60, 110), 0.95, star=1)]
+        self.assertEqual(b2.reconcile_phantom_board_units(hand_k, touched_slots={4}), [])
+
+        # 3) At HP=29 (<=34) with 13g and unreachable Lv7->Lv8 (needs 20g+), MUST refresh instead of pumping partial EXP!
+        b3 = ChessBrain("liudao", policy_mode="rule")
+        b3.update_hud(round_no=16, gold=13, level=7, exp_cur=16, exp_max=48, hp=29)
+        self.assertEqual(b3.decide_economy_action(), "refresh")
+
+    def test_v80_pinganjing_fast8_gold_tens_clip_and_safe_phantom_evict(self) -> None:
+        # 1) Non-Umbrella pinganjing is Fast-8: at R19 Lv8 with 51g, HP=61, 1x 2* & 4/6 平安京,
+        #    MUST drop reserve to 30 and ROLL at Lv8 instead of pushing Lv9 with 1x 2*!
+        b = ChessBrain("pinganjing", policy_mode="rule")
+        b.update_hud(round_no=20, gold=52, level=8, exp_cur=0, exp_max=66, hp=61)
+        b.record_deploy("ubume", 8, star=2)
+        b.update_observed_bonds({"平安京": 4, "追击": 4})
+        self.assertEqual(b.gold_reserve(), 30)
+        self.assertEqual(b.target_level_for_round(), 8)
+        self.assertEqual(b.decide_economy_action(), "refresh")
+
+        # 2) Single-digit gold OCR tens-clip across round transition (R13 51g -> R14 5g) MUST be rejected!
+        b2 = ChessBrain("pinganjing", policy_mode="rule")
+        b2.update_hud(round_no=13, gold=51, level=6, hp=68)
+        b2.update_hud(round_no=14, gold=5, level=6, hp=56, in_shop=False)
+        self.assertEqual(b2.gold, 51)
+
+        # 3) reconcile_phantom_board_units MUST NOT evict a real on-board 1* copy when we own 2 copies
+        #    (1 on board + 1 in hand, 550d12 R17 aoandon bug!), even if emblem drift inflated count!
+        b3 = ChessBrain("pinganjing", policy_mode="rule")
+        b3.update_hud(round_no=17, gold=10, level=7, hp=27)
+        for sl, rom in ((1, "yasha"), (2, "ubume"), (4, "kachou_fuugetsu"), (7, "yamausagi"), (8, "youtou_hime"), (11, "aoandon")):
+            b3.record_buy(rom)
+            b3.record_deploy(rom, sl, star=1)
+        b3.record_buy("aoandon")  # 2nd copy in hand!
+        hand_ao = [HandCard("shikigami", "aoandon", "青行灯", (400, 628), (370, 560, 60, 110), 0.95, star=1)]
+        b3.sync_hand(hand_ao)
+        b3.update_observed_bonds({"平安京": 5})
+        self.assertEqual(
+            b3.reconcile_phantom_board_units(hand_ao, observed_stars={1: 1, 2: 1, 4: 1, 7: 1, 8: 1, 11: 1}),
+            [],
+        )
+
+    def test_v81_no_r15_r17_offcomp_buy_sell_loop_live_hand_counts_and_p3_gate(self) -> None:
+        # 1) At R17 Lv8 (board=7/8, HP=47) or Boss R15 (tilted camera board=3/6), MUST NEVER buy off-comp
+        #    4/5-cost or 1-3 cost fillers (killed 0d5818/f12e4b/59bac9 25g off-comp buy->sell drain!).
+        b = ChessBrain("hanshuang", policy_mode="rule")
+        b.update_hud(round_no=17, gold=58, level=8, hp=47)
+        for sl, rom in ((1, "yuki_douji"), (3, "yuki_onna"), (4, "fuu_youkunn"), (5, "zenhyou_setsunajo"), (6, "keisei_chihime"), (8, "aoandon"), (10, "yuki_gozen")):
+            b.record_deploy(rom, sl, star=1)
+        self.assertLess(b.score_shop_card(ShopCard(1, "taira_no_masakado", "平将门", 5, (1180, 155))), 0.0)
+        self.assertLess(b.score_shop_card(ShopCard(2, "ibaraki_douji", "茨木童子", 4, (990, 155))), 0.0)
+        self.assertLess(b.score_shop_card(ShopCard(3, "yasha", "夜叉", 3, (800, 155))), 0.0)
+        # Priority=3 non-primary fillers (umi_no_Chou / suzuka_gozen / ootakemaru) blocked at Lv8 (<9) when copies < 2!
+        self.assertLess(b.score_shop_card(ShopCard(4, "umi_no_Chou", "海忍", 2, (620, 155))), 0.0)
+        self.assertLess(b.score_shop_card(ShopCard(1, "ootakemaru", "大岳丸", 5, (1180, 155))), 0.0)
+        # Boss R15 tilted camera (board=2/6) MUST NOT trigger under-pop off-comp buying!
+        b_boss = ChessBrain("hanshuang", policy_mode="rule")
+        b_boss.update_hud(round_no=15, gold=50, level=6, hp=48)
+        b_boss.observed_board_count = 2
+        self.assertLess(b_boss.score_shop_card(ShopCard(1, "umibouzu", "海坊主", 4, (1180, 155))), 0.0)
+        self.assertLess(b_boss.score_shop_card(ShopCard(2, "ubume", "姑获鸟", 2, (990, 155))), 0.0)
+
+        # 2) record_buy updates hand_counts live during shop loop & in-shop gold tens-clip (65 -> 5) is rejected!
+        b2 = ChessBrain("hanshuang", policy_mode="rule")
+        b2.update_hud(round_no=11, gold=65, level=5, hp=63)
+        b2.update_hud(round_no=11, gold=5, level=5, in_shop=True)
+        self.assertEqual(b2.gold, 65)
+        b2.record_buy("yuki_onna")
+        self.assertEqual(b2._shop_bought_this_round.get("yuki_onna"), 1)
+        b2.record_sell("yuki_onna", star=1)
+        self.assertEqual(b2._shop_bought_this_round.get("yuki_onna", 0), 0)
+
+    def test_v82_no_deploy_double_count_clamp_rotation_and_gold_clip(self) -> None:
+        # 1) Deploying a unit from hand MUST NEVER double-count owned_copies_ledger (fixed 725109/e9987a
+        #    bug where deploying a 1* core jumped copies 1->2, then buying #2 jumped to 3 and skipped #3 forever!).
+        b = ChessBrain("hanshuang", policy_mode="rule")
+        b.update_hud(round_no=22, gold=24, level=8, hp=45)
+        b.record_buy("fuu_youkunn")
+        b.record_buy("fuu_youkunn")
+        hand_two = [
+            HandCard("shikigami", "fuu_youkunn", "封阳君", (400, 628), (370, 560, 60, 110), 0.95, star=1),
+            HandCard("shikigami", "fuu_youkunn", "封阳君", (500, 628), (470, 560, 60, 110), 0.95, star=1),
+        ]
+        b.sync_hand(hand_two)
+        # Even if record_deploy is called BEFORE sync_hand(hand_after), ledger MUST stay 2 (NOT 3!)
+        b.record_deploy("fuu_youkunn", 4, star=1)
+        self.assertEqual(b.owned_copies_ledger["fuu_youkunn"], 2)
+        b.sync_hand(hand_two[:1])
+        self.assertEqual(b.copies_owned("fuu_youkunn"), 2)
+        # Shop offers 3rd fuu_youkunn -> MUST score huge positive (>= 150) for instant 2* merge!
+        sc_fuu = b.score_shop_card(ShopCard(1, "fuu_youkunn", "封阳君", 3, (1180, 155)))
+        self.assertGreaterEqual(sc_fuu, 150.0)
+
+        # 2) Anti-stale-ledger clamp in sync_board_stars: if a unit is VISUALLY CONFIRMED 1* on board
+        #    with <= 1 copy in hand (<= 2 total), a stale ledger=3 MUST be clamped back to <= 2!
+        b.owned_copies_ledger["kingyohime"] = 3
+        b.star_by_unit["kingyohime"] = 2
+        b.record_deploy("kingyohime", 6, star=1)
+        b.sync_hand([HandCard("shikigami", "kingyohime", "金鱼姬", (400, 628), (370, 560, 60, 110), 0.95, star=1)])
+        b.sync_board_stars({4: 1, 6: 1})
+        self.assertLessEqual(b.copies_owned("kingyohime"), 2)
+        self.assertEqual(b.star_by_unit["kingyohime"], 1)
+        self.assertGreater(b.score_shop_card(ShopCard(2, "kingyohime", "金鱼姬", 3, (990, 155))), 100.0)
+
+        # 3) Same-round non-shop tens-clip (R13 52 -> 5 in Step C) MUST be rejected!
+        b.update_hud(round_no=13, gold=52, level=6, hp=68, in_shop=False)
+        b.update_hud(round_no=13, gold=5, level=6, hp=68, in_shop=False)
+        self.assertEqual(b.gold, 52)
+
+        # 4) R21 Boss round off-comp synergy-completer MUST NOT buy hououka/kaku!
+        b_boss = ChessBrain("hanshuang", policy_mode="rule")
+        b_boss.update_hud(round_no=21, gold=37, level=8, hp=45)
+        b_boss.update_observed_bonds({"寒霜": 4, "易形": 3})
+        self.assertLess(b_boss.score_shop_card(ShopCard(3, "hououka", "凤凰火", 2, (800, 155))), 0.0)
+        self.assertLess(b_boss.score_shop_card(ShopCard(5, "kaku", "觉", 1, (440, 155))), 0.0)
+
+        # 5) Zero-match tie-breaker in choose_opening_playbook rotates across un-cleared lineups by fewest recent games!
+        cleared = {"arakawa", "dajiangshan", "haiguo", "huyao", "liuhuo", "mingfu", "qijiaoshan"}
+        pb_rot1 = choose_opening_playbook(
+            ["yamawaro"], ["kappa", "hakurou"],
+            exclude_lineups=cleared,
+            recent_counts={"hanshuang": 6, "pinganjing": 2, "liudao": 0},
+        )
+        self.assertEqual(pb_rot1.key, "liudao")
+        pb_rot2 = choose_opening_playbook(
+            ["yamawaro"], ["kappa", "hakurou"],
+            exclude_lineups=cleared,
+            recent_counts={"hanshuang": 6, "pinganjing": 1, "liudao": 2},
+        )
+        self.assertEqual(pb_rot2.key, "pinganjing")
+        # Real opening hit STILL beats recent_counts rotation!
+        pb_hit = choose_opening_playbook(
+            ["yuki_douji"], ["yuki_onna"],
+            exclude_lineups=cleared,
+            recent_counts={"hanshuang": 6, "pinganjing": 0, "liudao": 0},
+        )
+        self.assertEqual(pb_hit.key, "hanshuang")
+
+    def test_v83_swap_protects_5cost_and_2star_hanshuang_p1_and_early_gold_spike(self) -> None:
+        # 1) plan_worker_swap MUST prioritize 5-cost main_dps (yuki_gozen) over 3/4-cost bench units,
+        #    AND MUST replace known duplicate/worker BEFORE blindly recalling an untracked slot (bf5d9e R20 fix!).
+        b = ChessBrain("hanshuang", policy_mode="rule")
+        b.update_hud(round_no=20, gold=12, level=8, hp=36)
+        b.record_deploy("umi_no_Chou", 1, star=1, allow_duplicate=True)
+        b.record_deploy("umi_no_Chou", 12, star=1, allow_duplicate=True)
+        b.record_deploy("yuki_douji", 11, star=2)
+        b.record_deploy("keisei_chihime", 2, star=2)
+        b.record_deploy("yuki_onna", 3, star=1)
+        b.update_observed_bonds({"寒霜": 5, "强体": 4, "雪巫女": 1})
+        hand = [
+            HandCard("shikigami", "fuu_youkunn", "封阳君", (400, 628), (370, 560, 60, 110), 0.95, star=1),
+            HandCard("shikigami", "yuki_gozen", "雪御前", (500, 628), (470, 560, 60, 110), 0.95, star=1),
+        ]
+        # Slot 7 is untracked 1* (e.g. auto-deployed unit); duplicate umi_no_Chou on slot 1/12 MUST swap out first!
+        sw = b.plan_worker_swap(hand, observed_stars={1: 1, 2: 2, 3: 1, 7: 1, 11: 2, 12: 1})
+        self.assertIsNotNone(sw)
+        old_sl, new_c, _ = sw
+        self.assertEqual(new_c.name, "yuki_gozen")
+        self.assertIn(old_sl, (1, 12))
+
+        # 2) In liudao (fcd11f R22 fix!), swapping in 2* kumon_fuken_gaku MUST prefer dropping 1* miketsu
+        #    instead of 2* shiki!
+        b2 = ChessBrain("liudao", policy_mode="rule")
+        b2.update_hud(round_no=22, gold=12, level=8, hp=13)
+        b2.record_deploy("gashadokuro", 1, star=2)
+        b2.record_deploy("zashiki_Warashi", 2, star=2)
+        b2.record_deploy("omoikane", 5, star=2)
+        b2.record_deploy("kujaku_myoo", 6, star=2)
+        b2.record_deploy("aoandon", 7, star=1)
+        b2.record_deploy("miketsu", 9, star=1)
+        b2.record_deploy("shiki", 11, star=2)
+        b2.record_deploy("yume_san_byakuzou", 12, star=1)
+        hand2 = [HandCard("shikigami", "kumon_fuken_gaku", "云间不见岳", (400, 628), (370, 560, 60, 110), 0.95, star=2)]
+        sw2 = b2.plan_worker_swap(hand2, observed_stars={1: 2, 2: 2, 5: 2, 6: 2, 7: 1, 9: 1, 11: 2, 12: 1})
+        self.assertIsNotNone(sw2)
+        self.assertNotEqual(sw2[0], 11)  # NEVER drop 2* shiki when 1* units are on board!
+        self.assertIn(sw2[0], (7, 9, 12))
+
+        # 3) Hanshuang at 5/6 寒霜 (all 5 non-5-cost 寒霜 already online!) MUST buy 4g aoandon & 3g kachou_fuugetsu
+        #    (fixes 898580 R19 skipping 3x aoandon in one round!)
+        b3 = ChessBrain("hanshuang", policy_mode="rule")
+        b3.update_hud(round_no=19, gold=38, level=8, hp=46)
+        for sl, rom in ((1, "yuki_douji"), (3, "yuki_onna"), (4, "fuu_youkunn"), (5, "zenhyou_setsunajo"), (6, "keisei_chihime")):
+            b3.record_deploy(rom, sl, star=1)
+        b3.update_observed_bonds({"寒霜": 5, "强体": 3})
+        self.assertGreater(b3.score_shop_card(ShopCard(1, "aoandon", "青行灯", 4, (1180, 155))), 50.0)
+        self.assertGreater(b3.score_shop_card(ShopCard(2, "kachou_fuugetsu", "花鸟卷", 3, (990, 155))), 50.0)
+        # Weak Lv8 board at R19 HP<=48 with full board stuck below 4 primary bond drops reserve to 10g to stabilize!
+        b3.observed_board_count = 8
+        b3.board.pop(4, None)
+        b3.board.pop(5, None)
+        b3.update_observed_bonds({"寒霜": 3, "强体": 2})
+        self.assertEqual(b3.gold_reserve(), 10)
+
+        # 4) Early R01-R03 bogus gold OCR spike (2 -> 50 in fcd11f R02) MUST be rejected!
+        b4 = ChessBrain("liudao", policy_mode="rule")
+        b4.update_hud(round_no=1, gold=2, level=1, hp=100)
+        b4.update_hud(round_no=2, gold=50, level=2, hp=100, in_shop=False)
+        self.assertEqual(b4.gold, 2)
+
+    def test_v84_never_sell_lineup_cards_front_row_and_rgb_snow_star(self) -> None:
+        # 1) Selected-lineup cards (e.g. fuu_youkunn / kachou_fuugetsu / kingyohime) MUST NEVER be sold
+        #    at urgent (7/8) bench, NEVER sold for +1g interest, and NEVER sold when not yet 2* on board!
+        b = ChessBrain("hanshuang", policy_mode="rule")
+        b.update_hud(round_no=19, gold=29, level=8, hp=44)
+        b.record_deploy("fuu_youkunn", 4, star=1)
+        b.record_deploy("kachou_fuugetsu", 7, star=1)
+        b.record_deploy("yuki_onna", 3, star=1)
+        hand_7 = [
+            HandCard("shikigami", "fuu_youkunn", "封阳君", (200, 628), (170, 573, 60, 110), 0.96, star=1),
+            HandCard("shikigami", "kachou_fuugetsu", "花鸟卷", (300, 628), (270, 573, 60, 110), 0.96, star=1),
+            HandCard("shikigami", "yuki_onna", "雪女", (400, 628), (370, 573, 60, 110), 0.96, star=1),
+            HandCard("shikigami", "keisei_chihime", "鲸汐千姬", (500, 628), (470, 573, 60, 110), 0.96, star=1),
+            HandCard("shikigami", "kingyohime", "金鱼姬", (600, 628), (570, 573, 60, 110), 0.96, star=1),
+            HandCard("shikigami", "zenhyou_setsunajo", "禅冰雪女", (700, 628), (670, 573, 60, 110), 0.96, star=1),
+            HandCard("shikigami", "aoandon", "青行灯", (800, 628), (770, 573, 60, 110), 0.96, star=1),
+        ]
+        b.sync_hand(hand_7)
+        self.assertEqual(b.plan_bench_sells(hand_7, urgent=True), [])
+        b.round_no = 11
+        self.assertEqual(b.plan_interest_sells(hand_7), [])
+        # Low-confidence false-positive off-comp match (score=0.79) MUST NOT be sold!
+        low_conf = [HandCard("shikigami", "shiki", "季", (685, 628), (660, 573, 60, 110), 0.79, star=1)]
+        b.round_no = 20
+        self.assertEqual(b.plan_bench_sells(low_conf, urgent=False), [])
+
+        # 2) Front-row / back-row layout audit: 灵海蝶 (umi_no_Chou) MUST be front row (odd slot),
+        #    雪御前 (yuki_gozen) / 月读 / 言灵 MUST be back row (even slot), 季 (shiki) front row!
+        pb_hs = PLAYBOOKS["hanshuang"]
+        self.assertEqual(pb_hs.unit_map["umi_no_Chou"].position % 2, 1)
+        self.assertEqual(pb_hs.unit_map["yuki_gozen"].position % 2, 0)
+        self.assertTrue(pb_hs.unit_map["fuu_youkunn"].chase_3star)
+        self.assertEqual(PLAYBOOKS["liudao"].unit_map["shiki"].position % 2, 1)
+        self.assertEqual(PLAYBOOKS["qijiaoshan"].unit_map["kotodama"].position % 2, 0)
+
+        # 3) Real snowy-floor screenshot check (ef1039_r20.png): 1* 雪女 on snow MUST read star=1 (NOT 2*)
+        #    and empty snow at x~1000 MUST NOT produce phantom shiki/kumon hits!
+        from pathlib import Path
+        snow_shot = Path(r"F:\tomoe-ai\data\chess_pro\shots\20261205_094305_auto_ef1039_r20.png")
+        if snow_shot.is_file():
+            import cv2
+            v = ChessVision()
+            rgb = cv2.cvtColor(cv2.imread(str(snow_shot)), cv2.COLOR_BGR2RGB)
+            hc = v.scan_hand(rgb, scan_badges=False)
+            shiki_found = {c.name: c.star for c in hc if c.kind == "shikigami"}
+            self.assertEqual(shiki_found, {"fuu_youkunn": 1, "yuki_onna": 1})
+
+    def test_v85_soul_emblem_sell_guard_hyakki_lock_and_r15_spike(self) -> None:
+        from pathlib import Path
+        import cv2
+        import numpy as np
+        from chess_pro.runner import LiveChessRunner
+
+        # 1) Pixel-level soul/emblem vs shikigami guard on REAL live screenshots (50x-300x separation)
+        v = ChessVision()
+        for fn in (
+            "20261205_110050_auto_66c11b_r5.png",
+            "20261205_103623_auto_ae596a_r5.png",
+            "20261205_101843_auto_4d52ba_r20.png",
+            "20261205_110050_auto_66c11b_specifics_r19_s12.png",
+        ):
+            p = Path(r"F:\tomoe-ai\data\chess_pro\shots") / fn
+            if p.is_file():
+                rgb = cv2.cvtColor(cv2.imread(str(p)), cv2.COLOR_BGR2RGB)
+                hc = v.scan_hand(rgb, scan_badges=True)
+                for c in hc:
+                    if c.kind in ("soul", "emblem"):
+                        self.assertTrue(
+                            v.is_non_shikigami_hand_card(rgb, c.xy[0]),
+                            f"Expected soul/emblem {c.name} in {fn} to trigger non-shikigami guard",
+                        )
+                    elif c.kind == "shikigami":
+                        self.assertFalse(
+                            v.is_non_shikigami_hand_card(rgb, c.xy[0]),
+                            f"Expected shikigami {c.name} in {fn} NOT to trigger non-shikigami guard",
+                        )
+
+        # 2) _safe_sell_hand_card MUST refuse souls, emblems, overlapping x-slots & sliding cards,
+        #    and MUST call sell_arc_drag (upward lift) on valid settled shikigami!
+        class _DummyDev:
+            def __init__(self, frame):
+                self.frame = frame
+                self.arc_calls = []
+                self.drag_calls = []
+
+            def screenshot(self):
+                return self.frame
+
+            def tap(self, *args, **kwargs):
+                pass
+
+            def sell_arc_drag(self, p1, p2, **kwargs):
+                self.arc_calls.append((p1, p2))
+
+            def press_and_drag(self, p1, p2, **kwargs):
+                self.drag_calls.append((p1, p2))
+
+        class _DummyVision:
+            def __init__(self, hand_seq, non_shiki_xs=()):
+                self.hand_seq = list(hand_seq)
+                self.non_shiki_xs = set(non_shiki_xs)
+                self.idx = 0
+                self.store_shiki = {}
+                self.store_shiki_half = {}
+                self.hand_shiki_left_half = {}
+                self.hand_shiki_left_rgb = {}
+
+            def is_specifics_open(self, rgb):
+                return False
+
+            def scan_hand(self, rgb, scan_badges=True):
+                assert scan_badges is True, "Sell path MUST always use scan_badges=True!"
+                out = self.hand_seq[min(self.idx, len(self.hand_seq) - 1)]
+                self.idx += 1
+                return out
+
+            def is_non_shikigami_hand_card(self, rgb, cx):
+                return any(abs(cx - nx) <= 20 for nx in self.non_shiki_xs)
+
+        blank = np.zeros((720, 1280, 3), dtype=np.uint8)
+        b_sell = ChessBrain(lineup_key="pinganjing", policy_mode="rule")
+        # 2a: Reject non-shikigami card directly
+        dev0 = _DummyDev(blank)
+        r0 = LiveChessRunner(dev0, _DummyVision([[]]), debug_shots=False, device_leased=True)
+        soul_card = HandCard("soul", "shanghunniao", "伤魂鸟", (505, 620), (470, 565, 70, 110), 0.99, star=1)
+        ok, _, _ = r0._safe_sell_hand_card("test", b_sell, soul_card)
+        self.assertFalse(ok)
+        self.assertEqual(len(dev0.arc_calls), 0)
+
+        # 2b: Reject if a soul/emblem sits near fresh_xy[0] or pixel guard triggers!
+        shiki_at_505 = HandCard("shikigami", "kaku", "觉", (505, 628), (470, 573, 60, 110), 0.98, star=1)
+        emblem_at_510 = HandCard("emblem", "平安京纹章", "平安京纹章", (510, 640), (475, 575, 70, 110), 0.99, star=1)
+        dev1 = _DummyDev(blank)
+        r1 = LiveChessRunner(dev1, _DummyVision([[shiki_at_505, emblem_at_510]]), debug_shots=False, device_leased=True)
+        ok1, _, _ = r1._safe_sell_hand_card("test", b_sell, shiki_at_505)
+        self.assertFalse(ok1)
+        self.assertEqual(len(dev1.arc_calls), 0)
+
+        # 2c: Valid settled shikigami uses sell_arc_drag and verifies removal!
+        shiki_at_796 = HandCard("shikigami", "kaku", "觉", (796, 628), (760, 573, 60, 110), 0.98, star=1)
+        dev2 = _DummyDev(blank)
+        r2 = LiveChessRunner(dev2, _DummyVision([[shiki_at_796], []]), debug_shots=False, device_leased=True)
+        ok2, after2, _ = r2._safe_sell_hand_card("test", b_sell, shiki_at_796)
+        self.assertTrue(ok2)
+        self.assertEqual(len(dev2.arc_calls), 1)
+        self.assertEqual(dev2.arc_calls[0][0], (796, 628))
+
+        # 3) Hyakki avatar padlock detection: locked -> False, unlocked -> True, ambiguous gold -> wait!
+        if v._hyakki_lock_gray is not None:
+            orig_ocr = v.ocr_boxes
+            try:
+                v.ocr_boxes = lambda *a, **kw: []
+                img = np.zeros((720, 1280, 3), dtype=np.uint8)
+                # Put unique gold highlight on row 5 (y = 54 + 85*5 = 479)
+                y5 = 54 + 85 * 5
+                img[y5 - 5 : y5 + 5, 1120:1150] = (230, 200, 100)
+                # Place real padlock artwork onto row 5 calibrated lock position (x=1170, y=y5+19)
+                lh, lw = v._hyakki_lock_gray.shape[:2]
+                lock_rgb = cv2.cvtColor(v._hyakki_lock_gray, cv2.COLOR_GRAY2RGB)
+                img[y5 + 19 : y5 + 19 + lh, 1170 : 1170 + lw] = lock_rgb
+                our_turn_locked, _ = v.scan_hyakki(img)
+                self.assertFalse(our_turn_locked, "MUST NOT throw beans while our avatar's padlock is visible!")
+                # Now remove the padlock -> our_turn MUST flip True immediately!
+                img[y5 + 19 : y5 + 19 + lh, 1170 : 1170 + lw] = 0
+                our_turn_unlocked, _ = v.scan_hyakki(img)
+                self.assertTrue(our_turn_unlocked, "MUST throw beans immediately once our avatar's padlock disappears!")
+            finally:
+                v.ocr_boxes = orig_ocr
+
+        # 4) Untracked 2* backline carry (e.g. 2* 妖刀姬 on slot 10) receives attack souls ahead of 1* worker!
+        b_eq = ChessBrain(lineup_key="pinganjing", policy_mode="rule")
+        b_eq.update_hud(round_no=19, level=8, gold=10, hp=24)
+        b_eq.record_deploy("kaku", 12, is_worker=True, star=1)
+        hand_eq = [HandCard("soul", "shanghunniao", "伤魂鸟", (505, 620), (470, 565, 70, 110), 0.99, star=1)]
+        eq_plan = b_eq.plan_soul_equips(hand_eq, observed_stars={10: 2, 12: 1})
+        self.assertTrue(eq_plan and eq_plan[0][1] == 10, f"Expected untracked 2* backline slot 10, got {eq_plan}")
+
+        # 5) Fast-8 R15 Lv7 G=68 HP=35 pushes Lv8 BEFORE free_refresh instead of bleeding with 68g!
+        b_r15 = ChessBrain(lineup_key="pinganjing", policy_mode="rule")
+        b_r15.update_hud(round_no=15, level=7, gold=68, exp_cur=20, exp_max=48, hp=35)
+        self.assertEqual(b_r15.decide_economy_action(free_refresh=1), "level_up")
+
+    def test_v86_no_partial_lv9_drain_liudao_1tier_hp22_survival_and_live_hyakki(self) -> None:
+        from pathlib import Path
+        import cv2
+
+        # 1) liudao (六道, 1-tier primary bond!) at R20 Lv8 G=50 HP=48 exp=4/66 with 5x 2* + 言灵:
+        #    MUST preserve 50g reserve and NEVER pump 40g into partial Lv8->Lv9 bar (4/66 -> 44/66)!
+        b_ld = ChessBrain(lineup_key="liudao", policy_mode="rule")
+        b_ld.update_hud(round_no=20, level=8, gold=50, exp_cur=4, exp_max=66, hp=48)
+        b_ld.record_deploy("kotodama", 10, star=2)
+        b_ld.record_deploy("ashura", 8, star=2)
+        b_ld.record_deploy("shiki", 7, star=2)
+        b_ld.record_deploy("jinkougyou", 11, star=2)
+        b_ld.record_deploy("omoikane", 4, star=2)
+        b_ld.record_deploy("aoandon", 12, star=1)
+        b_ld.record_deploy("zashiki_Warashi", 2, star=1)
+        b_ld.record_deploy("gashadokuro", 3, star=1)
+        self.assertEqual(b_ld.gold_reserve(), 50)
+        self.assertNotEqual(b_ld.decide_economy_action(free_refresh=0), "level_up")
+
+        # 2) hanshuang R17 Lv7 HP=13 G=31 exp=12/48 with 4x 2* (53e7ae exact state):
+        #    MUST roll for survival (NOT 'stop' and die holding 31g!)
+        b_hs = ChessBrain(lineup_key="hanshuang", policy_mode="rule")
+        b_hs.update_hud(round_no=17, level=7, gold=31, exp_cur=12, exp_max=48, hp=13)
+        b_hs.record_deploy("yuki_douji", 7, star=2)
+        b_hs.record_deploy("kachou_fuugetsu", 6, star=2)
+        b_hs.record_deploy("yuki_onna", 11, star=2)
+        b_hs.record_deploy("keisei_chihime", 12, star=2)
+        b_hs.record_deploy("fuu_youkunn", 2, star=1)
+        b_hs.record_deploy("zenhyou_setsunajo", 5, star=1)
+        self.assertEqual(b_hs.decide_economy_action(free_refresh=0), "refresh")
+
+        # 3) Live Hyakki frames: unlocked (53e7ae_hyakki_r6) -> True, locked (95c299_hyakki_r6) -> False!
+        v = ChessVision()
+        p_un = Path(r"F:\tomoe-ai\data\chess_pro\shots\20261205_115019_auto_53e7ae_hyakki_r6.png")
+        p_lk = Path(r"F:\tomoe-ai\data\chess_pro\shots\20261205_120843_auto_95c299_hyakki_r6.png")
+        if p_un.is_file():
+            rgb_un = cv2.cvtColor(cv2.imread(str(p_un)), cv2.COLOR_BGR2RGB)
+            self.assertTrue(v.scan_hyakki(rgb_un)[0])
+        if p_lk.is_file():
+            rgb_lk = cv2.cvtColor(cv2.imread(str(p_lk)), cv2.COLOR_BGR2RGB)
+            self.assertFalse(v.scan_hyakki(rgb_lk)[0])
+
+    def test_v87_lv9_finish_r24_and_midgame_antibleed_tempo(self) -> None:
+        # 1) 4b9158 exact R25 state: Lv8 G=25 HP=48 exp=48/66 (gold_to_level=20), 6 平安京 + 4x 2*:
+        #    MUST finish Lv9 immediately instead of rolling 25g->5g and staying Lv8 through R28!
+        b_lv9 = ChessBrain(lineup_key="pinganjing", policy_mode="rule")
+        b_lv9.update_hud(round_no=25, level=8, gold=25, exp_cur=48, exp_max=66, hp=48)
+        b_lv9.update_observed_bonds({"平安京": 6, "追击": 3})
+        b_lv9.sync_board_stars({1: 2, 2: 2, 4: 2, 6: 2, 8: 1, 10: 1, 11: 1, 12: 1})
+        self.assertEqual(b_lv9.level_up_floor(5), 0)
+        self.assertEqual(b_lv9.decide_economy_action(free_refresh=0), "level_up")
+
+        # 2) 7ae7bd R11 anti-bleed exact level-up: Lv5 -> Lv6 at R11 HP=57 streak=-6 G=56 exp=12/28 (gold_to_level=16):
+        #    Clean exact finish down to 40g (-1g interest for 1 turn) stays on lobby tempo & saves 20+ HP!
+        b_ab = ChessBrain(lineup_key="hanshuang", policy_mode="rule")
+        b_ab.round_no = 11
+        b_ab.level = 5
+        b_ab.gold = 56
+        b_ab.exp_cur = 12
+        b_ab.exp_max = 28
+        b_ab.hp = 57
+        b_ab.streak = -6
+        self.assertEqual(b_ab.level_up_floor(4), 40)
+        self.assertEqual(b_ab.decide_economy_action(free_refresh=0), "level_up")
+
+        # 3) R22+ Lv8 stabilized with G=28 exp=48/66 (gold_to_level=20 -> leaves 8>=8) also finishes Lv9!
+        b_r22 = ChessBrain(lineup_key="liudao", policy_mode="rule")
+        b_r22.update_hud(round_no=22, level=8, gold=28, exp_cur=48, exp_max=66, hp=44)
+        b_r22.record_deploy("kotodama", 10, star=2)
+        b_r22.record_deploy("ashura", 8, star=2)
+        b_r22.record_deploy("shiki", 7, star=2)
+        b_r22.record_deploy("jinkougyou", 11, star=2)
+        self.assertEqual(b_r22.decide_economy_action(free_refresh=0), "level_up")
+
+    def test_v88_gold_ocr_survival_no_partial_lv9_protect_spell_and_fast8_chase(self) -> None:
+        # 1) update_hud MUST reject 0 -> 58 same-round OCR spike in shop AND escape tens_clip trap on 2 agreeing reads!
+        b_g = ChessBrain(lineup_key="pinganjing", policy_mode="rule")
+        b_g.update_hud(round_no=22, level=8, gold=0, hp=22, in_shop=True)
+        b_g.update_hud(round_no=22, level=8, gold=58, hp=22, in_shop=True)
+        self.assertEqual(b_g.gold, 0, "0 -> 58 same-round spike in shop MUST be rejected!")
+        # Simulate trapped high gold (e.g. 52) followed by two agreeing real low reads (6, 6) -> escapes trap!
+        b_g.gold = 52
+        b_g.update_hud(round_no=22, level=8, gold=6, hp=22, in_shop=True)
+        self.assertEqual(b_g.gold, 52, "First single low read still guarded against single-frame tens clip")
+        b_g.update_hud(round_no=22, level=8, gold=6, hp=22, in_shop=True)
+        self.assertEqual(b_g.gold, 6, "Second consecutive agreeing low read MUST sync true gold immediately!")
+
+        # 2) c3034d R23 exact state: HP=8, Lv8, G=58, exp=4/66 (gold_to_level=64 > 58):
+        #    NEVER pump unreachable partial Lv8->Lv9 EXP clicks at HP=8! Must refresh for 2* carries instead!
+        b_c3 = ChessBrain(lineup_key="hanshuang", policy_mode="rule")
+        b_c3.round_no = 23
+        b_c3.level = 8
+        b_c3.gold = 58
+        b_c3.exp_cur = 4
+        b_c3.exp_max = 66
+        b_c3.hp = 8
+        b_c3.refreshes_this_round = 30  # Even if roll cap were reached, PRIORITY 4/fallback MUST NOT return level_up!
+        self.assertNotEqual(b_c3.decide_economy_action(free_refresh=0), "level_up")
+        b_c3.refreshes_this_round = 0
+        self.assertEqual(b_c3.decide_economy_action(free_refresh=0), "refresh")
+
+        # 3) _pick_protect_slot MUST skip empty slots missing from observed_stars (e.g. 53782f R22 empty slot 8!),
+        #    and record_recall of a duplicate/phantom yume_san_byakuzou MUST preserve protect_equipped_once!
+        b_pr = ChessBrain(lineup_key="liudao", policy_mode="rule")
+        b_pr.update_hud(round_no=22, level=8, gold=20, hp=27)
+        b_pr.record_deploy("yume_san_byakuzou", 7, star=2)
+        b_pr.record_deploy("tsukuyomi", 8, star=2)  # phantom on slot 8 (absent from observed_stars!)
+        b_pr.record_deploy("kotodama", 10, star=2)
+        slot_p = b_pr._pick_protect_slot(observed_stars={7: 2, 10: 2})
+        self.assertEqual(slot_p, 10, f"Expected live occupied carry slot 10 (NOT empty slot 8), got {slot_p}")
+        b_pr.protect_equipped_once = True
+        b_pr.record_deploy("yume_san_byakuzou", 5, star=1, allow_duplicate=True)
+        b_pr.record_recall(5)
+        self.assertTrue(b_pr.protect_equipped_once, "Recalling duplicate 白藏主 while real 白藏主 stays on board keeps protect!")
+
+        # 4) Fast-8 bench discipline (dbe581 pinganjing R21): already-2* 2-cost ubume on board while 4-cost P1
+        #    youtou_hime is still 1* -> do NOT buy 4th copy of ubume and clog the 8-slot bench!
+        b_pa = ChessBrain(lineup_key="pinganjing", policy_mode="rule")
+        b_pa.update_hud(round_no=21, level=8, gold=35, hp=22)
+        b_pa.record_deploy("ubume", 8, star=2)
+        b_pa.record_deploy("youtou_hime", 12, star=1)
+        sc_ubume = ShopCard(1, "ubume", "姑获鸟", 2, (400, 200))
+        sc_youtou = ShopCard(2, "youtou_hime", "妖刀姬", 4, (550, 200))
+        self.assertLess(b_pa.score_shop_card(sc_ubume, hand_size=5), 0.0)
+        self.assertGreater(b_pa.score_shop_card(sc_youtou, hand_size=5), 100.0)
+
+    def test_v89_liudao_lv8_paper_board_roll_hanshuang_aoandon_rich_lv9_and_7of8_deploy(self) -> None:
+        # 1) b86851 exact R17/R19 liudao state: Lv8 with only 1x 2* paper board -> MUST roll down (reserve <= 20 at R17, <= 10 at R19)
+        #    instead of hoarding 30g and losing -40 HP in two rounds!
+        b_ld = ChessBrain(lineup_key="liudao", policy_mode="rule")
+        b_ld.update_hud(round_no=17, level=8, gold=31, hp=64)
+        b_ld.record_deploy("aoandon", 12, star=2)
+        for sl, rom in ((1, "gashadokuro"), (3, "jinkougyou"), (4, "omoikane"), (5, "kumon_fuken_gaku"), (6, "kujaku_myoo"), (9, "yume_san_byakuzou"), (2, "zashiki_Warashi")):
+            b_ld.record_deploy(rom, sl, star=1)
+        self.assertLessEqual(b_ld.gold_reserve(), 20)
+        self.assertEqual(b_ld.decide_economy_action(free_refresh=0), "refresh")
+        b_ld.update_hud(round_no=19, level=8, gold=30, hp=45)
+        self.assertEqual(b_ld.gold_reserve(), 10)
+        self.assertEqual(b_ld.decide_economy_action(free_refresh=0), "refresh")
+
+        # 2) 6e1d13 hanshuang: non-寒霜 aoandon is priority=2 (NOT P1) so it NEVER triggers 32g 3* chase at Lv8,
+        #    AND 104g at R17 Lv8 HP=51 unlocks Lv9 immediately for 3x higher 5-cost 雪御前 odds!
+        b_hs = ChessBrain(lineup_key="hanshuang", policy_mode="rule")
+        self.assertEqual(b_hs.playbook.unit_map["aoandon"].priority, 2)
+        self.assertEqual(b_hs.playbook.unit_map["kachou_fuugetsu"].priority, 2)
+        self.assertEqual(PLAYBOOKS["pinganjing"].unit_map["aoandon"].priority, 1)
+        b_hs.update_hud(round_no=19, level=8, gold=60, hp=45)
+        b_hs.record_deploy("aoandon", 2, star=2)
+        b_hs.owned_copies_ledger["aoandon"] = 4
+        sc_ao = ShopCard(1, "aoandon", "青行灯", 4, (400, 200))
+        self.assertLess(b_hs.score_shop_card(sc_ao, hand_size=4), 0.0)
+        b_hs.update_hud(round_no=17, level=8, gold=104, exp_cur=0, exp_max=66, hp=51)
+        self.assertEqual(b_hs.target_level_for_round(), 9)
+
+        # 3) 6e1d13 R25 7/8 empty-slot fallback: if free_pop > 0 and every hand card already matches a tracked unit,
+        #    plan_deployments MUST deploy the highest-star bench unit instead of fighting 7/8 down a full unit!
+        b_dep = ChessBrain(lineup_key="hanshuang", policy_mode="rule")
+        b_dep.update_hud(round_no=25, level=8, gold=5, hp=8)
+        for sl, rom in ((1, "keisei_chihime"), (2, "aoandon"), (3, "fuu_youkunn"), (5, "zenhyou_setsunajo"), (6, "kingyohime"), (7, "kachou_fuugetsu"), (11, "yuki_douji")):
+            b_dep.record_deploy(rom, sl, star=2)
+        hand_dup = [HandCard("shikigami", "fuu_youkunn", "封阳君", (680, 628), (650, 573, 60, 110), 0.98, star=2)]
+        deps = b_dep.plan_deployments(hand_dup, occupied_slots={1, 2, 3, 5, 6, 7, 11})
+        self.assertEqual(len(deps), 1, f"Expected fallback deploy onto open 8th slot, got {deps}")
+        self.assertEqual(deps[0][0].name, "fuu_youkunn")
+
+    def test_v90_auto_deploy_no_merge_duplicate_stamp(self) -> None:
+        from collections import Counter
+        from types import SimpleNamespace
+        from chess_pro.runner import LiveChessRunner
+
+        class _StubDev:
+            pass
+
+        class _StubVis:
+            store_shiki: dict = {}
+            store_shiki_half: dict = {}
+            store_shiki_rgb: dict = {}
+            hand_shiki: dict = {}
+            hand_shiki_half: dict = {}
+            hand_shiki_rgb: dict = {}
+
+        runner = LiveChessRunner(_StubDev(), _StubVis(), debug_shots=False, device_leased=True)
+        b = ChessBrain(lineup_key="pinganjing", policy_mode="rule")
+        b.update_hud(round_no=22, level=8, gold=12, hp=23)
+        b.record_deploy("yasha", 3, star=1)
+        # Simulate 2 copies of yasha vanishing from hand due to 1*->2* merge onto slot 3 (NOT 2 auto-deploys!)
+        runner._last_hand_shiki = Counter({"yasha": 2})
+        runner._bought_since_hand = Counter()
+        obs = SimpleNamespace(board_stars={3: 2, 2: 2, 7: 2}, left_bonds={})
+        runner._reconcile_auto_deploys("test_v90", b, obs, [])
+        yasha_slots = [sl for sl, bu in b.board.items() if bu.romaji == "yasha"]
+        self.assertEqual(yasha_slots, [3], f"1*->2* merge MUST NOT stamp yasha onto extra slots: {yasha_slots}")
+
+    def test_v91_lv9_cap_unlock_and_early_1cost_stabilizer(self) -> None:
+        # 1) d27a13/b7cd03 exact R19-R21 state: Lv8 with 5x 2*, 5/6 平安京, HP=46:
+        #    MUST hold 50g at R19-R20 (stop wasting gold rolling Lv8!) and smoothly push Lv9 down to 20g at R21!
+        b = ChessBrain(lineup_key="pinganjing", policy_mode="rule")
+        b.update_hud(round_no=19, level=8, gold=38, exp_cur=10, exp_max=66, hp=46)
+        b.update_observed_bonds({"平安京": 5, "追击": 2, "大江山": 2})
+        b.sync_board_stars({1: 2, 2: 2, 3: 2, 4: 2, 6: 2, 8: 1, 10: 1, 12: 1})
+        self.assertEqual(b.target_level_for_round(), 9)
+        self.assertEqual(b.gold_reserve(), 50)
+        self.assertEqual(b.decide_economy_action(free_refresh=0), "stop")  # Save to 50g -> Lv9 instead of rolling Lv8!
+        # At R21 with HP=38 and G=34 -> pushes Lv9 cleanly down to 20g!
+        b.update_hud(round_no=21, level=8, gold=34, exp_cur=14, exp_max=66, hp=38)
+        self.assertEqual(b.level_up_floor(13), 20)
+        self.assertEqual(b.decide_economy_action(free_refresh=0), "level_up")
+
+        # 2) Early 1-cost pair/2* stabilizer (stops 3dd49d 0x2* 10-loss streak on liudao!):
+        b_ld = ChessBrain(lineup_key="liudao", policy_mode="rule")
+        b_ld.update_hud(round_no=5, level=3, gold=24, hp=88)
+        b_ld.owned_copies_ledger["kanihime"] = 2  # 1-cost off-comp pair (not in liudao early_workers!)
+        sc_kani = ShopCard(1, "kanihime", "蟹姬", 1, (400, 200))
+        self.assertGreater(b_ld.score_shop_card(sc_kani, hand_size=2), 100.0)
+
+    def test_v92_anti_lv3_trap_safe_r16_lv8_and_r14_pair_protect(self) -> None:
+        # 1) Anti-Lv3-trap (87b655/54f236 R08 stuck at Lv3 bleeding at HP=68): exact Lv3->Lv4 leaving >=30g (or >=40g healthy)!
+        b = ChessBrain(lineup_key="hanshuang", policy_mode="rule")
+        b.update_hud(round_no=8, level=3, gold=42, exp_cur=2, exp_max=10, hp=68)
+        self.assertEqual(b.level_up_floor(2), 30)
+        self.assertEqual(b.decide_economy_action(free_refresh=0), "level_up")
+
+        # 2) Safe R16 Lv8 spike (87b655 R16 HP=29 0x2* G=50 exp=4/48 -> gold_to_level=44 leaves only 6g < 16g!):
+        #    MUST NOT suicide to Lv8 with 6g and 0x2* — roll at Lv7 to stabilize first!
+        b_s = ChessBrain(lineup_key="hanshuang", policy_mode="rule")
+        b_s.round_no = 16
+        b_s.level = 7
+        b_s.gold = 50
+        b_s.exp_cur = 4
+        b_s.exp_max = 48
+        b_s.hp = 29
+        self.assertGreaterEqual(b_s.level_up_floor(11), 16)
+        self.assertNotEqual(b_s.decide_economy_action(free_refresh=0), "level_up")
+
+        # 3) R13-R14 2-copy stabilizer pair protection when n_2star < 3 (87b655 sold 2x kappa & 2x kanihime!):
+        b_p = ChessBrain(lineup_key="hanshuang", policy_mode="rule")
+        b_p.update_hud(round_no=14, level=6, gold=50, hp=52)
+        h_pairs = [
+            HandCard("shikigami", "kappa", "河童", (400, 628), (370, 573, 60, 110), 0.98, star=1),
+            HandCard("shikigami", "kappa", "河童", (480, 628), (450, 573, 60, 110), 0.98, star=1),
+        ]
+        b_p.sync_hand(h_pairs)
+        self.assertEqual(b_p.plan_bench_sells(h_pairs, urgent=False), [])
+
+    def test_v93_liudao_focused_roster_and_9card_p1_carry_protection(self) -> None:
+        # 1) At Lv8 with tight bench (>=6 cards), liudao skips brand-new P2 2-3 cost fillers (shiki/miketsu/omoikane)
+        #    while keeping them available as midgame bridges in R05-R16!
+        b = ChessBrain(lineup_key="liudao", policy_mode="rule")
+        b.update_hud(round_no=10, level=5, gold=54, hp=75)
+        sc_shiki = ShopCard(1, "shiki", "季", 3, (400, 200))
+        self.assertGreater(b.score_shop_card(sc_shiki, hand_size=3), 50.0)
+        b.update_hud(round_no=21, level=8, gold=30, hp=30)
+        self.assertLess(b.score_shop_card(sc_shiki, hand_size=6), 0.0)
+        # 2) On 9-card chest overflow (464fec R23), low-cost P2 units sell BEFORE 4-cost P1 jinkougyou!
+        b.update_hud(round_no=23, level=8, gold=14, hp=14)
+        hand9 = [
+            HandCard("shikigami", "jinkougyou", "寻香行", (300, 628), (270, 573, 60, 110), 0.98, star=1),
+            HandCard("shikigami", "jinkougyou", "寻香行", (370, 628), (340, 573, 60, 110), 0.98, star=1),
+            HandCard("shikigami", "kotodama", "言灵", (440, 628), (410, 573, 60, 110), 0.98, star=1),
+            HandCard("shikigami", "tsukuyomi", "月读", (510, 628), (480, 573, 60, 110), 0.98, star=1),
+            HandCard("shikigami", "zashiki_Warashi", "座敷童子", (580, 628), (550, 573, 60, 110), 0.98, star=1),
+            HandCard("shikigami", "shiki", "季", (650, 628), (620, 573, 60, 110), 0.98, star=1),
+            HandCard("shikigami", "aoandon", "青行灯", (720, 628), (690, 573, 60, 110), 0.98, star=1),
+            HandCard("shikigami", "kumon_fuken_gaku", "云间不见岳", (790, 628), (760, 573, 60, 110), 0.98, star=1),
+            HandCard("soul", "wangliangzhixia", "魍魉之匣", (220, 620), (190, 565, 60, 110), 0.98, star=1),
+        ]
+        b.sync_hand(hand9)
+        sells = b.plan_bench_sells(hand9, urgent=True)
+        self.assertTrue(sells and sells[0].name in ("zashiki_Warashi", "shiki"), f"Expected P2/P3 first, got {[c.name for c in sells]}")
+
     def test_simulator_smoke_all_lineups(self) -> None:
         for key in PLAYBOOKS:
             res = simulate_lobby(key, seed=42, opponent_mode="mixed")

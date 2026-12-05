@@ -355,6 +355,7 @@ def _take_turn(
     for card, slot, is_worker in p.brain.plan_deployments(hc, set(p.brain.board.keys())):
         if card.name in p.hand:
             p.hand.remove(card.name)
+            p.brain.sync_hand(_make_hand_cards(p))
             p.brain.record_deploy(card.name, slot, is_worker=is_worker)
     swap = p.brain.plan_worker_swap(_make_hand_cards(p))
     if swap is not None:
@@ -363,10 +364,12 @@ def _take_turn(
         if old_u is not None and new_card.name in p.hand:
             p.brain.record_recall(old_slot)
             if should_sell:
+                p.brain.record_sell(old_u.romaji, star=old_u.star)
                 p.gold += max(1, (UNIT_BY_ROMAJI[old_u.romaji].cost if old_u.romaji in UNIT_BY_ROMAJI else 1) * (3 ** (old_u.star - 1)) - 1)
             else:
                 p.hand.append(old_u.romaji)
             p.hand.remove(new_card.name)
+            p.brain.sync_hand(_make_hand_cards(p))
             target_slot = preferred_slot_for_unit(new_card.name, p.brain.playbook, set(p.brain.board.keys())) or old_slot
             p.brain.record_deploy(new_card.name, target_slot, is_worker=False)
 
@@ -386,8 +389,10 @@ def _take_turn(
     for card in p.brain.plan_bench_sells(hc, urgent=len(p.hand) >= 8):
         if card.name in p.hand:
             p.hand.remove(card.name)
+            p.brain.record_sell(card.name, star=card.star)
             pool[card.name] += 1
             p.gold += UNIT_BY_ROMAJI[card.name].cost if card.name in UNIT_BY_ROMAJI else 1
+    p.brain.sync_hand(_make_hand_cards(p))
 
 
 def simulate_lobby(

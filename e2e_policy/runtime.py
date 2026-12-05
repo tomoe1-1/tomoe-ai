@@ -1,0 +1,226 @@
+"""Small-Model-Primary runtime engine for the End-to-End Visual + Liquid-CfC Policy.
+
+When active for a task, the small model directly observes the raw RGB screenshot,
+updates its continuous-time Liquid CfC state, and outputs a pixel-coordinate
+action (click / drag / swipe / back / wait / done) — BEFORE any OAS RuleImage
+matching or hand-written teacher_student.py rules run.
+"""
+from __future__ import annotations
+
+import json
+import os
+import time
+from pathlib import Path
+from typing import Optional
+
+import numpy as np
+import torch
+
+from . import ACTION_TO_IDX, ACTION_TYPES, MODEL_ROOT, REGISTRY_PATH, task_to_id
+from .dataset import build_step_scalar, preprocess_rgb
+from .model import E2EVisualCfCPolicy
+from .safety import PixelAction, SafetyGuard, SafetyVerdict
+
+
+def resolve_e2e_checkpoint(
+    task: str,
+    *,
+    registry_path: Path = REGISTRY_PATH,
+    model_root: Path = MODEL_ROOT,
+) -> tuple[Optional[Path], str]:
+    """Decide whether E2E-primary mode should run for *task*.
+
+    Activation rules:
+      1. Env `TOMOE_E2E_PRIMARY_TASKS` == "none"/"0" -> disabled.
+      2. Env `TOMOE_E2E_CHECKPOINT` -> force explicit checkpoint path.
+      3. Env `TOMOE_E2E_PRIMARY_TASKS` lists *task* (or "all") -> load task specialist
+         or multi-task checkpoint even in canary/unpromoted mode.
+      4. Default (auto): load ONLY if `models/e2e_policy/registry.json` lists a
+         gate-promoted checkpoint for *task*.
+    """
+    raw_env = os.environ.get("TOMOE_E2E_PRIMARY_TASKS", "").strip()
+    if raw_env.lower() in ("0", "false", "none", "off"):
+        return None, "disabled_by_env"
+
+    explicit_ckpt = os.environ.get("TOMOE_E2E_CHECKPOINT", "").strip()
+    if explicit_ckpt:
+        p = Path(explicit_ckpt)
+        if p.is_file():
+            return p, "explicit_env_checkpoint"
+        return None, "explicit_env_checkpoint_missing"
+
+    forced = False
+    if raw_env:
+        if raw_env.lower() in ("1", "true", "all", "*"):
+            forced = True
+        else:
+            forced = task in {x.strip() for x in raw_env.split(",") if x.strip()}
+
+    # Check registry promoted entry first
+    if registry_path.is_file():
+        try:
+            reg = json.loads(registry_path.read_text(encoding="utf-8"))
+            p_str = (reg.get("promoted_by_task") or {}).get(task)
+            if p_str and Path(p_str).is_file():
+                return Path(p_str), "promoted_registry"
+        except Exception:
+            pass
+
+    if forced:
+        for cand in (model_root / task / "checkpoint.pt", model_root / "multi" / "checkpoint.pt"):
+            if cand.is_file():
+                return cand, "forced_canary"
+        return None, "forced_no_checkpoint"
+
+    return None, "not_promoted"
+
+
+class E2EPolicyRuntime:
+    """Stateful per-episode inference wrapper around E2EVisualCfCPolicy."""
+
+    def __init__(
+        self,
+        checkpoint_path: Path,
+        task: str,
+        *,
+        device_str: Optional[str] = None,
+        min_conf: float = 0.55,
+        min_spatial_conf: float = 0.12,
+        forbidden_rects: tuple[tuple[int, int, int, int], ...] = (),
+    ):
+        self.checkpoint_path = Path(checkpoint_path)
+        self.task = str(task)
+        self.device = torch.device(
+            device_str if device_str else ("cuda" if torch.cuda.is_available() else "cpu")
+        )
+        payload = torch.load(self.checkpoint_path, map_location=self.device, weights_only=False)
+        cfg = payload.get("config") or {}
+        self.model = E2EVisualCfCPolicy(
+            num_tasks=int(cfg.get("num_tasks", 36)),
+            num_actions=int(cfg.get("num_actions", len(ACTION_TYPES))),
+            fpn_dim=int(cfg.get("fpn_dim", 128)),
+            global_dim=int(cfg.get("global_dim", 192)),
+            hidden_dim=int(cfg.get("hidden_dim", 192)),
+            task_emb_dim=int(cfg.get("task_emb_dim", 32)),
+            prev_action_emb_dim=int(cfg.get("prev_action_emb_dim", 16)),
+            dropout=0.0,
+            pretrained_backbone=False,
+        ).to(self.device)
+        self.model.load_state_dict(payload["state_dict"], strict=True)
+        self.model.eval()
+
+        self.safety = SafetyGuard(
+            min_conf=min_conf,
+            min_spatial_conf=min_spatial_conf,
+            forbidden_rects=forbidden_rects,
+        )
+        self.reset()
+
+    def reset(self) -> None:
+        self._h: Optional[torch.Tensor] = None
+        self._step_idx = 0
+        self._last_mono: Optional[float] = None
+        self._prev_action_idx = len(ACTION_TYPES)
+        self._prev_x1 = self._prev_y1 = self._prev_x2 = self._prev_y2 = 0.0
+        self._same_streak = 0
+        self._last_action: Optional[PixelAction] = None
+        self.safety.reset()
+
+    def observe_outcome(self, changed: Optional[bool]) -> None:
+        if self._last_action is not None:
+            self.safety.observe_outcome(self._last_action, changed)
+            if changed is False:
+                self._same_streak += 1
+            elif changed is True:
+                self._same_streak = 0
+
+    def predict(
+        self,
+        image_rgb: np.ndarray,
+        *,
+        last_changed: Optional[bool] = None,
+        dt_s: Optional[float] = None,
+    ) -> tuple[PixelAction, SafetyVerdict, float]:
+        """Run one visual + temporal forward pass and check hard safety guard.
+
+        Returns: (raw_action, safety_verdict, latency_ms)
+        """
+        t0 = time.perf_counter()
+        now = t0
+        if dt_s is None:
+            dt_val = 1.0 if self._last_mono is None else max(0.05, min(120.0, now - self._last_mono))
+        else:
+            dt_val = max(0.05, min(120.0, float(dt_s)))
+        self._last_mono = now
+
+        img_chw = preprocess_rgb(image_rgb)
+        img_t = torch.from_numpy(img_chw).unsqueeze(0).to(self.device, non_blocking=True)
+        tid_t = torch.tensor([task_to_id(self.task)], dtype=torch.long, device=self.device)
+        pact_t = torch.tensor([self._prev_action_idx], dtype=torch.long, device=self.device)
+        sc_np = build_step_scalar(
+            self._prev_x1,
+            self._prev_y1,
+            self._prev_x2,
+            self._prev_y2,
+            last_changed,
+            dt_val,
+            self._step_idx,
+            self._same_streak,
+        )
+        sc_t = torch.from_numpy(sc_np).unsqueeze(0).to(self.device, non_blocking=True)
+        dt_t = torch.tensor([[dt_val]], dtype=torch.float32, device=self.device)
+
+        action, self._h = self.model.step(img_t, tid_t, pact_t, sc_t, dt_t, self._h)
+        verdict = self.safety.check(action)
+
+        self._step_idx += 1
+        if verdict.allowed and verdict.sanitized is not None:
+            act = verdict.sanitized
+            self._last_action = act
+            self._prev_action_idx = ACTION_TO_IDX.get(act.kind, len(ACTION_TYPES))
+            self._prev_x1, self._prev_y1 = float(act.x1), float(act.y1)
+            self._prev_x2, self._prev_y2 = float(act.x2), float(act.y2)
+
+        latency_ms = (time.perf_counter() - t0) * 1000.0
+        return action, verdict, latency_ms
+
+
+def execute_pixel_action(device, action: PixelAction, *, task: str = "") -> bool:
+    """Execute a pure pixel action directly on *device* without any OAS RuleImage."""
+    if action.kind == "click":
+        res = device.click(action.x1, action.y1, control_name=f"E2E_CLICK_{task or 'ACT'}")
+        return res is not False
+
+    if action.kind == "drag":
+        # Prefer DraftDuel hold-drag-release for card deployment; fallback to device.drag/swipe
+        if task == "DraftDuel":
+            try:
+                from tasks.DraftDuel.field_drag import drag_to_field
+
+                return bool(drag_to_field(device, (action.x1, action.y1), (action.x2, action.y2), name="E2E_DRAG"))
+            except Exception:
+                pass
+        if hasattr(device, "drag") and callable(device.drag):
+            res = device.drag((action.x1, action.y1), (action.x2, action.y2), name="E2E_DRAG")
+            return res is not False
+        device.swipe((action.x1, action.y1), (action.x2, action.y2), control_name="E2E_DRAG_SWIPE")
+        return True
+
+    if action.kind == "swipe":
+        res = device.swipe((action.x1, action.y1), (action.x2, action.y2), control_name="E2E_SWIPE")
+        return res is not False
+
+    if action.kind == "back":
+        if hasattr(device, "press_escape") and callable(device.press_escape):
+            device.press_escape()
+            return True
+        return False
+
+    if action.kind == "wait":
+        time.sleep(max(0.5, min(5.0, float(action.wait_s))))
+        return True
+
+    if action.kind == "done":
+        return True
+
+    return False

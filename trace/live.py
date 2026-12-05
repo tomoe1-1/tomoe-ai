@@ -192,6 +192,38 @@ class LiveRunner:
             mod = self._load_task_module()
             self.runner = mod.ScriptTask(config=self.script.config,
                                          device=self.script.device)
+        # Timed / countdown PvP tasks must not block inside Control.click()
+        # for randomized human-click session rests.
+        if self.task in ("DraftDuel", "Chess", "Duel"):
+            _dev = getattr(self.runner, "device", None)
+            if _dev is not None:
+                _dev._time_critical_clicks = True
+        # End-to-end visual+CfC trajectory recorder & small-model-primary runtime.
+        self._e2e_recorder = None
+        self._e2e_runtime = None
+        try:
+            from e2e_policy.recorder import TrajectoryRecorder, should_record_task
+            from e2e_policy.runtime import E2EPolicyRuntime, resolve_e2e_checkpoint
+
+            _dev = getattr(self.runner, "device", None)
+            if _dev is not None and should_record_task(self.task):
+                self._e2e_recorder = TrajectoryRecorder(
+                    task=self.task,
+                    config=self.config_name,
+                )
+                _dev._e2e_recorder = self._e2e_recorder
+            _ckpt, _e2e_mode = resolve_e2e_checkpoint(self.task)
+            if _ckpt is not None:
+                self._e2e_runtime = E2EPolicyRuntime(_ckpt, self.task)
+                self._emit(
+                    type="e2e_policy_ready",
+                    task=self.task,
+                    checkpoint=str(_ckpt),
+                    mode=_e2e_mode,
+                    device=str(self._e2e_runtime.device),
+                )
+        except Exception:
+            pass
         # Pets: default courtyard I_PET_HOUSE may miss active skin; bind first
         # costume variant that appears so prefer/execute can enter 小屋.
         # Collective / touch-fish overlays can sit on shrine/guild; expose
@@ -5355,6 +5387,76 @@ class LiveRunner:
                 pending = action_pending
                 action_pending = False
 
+                # Small-Model-Primary (E2E Visual + Liquid-CfC): when promoted or
+                # explicitly enabled, decide directly from the raw screenshot BEFORE
+                # OAS page/RuleImage matching or teacher_student rules run.
+                _e2e_rt = getattr(self, "_e2e_runtime", None)
+                if _e2e_rt is not None and self.state_provider is None:
+                    _raw_img = getattr(getattr(self.runner, "device", None), "image", None)
+                    if _raw_img is not None:
+                        if pending:
+                            _e2e_rt.observe_outcome(last_changed)
+                        _e2e_act, _e2e_verdict, _e2e_ms = _e2e_rt.predict(
+                            _raw_img, last_changed=last_changed
+                        )
+                        if _e2e_verdict.allowed and _e2e_verdict.sanitized is not None:
+                            from e2e_policy.runtime import execute_pixel_action
+
+                            _sa = _e2e_verdict.sanitized
+                            _e2e_rec = getattr(self, "_e2e_recorder", None)
+                            if _e2e_rec is not None:
+                                _e2e_rec.set_context(source="e2e_primary", dagger_correction=False)
+                            if _sa.kind == "done":
+                                if _e2e_rec is not None:
+                                    _e2e_rec.record_done(_raw_img, reason="e2e_done")
+                                self.stats["e2e_primary_actions"] = self.stats.get("e2e_primary_actions", 0) + 1
+                                self._emit(
+                                    type="action", i=i, page=None, label="e2e:done",
+                                    conf=round(_sa.conf, 3), source="e2e_primary",
+                                    tag="E2E_DONE", latency_ms=round(_e2e_ms, 1),
+                                )
+                                reason = "e2e_done"
+                                break
+                            if _sa.kind == "wait":
+                                if _e2e_rec is not None:
+                                    _e2e_rec.record_wait(_raw_img, reason="e2e_wait")
+                                self.stats["e2e_primary_actions"] = self.stats.get("e2e_primary_actions", 0) + 1
+                                self._emit(
+                                    type="action", i=i, page=None, label="e2e:wait",
+                                    conf=round(_sa.conf, 3), source="e2e_primary",
+                                    tag="E2E_WAIT", latency_ms=round(_e2e_ms, 1),
+                                )
+                                execute_pixel_action(self.runner.device, _sa, task=self.task)
+                                continue
+                            _ok = execute_pixel_action(self.runner.device, _sa, task=self.task)
+                            if _ok:
+                                _lbl = (
+                                    f"e2e:{_sa.kind}({_sa.x1},{_sa.y1})"
+                                    if _sa.kind == "click"
+                                    else f"e2e:{_sa.kind}({_sa.x1},{_sa.y1}->{_sa.x2},{_sa.y2})"
+                                )
+                                self.stats["actions"] = self.stats.get("actions", 0) + 1
+                                self.stats["e2e_primary_actions"] = self.stats.get("e2e_primary_actions", 0) + 1
+                                self._emit(
+                                    type="action", i=i, page=None, label=_lbl,
+                                    conf=round(_sa.conf, 3), source="e2e_primary",
+                                    tag=f"E2E_{_sa.kind.upper()}",
+                                    action=_sa.as_dict(),
+                                    latency_ms=round(_e2e_ms, 1),
+                                )
+                                action_pending = True
+                                episode_step += 1
+                                continue
+                        # Low confidence / safety-blocked -> fall back for 1 DAgger corrective step
+                        self.stats["e2e_fallbacks"] = self.stats.get("e2e_fallbacks", 0) + 1
+                        self._emit(
+                            type="e2e_fallback", i=i, reason=_e2e_verdict.reason,
+                            action=_e2e_act.as_dict(), latency_ms=round(_e2e_ms, 1),
+                        )
+                        _e2e_rec = getattr(self, "_e2e_recorder", None)
+                        if _e2e_rec is not None:
+                            _e2e_rec.set_context(source="dagger_fallback", dagger_correction=True)
+
                 # Identify page; after a click or on null, settle until the
                 # page id is stable before the model decides. Transition
                 # polls are never abstain.
@@ -6562,6 +6664,21 @@ class LiveRunner:
             except Exception:
                 pass
 
+        _e2e_rec = getattr(self, "_e2e_recorder", None)
+        if _e2e_rec is not None:
+            try:
+                _last_img = getattr(getattr(self, "runner", None), "device", None)
+                _last_rgb = getattr(_last_img, "image", None) if _last_img is not None else None
+                _r_str = str(reason or "")
+                _clean_done = (
+                    _r_str not in ("stopped", "interrupted", "exception", "budget_exhausted", "abstain", "")
+                    and not _r_str.endswith(("_failed", "_error", "_timeout"))
+                )
+                if _clean_done and _last_rgb is not None and reason != "e2e_done":
+                    _e2e_rec.record_done(_last_rgb, reason=str(reason or "done"))
+                _e2e_rec.close(reason=str(reason or ""), completed=_clean_done, last_image=_last_rgb)
+            except Exception:
+                pass
         self.stats["reason"] = reason
         self._emit(type="done", task=self.task, reason=reason,
                    stats=dict(self.stats))

@@ -186,6 +186,22 @@ def train_status():
     return training_status.build_status()
 
 
+@app.get("/tomoe-ai/e2e/status")
+def e2e_train_status():
+    """Detailed read-only status of the End-to-End Visual + Liquid-CfC flywheel & checkpoints."""
+    return training_status.build_e2e_status()
+
+
+@app.post("/tomoe-ai/e2e/flywheel/trigger")
+def e2e_flywheel_trigger():
+    """Request an immediate E2E Visual + Liquid-CfC training cycle on the running flywheel."""
+    import time as _time
+    trig = training_status.E2E_TRIGGER_FILE
+    trig.parent.mkdir(parents=True, exist_ok=True)
+    trig.write_text(str(_time.time()), encoding="utf-8")
+    return {"ok": True, "triggered": True, "trigger_file": str(trig)}
+
+
 @app.get("/tomoe-ai/schedules")
 def get_schedules():
     """Native flow/timer stub (De-OAS). Not OAS scheduler."""

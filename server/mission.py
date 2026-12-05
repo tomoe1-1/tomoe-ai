@@ -500,6 +500,11 @@ class Missions:
             and stats.get('ku_placed_verified') is not True
         ):
             return False
+        if task_name == 'WeeklyPurchase':
+            if step_reason in ('target_checked_returned', 'weekly_purchase_incomplete'):
+                return False
+            if stats.get('task_completed') is not True:
+                return False
         if task_name in BATTLE_TASKS:
             if step_reason == 'target_checked_returned':
                 return False
