@@ -118,16 +118,26 @@ class BaseExploration(GameUi, GeneralBattle, GeneralRoom, GeneralInvite, Replace
             results = self.O_E_EXPLORATION_LEVEL_NUMBER.detect_and_ocr(self.device.image)
             text1 = [result.ocr_text for result in results]
             exp_level_enum_list = []
+            matched_raw_keyword = None
             for txt in text1:
+                clean_txt = str(txt or '').replace(' ', '').replace('\u3000', '').strip()
+                parsed_lvl = None
                 try:
-                    exp_level_enum_list.append(ExplorationLevel(txt))
-                except ValueError as e:
+                    parsed_lvl = ExplorationLevel(clean_txt)
+                except ValueError:
+                    for cand in ExplorationLevel:
+                        if cand.value in clean_txt:
+                            parsed_lvl = cand
+                            break
+                if parsed_lvl is not None:
+                    exp_level_enum_list.append(parsed_lvl)
+                    if parsed_lvl == config_exploration_level and matched_raw_keyword is None:
+                        matched_raw_keyword = txt
+                else:
                     logger.warning(f'convert {txt} failed')
-            sorted(exp_level_enum_list, key=lambda x: x.get_index())  # Sort by index
+            exp_level_enum_list.sort(key=lambda x: x.get_index())
             # 判断当前章节有无目标章节
-            result = set(text1).intersection({config_exploration_level})
-            # 有则跳出检测
-            if self.appear(self.I_E_EXPLORATION_CLICK) or result and len(result) > 0:
+            if self.appear(self.I_E_EXPLORATION_CLICK) or matched_raw_keyword is not None:
                 break
             if self.appear_then_click(self.I_UI_CONFIRM, interval=1):
                 continue
@@ -635,7 +645,12 @@ class BaseExploration(GameUi, GeneralBattle, GeneralRoom, GeneralInvite, Replace
 
     def enter_team(self) -> bool:
         """进入战斗组队页面"""
-        return self.create_room(self.I_EXP_CREATE_TEAM) and self.ensure_private() and self.create_ensure()
+        ensure_rules = [self.I_EXP_CREATE_ENSURE, self.I_CREATE_ENSURE, self.I_CREATE_ENSURE_2]
+        return (
+            self.create_room(self.I_EXP_CREATE_TEAM, ensure_rules=ensure_rules)
+            and self.ensure_private(room_mark=self.I_GI_EMOJI_1)
+            and self.create_ensure(ensure_rules=ensure_rules)
+        )
 
 if __name__ == "__main__":
     from module.config.config import Config

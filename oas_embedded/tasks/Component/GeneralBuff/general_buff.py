@@ -14,13 +14,79 @@ from typing import Optional
 
 class GeneralBuff(BaseTask, GeneralBuffAssets):
 
+    @staticmethod
+    def _normalize_buff_text(text: str) -> str:
+        if not text:
+            return ''
+        return (
+            str(text)
+            .replace('％', '%')
+            .replace(' ', '')
+            .replace('\u3000', '')
+            .replace('\t', '')
+            .strip()
+        )
+
+    @classmethod
+    def _buff_ocr_matches(cls, ocr_text: str, keyword: str) -> bool:
+        norm_text = cls._normalize_buff_text(ocr_text)
+        norm_kw = cls._normalize_buff_text(keyword)
+        if not norm_text or not norm_kw:
+            return False
+        if norm_text == norm_kw or norm_kw in norm_text:
+            return True
+        if '100%' in norm_kw:
+            if '金币' in norm_kw:
+                return '金币' in norm_text and '100%' in norm_text
+            if '经验' in norm_kw:
+                return '经验' in norm_text and '100%' in norm_text
+        elif '50%' in norm_kw:
+            if '金币' in norm_kw:
+                return '金币' in norm_text and '50%' in norm_text and '100%' not in norm_text
+            if '经验' in norm_kw:
+                return '经验' in norm_text and '50%' in norm_text and '100%' not in norm_text
+        return False
+
+    def _toggle_buff_switch(self, area: tuple[int, int, int, int], is_open: bool, label: str) -> bool:
+        self.set_switch_area(area)
+        if is_open:
+            if self.appear(self.I_OPEN_YELLOW):
+                logger.info(f'{label} buff already open')
+                return True
+            if not self.appear(self.I_CLOSE_RED):
+                logger.warning(f'{label} buff switch not detected in area {area}')
+                return False
+            logger.info(f'Start open {label} buff')
+            self.ui_click(self.I_CLOSE_RED, self.I_OPEN_YELLOW, interval=1)
+            return True
+        if self.appear(self.I_CLOSE_RED):
+            logger.info(f'{label} buff already closed')
+            return True
+        if not self.appear(self.I_OPEN_YELLOW):
+            logger.warning(f'{label} buff switch not detected in area {area}')
+            return False
+        logger.info(f'Start close {label} buff')
+        self.ui_click(self.I_OPEN_YELLOW, self.I_CLOSE_RED, interval=1)
+        return True
+
     def open_buff(self):
         """
         打开buff的总界面
         :return:
         """
         logger.info('Open buff')
-        self.ui_click(self.I_BUFF_1, self.I_CLOUD, interval=2)
+        open_deadline = time.monotonic() + self.device.performance.timeout(20)
+        while time.monotonic() < open_deadline:
+            self.screenshot()
+            if self.appear(self.I_CLOUD):
+                break
+            if self.appear_then_click(self.I_BUFF_1, interval=2):
+                continue
+            if self.ocr_appear_click(self.O_GB_BUFF_2, interval=2):
+                continue
+            time.sleep(0.3)
+        else:
+            raise TaskRecoveryFailed('Buff panel did not open')
         deadline = time.monotonic() + self.device.performance.timeout(30)
         swipes = 0
         while time.monotonic() < deadline:
@@ -28,8 +94,12 @@ class GeneralBuff(BaseTask, GeneralBuffAssets):
             if self.appear(self.I_AWAKE):
                 return self._ui_verify(lambda: self.appear(self.I_CLOUD) and self.appear(self.I_AWAKE),
                                        [self.S_BUFF_UP] if swipes else [])
-            if not self.appear(self.I_CLOUD) or swipes >= 3:
-                break
+            if not self.appear(self.I_CLOUD):
+                raise TaskRecoveryFailed('Buff panel lost while scrolling to top')
+            if swipes >= 3:
+                # 账号可能没有觉醒加成（0分钟时不显示 I_AWAKE），已确认顶栏 I_CLOUD 存在则直接放行。
+                logger.info('Buff panel open at top without I_AWAKE; continuing')
+                return True
             if self.swipe(self.S_BUFF_UP, interval=2):
                 swipes += 1
                 self.screenshot()
@@ -43,7 +113,18 @@ class GeneralBuff(BaseTask, GeneralBuffAssets):
         :return:
         """
         logger.info('Close buff')
-        self.ui_click_until_smt_disappear(self.I_BUFF_1, self.I_CLOUD, interval=2)
+        close_deadline = time.monotonic() + self.device.performance.timeout(15)
+        while time.monotonic() < close_deadline:
+            self.screenshot()
+            if not self.appear(self.I_CLOUD):
+                return
+            if self.appear_then_click(self.I_BUFF_1, interval=1.5):
+                continue
+            if self.ocr_appear_click(self.O_GB_BUFF_2, interval=1.5):
+                continue
+            # 点击面板外安全区域收起加成弹窗
+            self.device.click(x=200, y=360, control_name='close_buff_outside')
+            time.sleep(0.8)
 
     def get_area(self, buff: RuleOcr) -> Optional[tuple[int, int, int, int]]:
         """
@@ -59,17 +140,23 @@ class GeneralBuff(BaseTask, GeneralBuffAssets):
         result_list = buff.detect_and_ocr(self.device.image)
         area = None
         for result in result_list:
-            if result.ocr_text == buff.keyword:
-                area = (buff.roi[0] + result.box[0, 0], buff.roi[1] + result.box[0, 1],
-                        result.box[1, 0] - result.box[0,0], result.box[2, 1] - result.box[0,1])
+            if self._buff_ocr_matches(getattr(result, 'ocr_text', ''), getattr(buff, 'keyword', '')):
+                box = result.box
+                left = float(min(pt[0] for pt in box))
+                top = float(min(pt[1] for pt in box))
+                right = float(max(pt[0] for pt in box))
+                bottom = float(max(pt[1] for pt in box))
+                area = (buff.roi[0] + left, buff.roi[1] + top, right - left, bottom - top)
                 break
         if area is None:
             return None
-        # 开始的x坐标就是文字的右边
-        start_x = area[0] + area[2] + 10  # 10是文字和开关之间的间隔
-        start_y = area[1] - 10
-        width = 80  # 开关的宽度 80够了
-        height = 45
+        # 开始的x坐标在文字右边，同时确保覆盖右侧实际开关列 (x=760..845)
+        raw_x = int(area[0] + area[2] + 10)
+        start_x = min(755, raw_x) if raw_x < 770 else raw_x
+        end_x = max(raw_x + 80, 845)
+        start_y = max(110, int(area[1] - 12))
+        width = max(80, min(1279 - start_x, end_x - start_x))
+        height = max(48, int(area[3] + 24))
         return int(start_x), int(start_y), int(width), int(height)
 
     def set_switch_area(self, area):
@@ -89,18 +176,11 @@ class GeneralBuff(BaseTask, GeneralBuffAssets):
         """
         logger.info('Gold 50 buff')
         self.screenshot()
-        area = self.get_area(self.O_GOLD_50)
+        area = self.get_area(self.O_GOLD_50) or self.get_area_image(self.I_GOLD_50)
         if not area:
             logger.warning('No gold 50 buff')
             return False
-        self.set_switch_area(area)
-        if is_open:
-            logger.info('Start open gold50 buff')
-            self.ui_click(self.I_CLOSE_RED, self.I_OPEN_YELLOW, interval=1)
-            return True
-        logger.info('Start close gold50 buff')
-        self.ui_click(self.I_OPEN_YELLOW, self.I_CLOSE_RED, interval=1)
-        return True
+        return self._toggle_buff_switch(area, is_open, 'gold50')
 
     def gold_100(self, is_open: bool = True) -> bool:
         """
@@ -110,18 +190,11 @@ class GeneralBuff(BaseTask, GeneralBuffAssets):
         """
         logger.info('Gold 100 buff')
         self.screenshot()
-        area = self.get_area(self.O_GOLD_100)
+        area = self.get_area(self.O_GOLD_100) or self.get_area_image(self.I_GOLD_100)
         if not area:
             logger.warning('No gold 100 buff')
             return False
-        self.set_switch_area(area)
-        if is_open:
-            logger.info('Start open gold100 buff')
-            self.ui_click(self.I_CLOSE_RED, self.I_OPEN_YELLOW, interval=1)
-            return True
-        logger.info('Start close gold100 buff')
-        self.ui_click(self.I_OPEN_YELLOW, self.I_CLOSE_RED, interval=1)
-        return True
+        return self._toggle_buff_switch(area, is_open, 'gold100')
 
     def exp_50(self, is_open: bool = True) -> bool:
         """
@@ -130,28 +203,21 @@ class GeneralBuff(BaseTask, GeneralBuffAssets):
         :return:
         """
         logger.info('Exp 50 buff')
-        max_swipe = 2
+        max_swipe = 3
         while True:
             self.screenshot()
+            area = self.get_area(self.O_EXP_50) or self.get_area_image(self.I_EXP_50)
+            if area:
+                self.set_switch_area(area)
+                if self.appear(self.I_CLOSE_RED) or self.appear(self.I_OPEN_YELLOW):
+                    break
             if max_swipe <= 0:
                 logger.warning('No exp 50 buff')
                 return False
-            area = self.get_area(self.O_EXP_50)
-            if area:
-                self.set_switch_area(area)
-            if not area or (not self.appear(self.I_CLOSE_RED) and not self.appear(self.I_OPEN_YELLOW)):
-                self.device.swipe(p2=(530, 240), p1=(580, 320))
-                max_swipe -= 1
-                time.sleep(1)
-                continue
-            break
-        if is_open:
-            logger.info('Start open exp50 buff')
-            self.ui_click(self.I_CLOSE_RED, self.I_OPEN_YELLOW, interval=1)
-            return True
-        logger.info('Start close exp50 buff')
-        self.ui_click(self.I_OPEN_YELLOW, self.I_CLOSE_RED, interval=1)
-        return True
+            self.device.swipe(p2=(530, 240), p1=(580, 320))
+            max_swipe -= 1
+            time.sleep(1)
+        return self._toggle_buff_switch(area, is_open, 'exp50')
 
     def exp_100(self, is_open: bool = True) -> bool:
         """
@@ -160,28 +226,21 @@ class GeneralBuff(BaseTask, GeneralBuffAssets):
         :return:
         """
         logger.info('Exp 100 buff')
-        max_swipe = 2
+        max_swipe = 3
         while True:
+            self.screenshot()
+            area = self.get_area(self.O_EXP_100) or self.get_area_image(self.I_EXP_100)
+            if area:
+                self.set_switch_area(area)
+                if self.appear(self.I_CLOSE_RED) or self.appear(self.I_OPEN_YELLOW):
+                    break
             if max_swipe <= 0:
                 logger.warning('No exp 100 buff')
                 return False
-            self.screenshot()
-            area = self.get_area(self.O_EXP_100)
-            if area:
-                self.set_switch_area(area)
-            if not area or (not self.appear(self.I_CLOSE_RED) and not self.appear(self.I_OPEN_YELLOW)):
-                self.device.swipe(p2=(530, 240), p1=(580, 320))
-                max_swipe -= 1
-                time.sleep(1)
-                continue
-            break
-        if is_open:
-            logger.info('Start open exp100 buff')
-            self.ui_click(self.I_CLOSE_RED, self.I_OPEN_YELLOW, interval=1)
-            return True
-        logger.info('Start close exp100 buff')
-        self.ui_click(self.I_OPEN_YELLOW, self.I_CLOSE_RED, interval=1)
-        return True
+            self.device.swipe(p2=(530, 240), p1=(580, 320))
+            max_swipe -= 1
+            time.sleep(1)
+        return self._toggle_buff_switch(area, is_open, 'exp100')
 
     def get_area_image(self, target: RuleImage) -> Optional[tuple[int, int, int, int]]:
         """

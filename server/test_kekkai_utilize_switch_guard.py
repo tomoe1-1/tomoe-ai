@@ -175,6 +175,88 @@ class KekkaiUtilizeSwitchGuardTests(unittest.TestCase):
         self.assertFalse(live._ku_card_selected)
         self.assertEqual(orig_called, [])
 
+    def test_ku_hard_place_stops_on_courtyard_or_4_zero_confirm_picks(self):
+        from trace.live import LiveRunner
+
+        clicked = []
+        emitted = []
+        runner = types.SimpleNamespace(
+            device=types.SimpleNamespace(image=None),
+            C_SHIKIGAMI_LEFT_1=types.SimpleNamespace(name="shikigami_left_1"),
+            click=lambda r: clicked.append(getattr(r, "name", r)),
+            appear=lambda r: False,
+        )
+        live = LiveRunner.__new__(LiveRunner)
+        live.task = "KekkaiUtilize"
+        live.runner = runner
+        live.stats = {}
+        live._click_cooldown = {}
+        live._ku_enter_click = 1
+        live._ku_confirm_click = 0
+        live._ku_place_add = 2
+        live._ku_in_friend_realm = lambda: True
+        live._ku_foster_slot_available = lambda: False
+        live._emit = lambda **kw: emitted.append(kw)
+        # Case A: Dropped to friend realm courtyard (no I_UI_BACK_BLUE / I_RS_RECORDS_SHIKI)
+        live._kekkai_probe_appear = lambda *names: False
+        self.assertFalse(live._ku_hard_place_confirm())
+        self.assertEqual(clicked, [])
+        self.assertEqual(live.stats.get("ku_hard_place"), "left_growth")
+
+        # Case B: Still on growth, but 4 picks yielded 0 confirms -> slots full
+        live._ku_place_add = 4
+        live._kekkai_probe_appear = lambda *names: "I_UI_BACK_BLUE" in names
+        self.assertFalse(live._ku_hard_place_confirm())
+        self.assertEqual(clicked, [])
+        self.assertEqual(live.stats.get("ku_hard_place"), "no_slot")
+
+    def test_teacher_returns_utilize_failed_when_friend_slots_full_or_courtyard_dropped(self):
+        from server import teacher_student
+
+        visible = {"I_UI_BACK_YELLOW"}
+        rules = {
+            nm: types.SimpleNamespace(name=nm, match=lambda *a: True)
+            for nm in ("I_UI_BACK_YELLOW", "I_UI_BACK_BLUE", "I_RS_RECORDS_SHIKI", "I_UTILIZE_ADD")
+        }
+        runner = types.SimpleNamespace(
+            device=types.SimpleNamespace(image=None),
+            appear=lambda r, **kw: getattr(r, "name", None) in visible,
+            screenshot=lambda: None,
+            **rules,
+        )
+        live = types.SimpleNamespace(
+            runner=runner,
+            stats={},
+            _click_cooldown={},
+            _ku_enter_click=1,
+            _ku_confirm_click=0,
+            _ku_place_add=2,
+            _resolve_rule=lambda nm: rules.get(nm),
+            _ku_foster_timer_visible=lambda: False,
+            _ku_in_friend_realm=lambda: True,
+            _ku_friend_realm_name=lambda: True,
+            _ku_hard_select_card=lambda: False,
+            _ku_hard_enter_realm=lambda: True,
+            _ku_hard_place_confirm=lambda: False,
+            _kekkai_progress_stop=lambda pg: None,
+            _queue_progress_stop=lambda pg: None,
+        )
+        fake_base = types.SimpleNamespace(
+            predict_with_backoff=lambda s, thr: (None, 0.0, "abstain"),
+            predict_topk=lambda s, k=5: [],
+            predict_one=lambda s: (None, 0.0),
+        )
+        pol = teacher_student.HybridTeacherPolicy(
+            "KekkaiUtilize", base_model=fake_base, enable_archive=False
+        )
+        pol.bind_live_runner(live)
+        st = types.SimpleNamespace(page=None)
+        act = pol._handle_task_oas_lifecycle(st, None)
+        self.assertIsNotNone(act)
+        self.assertEqual(act[0], "click:I_UI_BACK_YELLOW")
+        self.assertTrue(pol._cr.pending)
+        self.assertEqual(pol._cr.trigger_reason, "utilize_failed")
+
 
 if __name__ == "__main__":
     unittest.main()

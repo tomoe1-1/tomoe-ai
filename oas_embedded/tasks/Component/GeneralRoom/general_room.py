@@ -151,8 +151,12 @@ class GeneralRoom(BaseTask, GeneralRoomAssets):
             logger.warning('No create ensure button')
             return False
 
+        timeout = Timer(15).start()
         while True:
             self.screenshot()
+            if timeout.reached():
+                logger.warning('Create ensure timeout')
+                return False
             if self.appear_then_click(target, interval=1.5):
                 continue
             if not self.appear(target):

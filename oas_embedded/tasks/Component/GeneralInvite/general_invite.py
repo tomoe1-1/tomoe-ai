@@ -43,6 +43,15 @@ class GeneralInvite(BaseTask, GeneralInviteAssets):
     timer_wait = None
     timer_emoji = None  # 等待期间如果没有操作的话，可能会导致长时间无响应报错
 
+    def _tomoe_stop_requested(self) -> bool:
+        ev = getattr(self, '_tomoe_stop_event', None)
+        if ev is not None and callable(getattr(ev, 'is_set', None)):
+            try:
+                return bool(ev.is_set())
+            except Exception:
+                return False
+        return False
+
     def run_invite(self, config: InviteConfig, is_first: bool = False) -> bool:
         """
         队长！！身份。。。在组队界面邀请好友（ 如果开启is_first） 等待队员进入开启挑战
@@ -59,17 +68,20 @@ class GeneralInvite(BaseTask, GeneralInviteAssets):
             _ = self.room_type
             self.timer_invite = Timer(20)
             self.timer_invite.start()
-            self.ensure_room_type(len(config.friend_list.split('\n')))
+            self.ensure_room_type(len(config.friend_list_v))
             self.invite_friends(config)
         else:
             self.timer_invite = Timer(30)
             self.timer_invite.start()
             self.timer_emoji = Timer(20)
             self.timer_emoji.start()
-        wait_second = config.wait_time.second + config.wait_time.minute * 60
+        wait_second = max(15, config.wait_time.second + config.wait_time.minute * 60)
         self.timer_wait = Timer(wait_second)
         self.timer_wait.start()
         while 1:
+            if self._tomoe_stop_requested():
+                logger.warning('Stop requested during invite wait')
+                return False
             self.screenshot()
             if self.timer_wait.reached():
                 logger.warning('Wait timeout')
@@ -150,6 +162,19 @@ class GeneralInvite(BaseTask, GeneralInviteAssets):
         elif self.room_type == RoomType.BONDLING_FAIRYLAND and not self.appear(self.I_ADD_1):
             logger.info('Start challenge and this is bondling fairyland')
             fire = True
+        elif self.room_type is None and not any(
+            self.appear(r)
+            for r in (
+                self.I_ADD_1,
+                self.I_ADD_2,
+                self.I_ADD_NEW_1,
+                self.I_ADD_NEW_2,
+                self.I_ADD_NEW_3,
+                self.I_ADD_NEW_4,
+            )
+        ) and (self.appear(self.I_FIRE) or self.appear(self.I_FIRE_SEA)):
+            logger.info('Start challenge (room_type fallback: invite slot filled)')
+            fire = True
         return fire
 
     def invite_friends(self, config: InviteConfig, open_invite: bool = True, confirm_rule: RuleImage = None) -> bool:
@@ -182,9 +207,15 @@ class GeneralInvite(BaseTask, GeneralInviteAssets):
         :return:
         """
         logger.info('Ensure enter invite page')
+        timeout = Timer(15).start()
         while 1:
+            if self._tomoe_stop_requested() or timeout.reached():
+                logger.warning('Ensure enter invite page timeout or stopped')
+                return False
             self.screenshot()
-            if self.appear(self.I_ADD_2):
+            if self.appear(self.I_ADD_2) or self.appear(self.I_ADD_1):
+                return True
+            if self.appear(self.I_ADD_NEW_1) or self.appear(self.I_ADD_NEW_2) or self.appear(self.I_ADD_NEW_3) or self.appear(self.I_ADD_NEW_4):
                 return True
             if self.appear(self.I_ADD_5_4):
                 return True
@@ -194,7 +225,7 @@ class GeneralInvite(BaseTask, GeneralInviteAssets):
                 return True
             # 修复三人组队卡住bug，#78
             # 增加左上角协战房间判断，存在就说明在组队界面
-            if self.appear(self.I_GI_IN_ROOM):
+            if self.appear(self.I_GI_IN_ROOM) or self.appear(self.I_GI_EMOJI_1) or self.appear(self.I_GI_EMOJI_2):
                 return True
             if self.appear(self.I_MATCHING):
                 return False
@@ -245,7 +276,11 @@ class GeneralInvite(BaseTask, GeneralInviteAssets):
         if is_member_battle(self):
             logger.info('Member waits for leader; skip start')
             return False
+        timeout = Timer(20).start()
         while 1:
+            if self._tomoe_stop_requested() or timeout.reached():
+                logger.warning('Click fire timeout or stopped')
+                return False
             self.screenshot()
             if not self.is_in_room(False):
                 break
@@ -657,11 +692,12 @@ class GeneralInvite(BaseTask, GeneralInviteAssets):
         if not self.appear(self.I_GI_SURE):
             return False
 
+        timeout = Timer(12).start()
         if default_invite:
             # 有可能是挑战失败的
             if self.appear(self.I_I_DEFAULT) or self.appear(self.I_I_NO_DEFAULT):
                 logger.info('Click default invite')
-                while 1:
+                while not timeout.reached() and not self._tomoe_stop_requested():
                     self.screenshot()
                     if self.is_in_room(False):
                         break
@@ -670,7 +706,7 @@ class GeneralInvite(BaseTask, GeneralInviteAssets):
                     if self.appear_then_click(self.I_I_NO_DEFAULT, interval=1):
                         continue
         # 点击确认
-        while 1:
+        while not timeout.reached() and not self._tomoe_stop_requested():
             self.screenshot()
             if self.is_in_room(False):
                 break
@@ -689,7 +725,8 @@ class GeneralInvite(BaseTask, GeneralInviteAssets):
         if not self.appear_accept():
             return False
         logger.info('Click accept')
-        while True:
+        timeout = Timer(15).start()
+        while not timeout.reached() and not self._tomoe_stop_requested():
             self.screenshot()
             if self.is_in_room():
                 return True

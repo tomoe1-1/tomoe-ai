@@ -244,6 +244,11 @@ class TeacherStudentDistillationTests(unittest.TestCase):
             old_cwd = os.getcwd()
             old_path = list(sys.path)
             saved_server = sys.modules.get("server")
+            saved_oas_mods = {
+                k: sys.modules.pop(k)
+                for k in list(sys.modules)
+                if k == "module" or k.startswith("module.")
+            }
             try:
                 # Simulate polluted non-package server module from OAS
                 sys.modules["server"] = types.ModuleType("server")
@@ -255,6 +260,7 @@ class TeacherStudentDistillationTests(unittest.TestCase):
                 for k in list(sys.modules):
                     if k == "module" or k.startswith("module."):
                         sys.modules.pop(k, None)
+                sys.modules.update(saved_oas_mods)
                 if saved_server is not None:
                     sys.modules["server"] = saved_server
 
@@ -5295,6 +5301,307 @@ class TeacherStudentDistillationTests(unittest.TestCase):
             r_d = FakeHonorRunner(max_row=5, blue_row=None, black_row=4, leave_page_at_row=2)
             with self.assertRaises(TaskRecoveryFailed):
                 r_d.execute_honor(con)
+
+    def test_exploration_directional_chapter_select_never_clicks_wrong_chapter(self):
+        """复现群反馈「选18章打23章」：目标章不在当前屏时严禁误点可见其他章，必须按大小方向翻页精准命中。"""
+        fake_base = types.SimpleNamespace(
+            predict_with_backoff=lambda s, thr: ("click:I_UI_BACK_YELLOW", 0.9, "model"),
+            predict_topk=lambda s, k=5: [],
+            predict_one=lambda s: ("click:I_UI_BACK_YELLOW", 0.9),
+        )
+
+        # 1) 章节解析覆盖中文/数字/副标题/OCR误字并排除非章节横幅
+        parse = teacher_student.HybridTeacherPolicy._parse_exploration_chapter_num
+        self.assertEqual(parse("第十八章"), 18)
+        self.assertEqual(parse("第 18 章"), 18)
+        self.assertEqual(parse("第十八章 黑晴明"), 18)
+        self.assertEqual(parse("第十八草"), 18)
+        self.assertEqual(parse("第二十三章"), 23)
+        self.assertEqual(parse("第二十八章"), 28)
+        self.assertIsNone(parse("英杰试炼"))
+        self.assertIsNone(parse("番外一"))
+
+        def _make_exp_policy(target_level, frames_seq, *, user_status="alone"):
+            frame_idx = {"i": 0}
+            swipes = []
+            clicked = []
+
+            def _detect_and_ocr(_img):
+                idx = min(frame_idx["i"], len(frames_seq) - 1)
+                return [types.SimpleNamespace(ocr_text=t) for t in frames_seq[idx]]
+
+            def _do_swipe(rule):
+                swipes.append(getattr(rule, "name", str(rule)))
+                frame_idx["i"] += 1
+
+            fake_ocr = types.SimpleNamespace(keyword="", detect_and_ocr=_detect_and_ocr)
+            exp_cfg = types.SimpleNamespace(
+                exploration=types.SimpleNamespace(
+                    exploration_config=types.SimpleNamespace(
+                        exploration_level=target_level,
+                        user_status=user_status,
+                        minions_cnt=5,
+                        limit_time="00:30:00",
+                        collect_paper_reward=True,
+                        auto_rotate="不",
+                        up_type="up_all",
+                        buff_gold_50_click=False,
+                        buff_gold_100_click=False,
+                        buff_exp_50_click=False,
+                        buff_exp_100_click=False,
+                    ),
+                    invite_config=types.SimpleNamespace(
+                        friend_list="",
+                        friend_list_v=[],
+                        find_mode="auto_find",
+                        wait_time="00:02:00",
+                        default_invite=True,
+                    ),
+                )
+            )
+            runner = types.SimpleNamespace(
+                config=exp_cfg,
+                device=types.SimpleNamespace(image=None, click_record_clear=lambda: None, stuck_record_clear=lambda: None),
+                screenshot=lambda: None,
+                appear=lambda _r: False,
+                click=lambda _r: None,
+                O_E_EXPLORATION_LEVEL_NUMBER=fake_ocr,
+                S_SWIPE_LEVEL_UP=types.SimpleNamespace(name="S_SWIPE_LEVEL_UP"),
+                S_SWIPE_LEVEL_DOWN=types.SimpleNamespace(name="S_SWIPE_LEVEL_DOWN"),
+                swipe=_do_swipe,
+                ocr_appear_click=lambda ocr, interval=0: (clicked.append(ocr.keyword) or True),
+            )
+            live = types.SimpleNamespace(
+                runner=runner,
+                stats={},
+                _click_cooldown={},
+                _resolve_rule=lambda t: getattr(runner, t, None),
+                _label_likely_executable=lambda lab: True,
+                _identify_page=lambda settled=None: "page_exploration",
+                _exploration_chapter_select=lambda: "orig",
+                _queue_progress_stop=lambda pg: None,
+            )
+            pol = teacher_student.HybridTeacherPolicy(
+                "Exploration",
+                base_model=fake_base,
+                llm_callable=lambda msgs: ('{"selected":null}', {}),
+                enable_archive=False,
+            )
+            pol.bind_live_runner(live)
+            return pol, live, swipes, clicked
+
+        # 场景 A：选第十八章，首屏显示 21~23 章 -> 必须向上翻（S_SWIPE_LEVEL_UP）找到第18章，绝不点第23章！
+        pol_a, live_a, swipes_a, clicked_a = _make_exp_policy(
+            "第十八章",
+            [
+                ["第二十一章", "第二十二章", "第二十三章"],
+                ["第十八章", "第十九章", "第二十章"],
+            ],
+        )
+        res_a = live_a._exploration_chapter_select()
+        self.assertEqual(res_a, "chapter:第十八章")
+        self.assertEqual(swipes_a, ["S_SWIPE_LEVEL_UP"])
+        self.assertEqual(clicked_a, ["第十八章"])
+        self.assertNotIn("第二十三章", clicked_a)
+
+        # 场景 B：选第二十八章，首屏显示 18~20 章 -> 必须向下翻（S_SWIPE_LEVEL_DOWN）找到第28章！
+        pol_b, live_b, swipes_b, clicked_b = _make_exp_policy(
+            "第二十八章",
+            [
+                ["第十八章", "第十九章", "第二十章"],
+                ["第二十二章", "第二十三章", "第二十四章"],
+                ["第二十六章", "第二十七章", "第二十八章"],
+            ],
+        )
+        res_b = live_b._exploration_chapter_select()
+        self.assertEqual(res_b, "chapter:第二十八章")
+        self.assertEqual(swipes_b, ["S_SWIPE_LEVEL_DOWN", "S_SWIPE_LEVEL_DOWN"])
+        self.assertEqual(clicked_b, ["第二十八章"])
+
+        # 场景 C：选第二十八章但账号仅解锁到第23章（列表触底停滞）-> 绝不误点第23章，安全标记 chapter_unavailable
+        pol_c, live_c, swipes_c, clicked_c = _make_exp_policy(
+            "第二十八章",
+            [["第二十一章", "第二十二章", "第二十三章"]],
+        )
+        res_c = live_c._exploration_chapter_select()
+        self.assertIsNone(res_c)
+        self.assertEqual(clicked_c, [])
+        self.assertTrue(pol_c._exp_chapter_unavailable)
+        self.assertEqual(swipes_c, ["S_SWIPE_LEVEL_DOWN"] * 3)
+
+    def test_exploration_leader_invite_buffs_and_multi_battle_lifecycle(self):
+        """复现群反馈「邀请好友没邀请、加成没打开」并验证多怪连打、退章不被取消、战后关加成闭环。"""
+        fake_base = types.SimpleNamespace(
+            predict_with_backoff=lambda s, thr: ("click:I_UI_BACK_YELLOW", 0.9, "model"),
+            predict_topk=lambda s, k=5: [],
+            predict_one=lambda s: ("click:I_UI_BACK_YELLOW", 0.9),
+        )
+        active = set()
+        buff_ops = []
+        invite_calls = []
+        exit_room_calls = []
+
+        exp_cfg = types.SimpleNamespace(
+            exploration=types.SimpleNamespace(
+                exploration_config=types.SimpleNamespace(
+                    exploration_level="第十八章",
+                    user_status="leader",
+                    minions_cnt=2,
+                    limit_time="00:30:00",
+                    collect_paper_reward=True,
+                    auto_rotate="不",
+                    up_type="up_all",
+                    buff_gold_50_click=False,
+                    buff_gold_100_click=False,
+                    buff_exp_50_click=True,
+                    buff_exp_100_click=True,
+                ),
+                invite_config=types.SimpleNamespace(
+                    friend_list="测试好友A",
+                    friend_list_v=["测试好友A"],
+                    find_mode="auto_find",
+                    wait_time="00:02:00",
+                    default_invite=True,
+                ),
+            )
+        )
+        rule_names = (
+            "I_MAIN_GOTO_EXPLORATION", "I_E_EXPLORATION_CLICK", "I_EXP_CREATE_TEAM",
+            "I_ENSURE_PRIVATE_FALSE", "I_EXP_CREATE_ENSURE", "I_GI_EMOJI_1", "I_ADD_2",
+            "I_E_SETTINGS_BUTTON", "I_TEAM_EMOJI", "I_NORMAL_BATTLE_BUTTON", "I_BOSS_BATTLE_BUTTON",
+            "I_UI_BACK_YELLOW", "I_BACK_YELLOW", "I_E_CHECK_EXIT", "I_E_EXIT_CONFIRM", "I_E_EXIT_CANCEL",
+            "I_GI_SURE", "I_CHECK_MAIN",
+        )
+        rules = {
+            k: types.SimpleNamespace(name=k, roi_front=[10, 10, 40, 40], roi_back=[10, 10, 40, 40], match=lambda *a: True)
+            for k in rule_names
+        }
+
+        runner = types.SimpleNamespace(
+            config=exp_cfg,
+            device=types.SimpleNamespace(image=None, click_record_clear=lambda: None, stuck_record_clear=lambda: None),
+            screenshot=lambda: None,
+            appear=lambda r: getattr(r, "name", None) in active,
+            open_buff=lambda: buff_ops.append(("open_buff", None)),
+            close_buff=lambda: buff_ops.append(("close_buff", None)),
+            exp_50=lambda is_open=True: (buff_ops.append(("exp_50", is_open)) or True),
+            exp_100=lambda is_open=True: (buff_ops.append(("exp_100", is_open)) or True),
+            run_invite=lambda cfg, is_first=False: (invite_calls.append((list(cfg.friend_list_v), is_first)) or True),
+            exit_room=lambda: exit_room_calls.append(True),
+            **rules,
+        )
+        cur_page = {"p": "page_main"}
+        live = types.SimpleNamespace(
+            runner=runner,
+            stats={},
+            _click_cooldown={},
+            _resolve_rule=lambda t: getattr(runner, t, None),
+            _label_likely_executable=lambda lab: lab.split(":", 1)[-1] in active,
+            _identify_page=lambda settled=None: cur_page["p"],
+            _exploration_chapter_select=lambda: "chapter:第十八章",
+            _battle_exit_confirm_visible=lambda: False,
+            _queue_progress_stop=lambda pg: None,
+        )
+        pol = teacher_student.HybridTeacherPolicy(
+            "Exploration",
+            base_model=fake_base,
+            llm_callable=lambda msgs: ('{"selected":null}', {}),
+            enable_archive=False,
+        )
+        pol.bind_live_runner(live)
+
+        # 1. 庭院：自动开启经验50%+100%加成，再点进入探索
+        active.clear(); active.update({"I_MAIN_GOTO_EXPLORATION", "I_CHECK_MAIN"})
+        lab1, _, src1 = pol.predict_with_backoff(Pair("Exploration", "page_main", None, 0, True, "click", None, 0, 0))
+        self.assertEqual((lab1, src1), ("click:I_MAIN_GOTO_EXPLORATION", "oas_modal_action"))
+        self.assertEqual(buff_ops, [("open_buff", None), ("exp_50", True), ("exp_100", True), ("close_buff", None)])
+
+        # 2. 章节入口页（队长身份）：必须点「组队」I_EXP_CREATE_TEAM，绝不点单人「探索」I_E_EXPLORATION_CLICK！
+        cur_page["p"] = "page_exp_entrance"
+        active.clear(); active.update({"I_E_EXPLORATION_CLICK", "I_EXP_CREATE_TEAM", "I_UI_BACK_YELLOW"})
+        lab2, _, _ = pol.predict_with_backoff(Pair("Exploration", "page_exp_entrance", None, 0, True, "click", None, 0, 0))
+        self.assertEqual(lab2, "click:I_EXP_CREATE_TEAM")
+
+        # 2b. 若入口页左上角章名实测与目标章不符（如误开第23章），必须退回重选而非开打
+        from unittest import mock
+        with mock.patch.object(pol, "_exp_read_entrance_chapter", return_value=23):
+            lab_mis, _, _ = pol.predict_with_backoff(Pair("Exploration", "page_exp_entrance", None, 0, True, "click", None, 0, 0))
+            self.assertEqual(lab_mis, "click:I_UI_BACK_YELLOW")
+
+        # 3. 建房弹窗：先勾选不公开，再点创建确认
+        active.clear(); active.update({"I_ENSURE_PRIVATE_FALSE", "I_EXP_CREATE_ENSURE"})
+        lab3, _, _ = pol.predict_with_backoff(Pair("Exploration", "page_exp_entrance", None, 0, True, "click", None, 0, 0))
+        self.assertEqual(lab3, "click:I_ENSURE_PRIVATE_FALSE")
+        active.discard("I_ENSURE_PRIVATE_FALSE")
+        lab4, _, _ = pol.predict_with_backoff(Pair("Exploration", "page_exp_entrance", None, 0, True, "click", None, 0, 0))
+        self.assertEqual(lab4, "click:I_EXP_CREATE_ENSURE")
+
+        # 4. 组队房间：自动识别 page_battle_team 并调用 run_invite 邀请「测试好友A」
+        cur_page["p"] = None
+        active.clear(); active.update({"I_GI_EMOJI_1", "I_ADD_2"})
+        self.assertEqual(live._identify_page(), "page_battle_team")
+        lab5, _, src5 = pol.predict_with_backoff(Pair("Exploration", "page_battle_team", None, 0, True, "click", None, 0, 0))
+        self.assertEqual((lab5, src5), (None, "cooldown_exhausted"))
+        self.assertEqual(invite_calls, [(["测试好友A"], True)])
+
+        # 5. 副本内第1场战斗结算后（minions_cnt=2）：绝不提前退出，继续打第2只怪！
+        cur_page["p"] = "page_exp_main"
+        active.clear(); active.update({"I_E_SETTINGS_BUTTON", "I_TEAM_EMOJI", "I_NORMAL_BATTLE_BUTTON", "I_UI_BACK_YELLOW"})
+        pol._generic_battle_entered = True
+        pol._generic_battle_saw_settlement = True
+        lab6, _, _ = pol.predict_with_backoff(Pair("Exploration", "page_exp_main", None, 0, True, "click", None, 0, 0))
+        self.assertEqual(pol._exp_battles_settled, 1)
+        self.assertFalse(pol._cr.pending)
+        self.assertEqual(lab6, "click:I_NORMAL_BATTLE_BUTTON")
+
+        # 6. 第2场战斗结算后达标 minions_cnt=2 -> 触发退章返庭院，且 _battle_exit_confirm_visible 绝不误点取消
+        pol._generic_battle_entered = True
+        pol._generic_battle_saw_settlement = True
+        lab7, _, src7 = pol.predict_with_backoff(Pair("Exploration", "page_exp_main", None, 0, True, "click", None, 0, 0))
+        self.assertEqual(pol._exp_battles_settled, 2)
+        self.assertTrue(pol._cr.pending)
+        self.assertEqual(pol._cr.trigger_reason, "exploration_limit_reached")
+        self.assertEqual((lab7, src7), ("click:I_UI_BACK_YELLOW", "return_to_courtyard"))
+
+        active.clear(); active.update({"I_E_CHECK_EXIT", "I_E_EXIT_CONFIRM", "I_E_EXIT_CANCEL"})
+        self.assertFalse(live._battle_exit_confirm_visible())
+        lab8, _, _ = pol.predict_with_backoff(Pair("Exploration", "page_exp_exit", None, 0, True, "click", None, 0, 0))
+        self.assertEqual(lab8, "click:I_E_EXIT_CONFIRM")
+
+        # 7. 回到庭院双帧确认：自动关闭之前开启的经验50%+100%加成并签发 task_completed=True
+        buff_ops.clear()
+        cur_page["p"] = "page_main"
+        active.clear(); active.update({"I_CHECK_MAIN"})
+        pol._finalize_generic_courtyard_completion("page_main", "exploration_limit_reached")
+        stop_reason = pol._finalize_generic_courtyard_completion("page_main", "exploration_limit_reached")
+        self.assertEqual(stop_reason, "exploration_limit_reached")
+        self.assertTrue(live.stats["task_completed"])
+        self.assertEqual(live.stats["exp_battles_settled"], 2)
+        self.assertEqual(live.stats["exp_chapter"], "第十八章")
+        self.assertEqual(live.stats["exp_user_status"], "leader")
+        self.assertTrue(live.stats["exp_invited"])
+        self.assertTrue(live.stats["exp_buffs_closed"])
+        self.assertEqual(buff_ops, [("open_buff", None), ("exp_50", False), ("exp_100", False), ("close_buff", None)])
+
+        # 8. 队长邀请失败/超时：必须退出房间返庭院并诚实报告 exploration_invite_failed（绝不偷偷转单刷）
+        pol2 = teacher_student.HybridTeacherPolicy(
+            "Exploration",
+            base_model=fake_base,
+            llm_callable=lambda msgs: ('{"selected":null}', {}),
+            enable_archive=False,
+        )
+        runner2 = types.SimpleNamespace(**vars(runner))
+        runner2.run_invite = lambda cfg, is_first=False: False
+        live2 = types.SimpleNamespace(**vars(live))
+        live2.runner = runner2
+        live2.stats = {}
+        pol2.bind_live_runner(live2)
+        active.clear(); active.update({"I_GI_EMOJI_1", "I_ADD_2", "I_BACK_YELLOW"})
+        lab_fail, _, src_fail = pol2.predict_with_backoff(Pair("Exploration", "page_battle_team", None, 0, True, "click", None, 0, 0))
+        self.assertEqual(len(exit_room_calls), 1)
+        self.assertTrue(pol2._cr.pending)
+        self.assertEqual(pol2._cr.trigger_reason, "exploration_invite_failed")
+        self.assertEqual((lab_fail, src_fail), ("click:I_BACK_YELLOW", "return_to_courtyard"))
 
 
 if __name__ == "__main__":

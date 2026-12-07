@@ -15,6 +15,58 @@ if str(ROOT) not in sys.path:
 # preventing `args.oas/server.py` from shadowing the `F:\tomoe-ai\server` package.
 from server.teacher_student import HybridTeacherPolicy
 
+def _detect_engine_update_skip_point(img, ocr_results=None) -> tuple[int, int] | None:
+    """Detect NetEase '发现全新的引擎版本' login popup and return center of '暂不更新'.
+
+    Requires both update-modal context text and a safe skip button so it never
+    false-triggers on normal gameplay screens or clicks '后台下载'/'立即更新'.
+    """
+    if img is None and ocr_results is None:
+        return None
+    roi = (380, 200, 520, 320)
+    if ocr_results is None:
+        try:
+            from module.atom.ocr import RuleOcr
+            ocr = RuleOcr(
+                roi=roi, area=roi,
+                mode='Full', method='Default', keyword='',
+                name='login_engine_update_guard',
+            )
+            ocr_results = ocr.detect_and_ocr(img) or []
+        except Exception:
+            return None
+    if not ocr_results:
+        return None
+    context_kws = ('引擎版本', '更新包', '后台下载', '版本更新', '建议更新')
+    skip_kws = ('暂不更新', '稍后更新', '取消更新', '下次再说')
+    has_context = False
+    skip_box = None
+    for item in ocr_results:
+        text = str(getattr(item, 'ocr_text', '') or getattr(item, 'text', '') or '').strip()
+        if not text:
+            continue
+        if any(kw in text for kw in context_kws):
+            has_context = True
+        if skip_box is None and any(kw in text for kw in skip_kws):
+            skip_box = getattr(item, 'box', None)
+    if not (has_context and skip_box is not None):
+        return None
+    try:
+        import numpy as np
+        arr = np.asarray(skip_box, dtype=float)
+        if arr.ndim == 2 and arr.shape[0] >= 4:
+            cx = float(arr[:, 0].min() + arr[:, 0].max()) / 2.0
+            cy = float(arr[:, 1].min() + arr[:, 1].max()) / 2.0
+        elif arr.ndim == 1 and arr.size >= 4:
+            cx = float(arr[0] + arr[2] / 2.0)
+            cy = float(arr[1] + arr[3] / 2.0)
+        else:
+            return None
+        return (int(round(roi[0] + cx)), int(round(roi[1] + cy)))
+    except Exception:
+        return None
+
+
 def _auto_enter_courtyard_if_login(inst, args, stop_event, sink, *, game_launched: bool = False):
     """If the game was just launched or is sitting on splash/login screen, automatically enter courtyard.
 
@@ -76,6 +128,9 @@ def _auto_enter_courtyard_if_login(inst, args, stop_event, sink, *, game_launche
                         has_login_signal = True
                         break
             if not has_login_signal:
+                if _detect_engine_update_skip_point(login.device.image) is not None:
+                    has_login_signal = True
+            if not has_login_signal:
                 ct = str(expired_ocr.ocr(login.device.image) or '')
                 if any(kw in ct for kw in expired_keywords):
                     has_login_signal = True
@@ -88,6 +143,7 @@ def _auto_enter_courtyard_if_login(inst, args, stop_event, sink, *, game_launche
     dev.click_record_clear()
 
     confirm_timer = Timer(1.2, count=2).start()
+    last_engine_update_click = 0.0
     deadline = time.monotonic() + float(os.environ.get('TOMOE_AUTO_LOGIN_TIMEOUT_S', '90'))
     skip_login_animation = True
     started_at = time.time()
@@ -136,6 +192,20 @@ def _auto_enter_courtyard_if_login(inst, args, stop_event, sink, *, game_launche
 
         # 3. Safe popup dismissals & enter-game flow (mirrors OAS LoginService without account switching)
         try:
+            if (time.monotonic() - last_engine_update_click) >= 2.0:
+                skip_pt = _detect_engine_update_skip_point(login.device.image)
+                if skip_pt is not None:
+                    last_engine_update_click = time.monotonic()
+                    login.device.click(x=skip_pt[0], y=skip_pt[1], control_name='LOGIN_SKIP_ENGINE_UPDATE')
+                    sink({
+                        'type': 'login_popup_dismissed',
+                        'popup': 'engine_update',
+                        'button': '暂不更新',
+                        'xy': [skip_pt[0], skip_pt[1]],
+                        'ts': time.time(),
+                    })
+                    time.sleep(1.0)
+                    continue
             if login.appear_then_click(login.I_RETURN_CHESS_CANCEL, interval=0.8):
                 continue
             if login.appear_then_click(login.I_CANCEL_BATTLE, interval=0.8):
@@ -322,6 +392,99 @@ def _apply_pre_task_switch_soul(inst, args, stop_event, sink):
         })
 
 
+def _apply_pre_task_buffs(inst, args, stop_event, sink, buff_state, teacher=None):
+    """Open configured OAS GeneralBuff switches on courtyard before starting the task."""
+    if args.preflight_only or stop_event.is_set():
+        return
+    if os.environ.get('TOMOE_AUTO_BUFF', '1').strip().lower() in ('0', 'false', 'no'):
+        return
+    task_runner = getattr(inst, 'runner', None)
+    dev = getattr(task_runner, 'device', None)
+    cfg = getattr(task_runner, 'config', None)
+    if task_runner is None or dev is None or cfg is None:
+        return
+    goto_fn = getattr(task_runner, 'goto_page', None) or getattr(task_runner, 'ui_goto', None)
+    has_buff_iface = callable(getattr(task_runner, 'open_buff', None)) and callable(getattr(task_runner, 'close_buff', None))
+    if not callable(goto_fn) and not has_buff_iface:
+        return
+    try:
+        from server.oas_task_config import resolve_task_buff_plan, apply_task_buffs
+        buffs = resolve_task_buff_plan(args.task, cfg)
+    except Exception:
+        return
+    if not buffs:
+        return
+
+    started_at = time.time()
+    sink({
+        'type': 'buff_apply_started',
+        'action': 'open',
+        'task': args.task,
+        'buffs': list(buffs),
+        'ts': started_at,
+    })
+    res = apply_task_buffs(task_runner, buffs, is_open=True, goto_main=True)
+    buff_state['configured'] = list(buffs)
+    buff_state['opened'] = list(res.get('applied') or [])
+    if teacher is not None:
+        try:
+            teacher._pre_task_buffs_handled = True
+            teacher._exp_buffs_opened = list(res.get('applied') or [])
+        except Exception:
+            pass
+    sink({
+        'type': 'buff_applied',
+        'action': 'open',
+        'ok': bool(res.get('ok')),
+        'task': args.task,
+        'buffs': list(buffs),
+        'applied': list(res.get('applied') or []),
+        'failed': list(res.get('failed') or []),
+        'error': res.get('error'),
+        'elapsed_s': round(time.time() - started_at, 2),
+        'ts': time.time(),
+    })
+
+
+def _apply_post_task_close_buffs(inst, args, stop_event, sink, buff_state, teacher=None):
+    """Close OAS GeneralBuff switches on courtyard after the task finishes."""
+    if args.preflight_only or stop_event.is_set():
+        return
+    if os.environ.get('TOMOE_AUTO_BUFF', '1').strip().lower() in ('0', 'false', 'no'):
+        return
+    if teacher is not None and getattr(teacher, '_post_task_buffs_closed', False):
+        return
+    buffs = list(buff_state.get('opened') or [])
+    if not buffs:
+        return
+    task_runner = getattr(inst, 'runner', None)
+    if task_runner is None:
+        return
+    try:
+        from server.oas_task_config import apply_task_buffs
+    except Exception:
+        return
+    started_at = time.time()
+    res = apply_task_buffs(task_runner, buffs, is_open=False, goto_main=True)
+    if teacher is not None:
+        try:
+            teacher._post_task_buffs_closed = True
+        except Exception:
+            pass
+    sink({
+        'type': 'buff_applied',
+        'action': 'close',
+        'ok': bool(res.get('ok')),
+        'task': args.task,
+        'buffs': buffs,
+        'applied': list(res.get('applied') or []),
+        'failed': list(res.get('failed') or []),
+        'error': res.get('error'),
+        'elapsed_s': round(time.time() - started_at, 2),
+        'ts': time.time(),
+    })
+
+
 def main():
     ap=argparse.ArgumentParser()
     ap.add_argument('--task',required=True);ap.add_argument('--config',required=True)
@@ -421,6 +584,7 @@ def main():
                     _LONG_BUDGET_TASKS = {
                         'Secret', 'WantedQuests', 'Duel', 'RyouToppa', 'HeroTest',
                         'DraftDuel', 'OtherWorldTwilight', 'TrueOrochi', 'Nian',
+                        'Exploration',
                     }
                     extended_budget = (
                         440.0
@@ -440,15 +604,22 @@ def main():
                     # Fallback when test doubles mock LiveRunner(*pos, **kw) without model kwarg
                     inst = LiveRunner(*pos, **kw)
                     teacher = None
+                buff_state = {'configured': [], 'opened': []}
                 if hasattr(inst, '_setup') and callable(inst._setup):
                     orig_setup = inst._setup
                     def wrapped_setup(*s_pos, **s_kw):
                         res = orig_setup(*s_pos, **s_kw)
+                        try:
+                            if getattr(inst, 'runner', None) is not None:
+                                setattr(inst.runner, '_tomoe_stop_event', stop_event)
+                        except Exception:
+                            pass
                         _auto_enter_courtyard_if_login(
                             inst, args, stop_event, sink,
                             game_launched=launch_state['game_launched'],
                         )
                         _apply_pre_task_switch_soul(inst, args, stop_event, sink)
+                        _apply_pre_task_buffs(inst, args, stop_event, sink, buff_state, teacher=teacher)
                         return res
                     inst._setup = wrapped_setup
                 if hasattr(inst, 'run'):
@@ -471,13 +642,18 @@ def main():
                                     r_kw = dict(r_kw, max_actions=max(req_budget, 45))
                                 elif args.task == 'Secret' and req_budget >= 15:
                                     r_kw = dict(r_kw, max_actions=max(req_budget, 70))
+                                elif args.task == 'Exploration' and req_budget >= 15:
+                                    r_kw = dict(r_kw, max_actions=max(req_budget, 180))
                                 elif req_budget >= 15:
                                     # Reserve up to 6 actions for returning cleanly to game courtyard (page_main)
                                     r_kw = dict(r_kw, max_actions=req_budget + 6)
                                 teacher._run_max_actions = int(r_kw['max_actions'])
                             except (TypeError, ValueError):
                                 pass
-                        res = orig_run(*r_pos, **r_kw)
+                        try:
+                            res = orig_run(*r_pos, **r_kw)
+                        finally:
+                            _apply_post_task_close_buffs(inst, args, stop_event, sink, buff_state, teacher=teacher)
                         if teacher is not None and isinstance(res, dict) and teacher.teacher_calls > 0:
                             try:
                                 distill = teacher.finalize_episode(res)

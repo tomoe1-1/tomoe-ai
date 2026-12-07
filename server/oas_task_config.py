@@ -1146,6 +1146,188 @@ def resolve_task_switch_soul_plan(
     return plans[0] if plans else None
 
 
+_BUFF_ORDER: tuple[str, ...] = ("awake", "soul", "gold_50", "gold_100", "exp_50", "exp_100")
+
+
+def resolve_task_buff_plan(
+    task: str,
+    config_obj: Any,
+) -> list[str]:
+    """Resolve ordered OAS GeneralBuff actions configured for a task.
+
+    Returns a deduplicated list in top-to-bottom drawer order from:
+    ``("awake", "soul", "gold_50", "gold_100", "exp_50", "exp_100")``.
+    """
+    if config_obj is None:
+        return []
+    root = getattr(config_obj, "model", config_obj)
+    task_key = _to_underscore(task)
+    task_cfg = getattr(root, task_key, None)
+    if task_cfg is None:
+        task_cfg = getattr(config_obj, task_key, None)
+    if task_cfg is None:
+        return []
+
+    wanted: set[str] = set()
+
+    def _collect_standard_clicks(grp: Any, *, require_enable: bool = False) -> None:
+        if grp is None:
+            return
+        if require_enable and not bool(getattr(grp, "buff_enable", False)):
+            return
+        for field_name, buff_name in (
+            ("buff_awake_click", "awake"),
+            ("buff_soul_click", "soul"),
+            ("buff_gold_50_click", "gold_50"),
+            ("buff_gold_100_click", "gold_100"),
+            ("buff_exp_50_click", "exp_50"),
+            ("buff_exp_100_click", "exp_100"),
+        ):
+            if bool(getattr(grp, field_name, False)):
+                wanted.add(buff_name)
+
+    if task_key == "exploration":
+        _collect_standard_clicks(getattr(task_cfg, "exploration_config", None))
+    elif task_key == "orochi":
+        oc = getattr(task_cfg, "orochi_config", None)
+        if oc is not None and bool(getattr(oc, "soul_buff_enable", False)):
+            wanted.add("soul")
+    elif task_key == "evo_zone":
+        ec = getattr(task_cfg, "evo_zone_config", None)
+        if ec is not None and bool(getattr(ec, "soul_buff_enable", False)):
+            wanted.add("awake")
+    elif task_key == "experience_youkai":
+        _collect_standard_clicks(getattr(task_cfg, "experience_youkai", None))
+    elif task_key == "gold_youkai":
+        _collect_standard_clicks(getattr(task_cfg, "gold_youkai", None))
+    elif task_key == "nian":
+        _collect_standard_clicks(getattr(task_cfg, "nian_config", None))
+    elif task_key == "tako":
+        _collect_standard_clicks(getattr(task_cfg, "tako_config", None))
+    elif task_key == "sougenbi":
+        _collect_standard_clicks(getattr(task_cfg, "sougenbi_config", None), require_enable=True)
+    elif task_key == "hero_test":
+        hc = getattr(task_cfg, "herotest", None)
+        if hc is not None:
+            if bool(getattr(hc, "exp_50_buff_enable_help", False)):
+                wanted.add("exp_50")
+            if bool(getattr(hc, "exp_100_buff_enable_help", False)):
+                wanted.add("exp_100")
+    elif task_key == "secret":
+        sc = getattr(task_cfg, "secret_config", None)
+        if sc is not None:
+            if bool(getattr(sc, "secret_gold_50", False)):
+                wanted.add("gold_50")
+            if bool(getattr(sc, "secret_gold_100", False)):
+                wanted.add("gold_100")
+
+    return [b for b in _BUFF_ORDER if b in wanted]
+
+
+def apply_task_buffs(
+    task_runner: Any,
+    buffs: list[str],
+    *,
+    is_open: bool = True,
+    goto_main: bool = True,
+) -> dict[str, Any]:
+    """Open or close OAS GeneralBuff switches on courtyard using task_runner."""
+    action = "open" if is_open else "close"
+    ordered = [b for b in _BUFF_ORDER if b in set(buffs or [])]
+    if not ordered:
+        return {"ok": True, "action": action, "buffs": [], "applied": [], "failed": [], "error": None}
+    if task_runner is None:
+        return {"ok": False, "action": action, "buffs": ordered, "applied": [], "failed": list(ordered), "error": "missing_runner"}
+
+    buff_obj = task_runner
+    if not (callable(getattr(buff_obj, "open_buff", None)) and callable(getattr(buff_obj, "close_buff", None))):
+        cfg = getattr(task_runner, "config", None)
+        dev = getattr(task_runner, "device", None)
+        if cfg is None or dev is None:
+            return {
+                "ok": False,
+                "action": action,
+                "buffs": ordered,
+                "applied": [],
+                "failed": list(ordered),
+                "error": "missing_general_buff_interface",
+            }
+        from tasks.Component.GeneralBuff.general_buff import GeneralBuff
+        buff_obj = GeneralBuff(cfg, dev)
+
+    dev = getattr(task_runner, "device", None)
+    if dev is not None:
+        for rst in ("click_record_clear", "stuck_record_clear"):
+            fn = getattr(dev, rst, None)
+            if callable(fn):
+                try:
+                    fn()
+                except Exception:
+                    pass
+
+    if goto_main:
+        goto_fn = getattr(task_runner, "goto_page", None) or getattr(task_runner, "ui_goto", None)
+        if callable(goto_fn):
+            try:
+                from tasks.GameUi.page import page_main as _oas_page_main
+            except Exception:
+                _oas_page_main = "page_main"
+            try:
+                goto_fn(_oas_page_main)
+            except Exception:
+                pass
+
+    applied: list[str] = []
+    failed: list[str] = []
+    panel_opened = False
+    error: str | None = None
+    try:
+        buff_obj.open_buff()
+        panel_opened = True
+        for name in ordered:
+            fn = getattr(buff_obj, name, None)
+            if not callable(fn):
+                failed.append(name)
+                continue
+            try:
+                res = fn(is_open=is_open)
+                if res is False or res is None:
+                    failed.append(name)
+                else:
+                    applied.append(name)
+            except Exception as exc:
+                failed.append(name)
+                error = error or f"{name}:{type(exc).__name__}:{exc}"
+    except Exception as exc:
+        error = f"{type(exc).__name__}: {exc}"
+        for name in ordered:
+            if name not in applied and name not in failed:
+                failed.append(name)
+    finally:
+        if panel_opened:
+            try:
+                buff_obj.close_buff()
+            except Exception as exc:
+                error = error or f"close_buff:{type(exc).__name__}:{exc}"
+        if dev is not None:
+            for rst in ("click_record_clear", "stuck_record_clear"):
+                fn = getattr(dev, rst, None)
+                if callable(fn):
+                    try:
+                        fn()
+                    except Exception:
+                        pass
+
+    return {
+        "ok": bool(panel_opened and not failed and error is None),
+        "action": action,
+        "buffs": ordered,
+        "applied": applied,
+        "failed": failed,
+        "error": error,
+    }
+
+
 def format_active_task_config_prompt(
     task: str,
     config_obj: Any,

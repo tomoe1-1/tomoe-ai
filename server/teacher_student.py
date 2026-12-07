@@ -563,6 +563,28 @@ class HybridTeacherPolicy:
         self._ht_zero_ticket_polls: int = 0
         self._ht_bless_card_clicked: bool = False
         self._ht_switch_tries: int = 0
+        # 探索（Exploration）确定性闭环状态：
+        # 对齐 OAS Exploration/script_task.py，支持精准定向翻页选章（绝不误点当前屏其他章节）、
+        # 入口章名二次校验、单刷/队长邀请好友/队员接邀、加成开关、打满 minions_cnt/limit_time、
+        # 小纸人/宝箱/UP筛选/自动轮换狗粮与安全退章返庭院。
+        self._exp_battles_fought: int = 0
+        self._exp_battles_settled: int = 0
+        self._exp_swipes: int = 0
+        self._exp_chapter_swipes: int = 0
+        self._exp_chapter_stall_count: int = 0
+        self._exp_last_visible_chapters: Optional[tuple[int, ...]] = None
+        self._exp_chapter_unavailable: bool = False
+        self._exp_chapter_tab_clicked: bool = False
+        self._exp_last_monster_type: str = ""
+        self._exp_boss_settled: bool = False
+        self._exp_post_boss_polls: int = 0
+        self._exp_need_exit_chapter: bool = False
+        self._exp_invited_once: bool = False
+        self._exp_entrance_mismatch_retries: int = 0
+        self._exp_wait_start_mono: float = time.monotonic()
+        self._pre_task_buffs_handled: bool = False
+        self._exp_buffs_opened: list[str] = []
+        self._post_task_buffs_closed: bool = False
 
     def bind_live_runner(self, live_runner) -> "HybridTeacherPolicy":
         self.live = live_runner
@@ -772,12 +794,24 @@ class HybridTeacherPolicy:
                 if self.task == "Exploration":
                     if self._rule_appears("I_E_CHECK_EXIT") and self._rule_appears("I_E_EXIT_CONFIRM"):
                         return "page_exp_exit"
+                    if self._rule_appears("I_E_OPEN_SETTINGS"):
+                        return "page_exp_settings"
                     if pg in (None, "page_exploration") and self._rule_appears(
                         "I_E_SETTINGS_BUTTON", "I_E_AUTO_ROTATE_ON", "I_E_AUTO_ROTATE_OFF",
                         "I_NORMAL_BATTLE_BUTTON", "I_BOSS_BATTLE_BUTTON",
                     ):
                         return "page_exp_main"
-                    if pg in (None, "page_exploration") and self._rule_appears("I_E_EXPLORATION_CLICK"):
+                    if (
+                        pg in (None, "page_exploration", "page_exp_entrance", "page_battle_team")
+                        and not self._rule_appears("I_E_SETTINGS_BUTTON", "I_E_AUTO_ROTATE_ON", "I_E_AUTO_ROTATE_OFF")
+                        and self._rule_appears(
+                            "I_GI_EMOJI_1", "I_GI_EMOJI_2", "I_ADD_1", "I_ADD_2",
+                            "I_ADD_NEW_1", "I_ADD_NEW_2", "I_ADD_NEW_3", "I_ADD_NEW_4",
+                            "I_GI_IN_ROOM", "I_INVITE_ENSURE", "I_LOAD_FRIEND",
+                        )
+                    ):
+                        return "page_battle_team"
+                    if pg in (None, "page_exploration") and self._rule_appears("I_E_EXPLORATION_CLICK", "I_EXP_CREATE_TEAM"):
                         return "page_exp_entrance"
                 if self.task == "WantedQuests":
                     if self._rule_appears("I_E_CHECK_EXIT") and self._rule_appears("I_E_EXIT_CONFIRM"):
@@ -834,7 +868,7 @@ class HybridTeacherPolicy:
                 pass
 
         # 包装 _exploration_chapter_select：过滤掉探索界面上的非章节活动横幅（如「英杰试炼」），
-        # 仅点真实「第X章」探索章节或直接点探索/战斗按钮。
+        # 按用户配置的 exploration_level 定向翻页直到命中目标章才点击，绝不误点当前屏的其他章节！
         if self.task == "Exploration":
             orig_exp_select = getattr(live_runner, "_exploration_chapter_select", None)
             if callable(orig_exp_select):
@@ -842,80 +876,7 @@ class HybridTeacherPolicy:
                     r = getattr(live_runner, "runner", None)
                     if r is None:
                         return orig_exp_select()
-                    try:
-                        if hasattr(r, "screenshot"):
-                            r.screenshot()
-                    except Exception:
-                        pass
-                    for nm in (
-                        "I_NORMAL_BATTLE_BUTTON", "I_BOSS_BATTLE_BUTTON",
-                        "I_BATTLE_START", "I_E_EXPLORATION_CLICK",
-                        "I_E_EXPLORATION_OPEN", "I_E_SURE_BUTTON",
-                    ):
-                        rule = getattr(r, nm, None)
-                        if rule is not None:
-                            try:
-                                if r.appear(rule):
-                                    r.click(rule)
-                                    return nm
-                            except Exception:
-                                continue
-                    ocr = getattr(r, "O_E_EXPLORATION_LEVEL_NUMBER", None)
-                    if ocr is not None and getattr(r, "device", None) is not None:
-                        texts: list[str] = []
-                        try:
-                            results = ocr.detect_and_ocr(r.device.image)
-                            for res in results or []:
-                                t = getattr(res, "ocr_text", None) or getattr(res, "text", "")
-                                if t:
-                                    texts.append(str(t).strip())
-                        except Exception:
-                            texts = []
-                        chapter_texts = [
-                            t for t in texts
-                            if ("第" in t and "章" in t)
-                            and not any(bad in t for bad in ("英杰", "试炼", "番外", "御魂", "觉醒"))
-                        ]
-                        target_chapter = ""
-                        try:
-                            exp_cfg = getattr(
-                                getattr(getattr(r, "config", None), "exploration", None),
-                                "exploration_config",
-                                None,
-                            )
-                            lvl = getattr(exp_cfg, "exploration_level", None)
-                            target_chapter = str(getattr(lvl, "value", lvl) or "").strip()
-                        except Exception:
-                            target_chapter = ""
-                        ordered_chapters = list(reversed(chapter_texts))
-                        if target_chapter:
-                            preferred = [
-                                t for t in ordered_chapters
-                                if t == target_chapter or target_chapter in t
-                            ]
-                            if preferred:
-                                ordered_chapters = preferred + [t for t in ordered_chapters if t not in preferred]
-                        for t in ordered_chapters:
-                            try:
-                                ocr.keyword = t
-                                if r.ocr_appear_click(ocr, interval=0):
-                                    return f"chapter:{t}"
-                            except Exception:
-                                continue
-                            finally:
-                                try:
-                                    ocr.keyword = ""
-                                except Exception:
-                                    pass
-                    for nm in ("S_SWIPE_LEVEL_DOWN", "S_SWIPE_LEVEL_UP"):
-                        swipe = getattr(r, nm, None)
-                        if swipe is not None:
-                            try:
-                                r.swipe(swipe)
-                                return nm
-                            except Exception:
-                                continue
-                    return None
+                    return self._exp_select_target_chapter(r)
 
                 try:
                     live_runner._exploration_chapter_select = _wrapped_exploration_chapter_select
@@ -924,7 +885,7 @@ class HybridTeacherPolicy:
 
         # 包装 _battle_exit_confirm_visible：避免冻结 trace/live.py 中的红+金纯色启发式
         # 在式神委派地图等非战斗页误报「确认退出战斗吗？」导致 37 轮 BATTLE_EXIT_CANCEL 死循环；
-        # 战后返庭院（含探索退出确认）期间亦不再误触发取消。
+        # 战后返庭院（含探索主动退章/退出确认）期间亦不再误触发取消。
         orig_battle_exit = getattr(live_runner, "_battle_exit_confirm_visible", None)
         if callable(orig_battle_exit):
             exit_fire_count = {"n": 0}
@@ -933,7 +894,11 @@ class HybridTeacherPolicy:
                 if self._cr.pending and (not self._generic_battle_entered or self._generic_battle_saw_settlement):
                     exit_fire_count["n"] = 0
                     return False
-                if self._rule_appears("I_E_EXIT_CANCEL") and not self._cr.pending:
+                if (
+                    self._rule_appears("I_E_EXIT_CANCEL")
+                    and not self._cr.pending
+                    and not (self.task == "Exploration" and self._exp_need_exit_chapter)
+                ):
                     exit_fire_count["n"] += 1
                     return exit_fire_count["n"] <= 2
                 cur_pg = None
@@ -4191,11 +4156,26 @@ class HybridTeacherPolicy:
                     stats["hero_test_battles_fought"] = int(self._ht_battles_fought)
                     stats["hero_test_battles_won"] = int(self._ht_battles_won)
                     stats["hero_test_battles_settled"] = int(self._ht_battles_settled)
+                if self.task == "Exploration":
+                    runner_exp = getattr(self.live, "runner", None) if self.live is not None else None
+                    self._exp_ensure_buffs_closed(runner_exp)
+                    exp_num, exp_lbl = self._exp_target_chapter(runner_exp)
+                    stats["exp_battles_fought"] = int(self._exp_battles_fought)
+                    stats["exp_battles_settled"] = int(self._exp_battles_settled)
+                    if exp_lbl:
+                        stats["exp_chapter"] = exp_lbl
+                    if exp_num is not None:
+                        stats["exp_chapter_num"] = int(exp_num)
+                    stats["exp_user_status"] = self._exp_user_status(runner_exp)
+                    stats["exp_buffs_opened"] = list(self._exp_buffs_opened)
+                    stats["exp_buffs_closed"] = bool(self._post_task_buffs_closed)
+                    stats["exp_invited"] = bool(self._exp_invited_once)
                 settled_any = bool(
                     self._generic_battle_saw_settlement
                     or (self.task == "Secret" and self._secret_layers_cleared > 0)
                     or (self.task == "RyouToppa" and self._rt_battles_settled > 0)
                     or (self.task == "HeroTest" and self._ht_battles_settled > 0)
+                    or (self.task == "Exploration" and self._exp_battles_settled > 0)
                 )
                 stats["battle_entered"] = bool(self._generic_battle_entered or settled_any)
                 stats["battle_settlement_observed"] = settled_any
@@ -4230,6 +4210,14 @@ class HybridTeacherPolicy:
                         "hero_test_tickets_exhausted",
                         "hero_test_level_max",
                         "hero_test_budget_done",
+                    )
+                elif self.task == "Exploration":
+                    battle_done_reasons = (
+                        "battle_settled",
+                        "exploration_limit_reached",
+                        "exploration_time_limit",
+                        "exploration_budget_done",
+                        "exploration_scrolls_threshold",
                     )
                 else:
                     battle_done_reasons = ("battle_settled",)
@@ -4309,6 +4297,7 @@ class HybridTeacherPolicy:
         "TrueOrochi",
         "HeroTest",
         "RyouToppa",
+        "Exploration",
         "Hunt",
         "Dokan",
         "GuildBanquet",
@@ -4389,7 +4378,7 @@ class HybridTeacherPolicy:
             battle_pages = ("page_battle_prepare", "page_battle_team", "page_battle", "page_battle_result", "page_reward", None)
             if (
                 self._generic_battle_saw_settlement
-                and self.task not in ("DraftDuel", "Secret", "WantedQuests", "RyouToppa", "HeroTest")
+                and self.task not in ("DraftDuel", "Secret", "WantedQuests", "RyouToppa", "HeroTest", "Exploration")
                 and (
                     page not in battle_pages
                     or (self.task == "DemonEncounter" and page is None)
@@ -4986,6 +4975,20 @@ class HybridTeacherPolicy:
             for ht_cancel in ("I_UI_CANCEL", "I_RED_CLOSE", "I_UI_BACK_RED", "I_CLOSE_RED"):
                 if (page, ht_cancel) not in stuck_set and self._rule_appears(ht_cancel):
                     return _pick(ht_cancel, "hero_test_close_purchase_modal")
+        if self.task == "Exploration":
+            if self._rule_appears("I_GI_SURE") and (page, "I_GI_SURE") not in stuck_set:
+                if page == "page_battle_team" or self._rule_appears("I_BACK_YELLOW", "I_GI_EMOJI_1", "I_GI_EMOJI_2"):
+                    return _pick("I_GI_SURE", "exploration_exit_room_confirm")
+                if self._rule_appears("I_GI_CANCEL") and (page, "I_GI_CANCEL") not in stuck_set:
+                    return _pick("I_GI_CANCEL", "exploration_dismiss_reinvite")
+            if page == "page_battle_team":
+                for room_back in ("I_BACK_YELLOW", "I_UI_BACK_YELLOW", "I_GR_BACK_YELLOW"):
+                    if (page, room_back) not in stuck_set and self._rule_appears(room_back):
+                        return _pick(room_back, "exploration_exit_room")
+            if page == "page_exp_settings":
+                for set_exit in ("I_E_SURE_BUTTON", "I_UI_BACK_YELLOW"):
+                    if (page, set_exit) not in stuck_set and self._rule_appears(set_exit):
+                        return _pick(set_exit, "exploration_exit_settings")
         modal_close_names = (
             "I_E_EXIT_CONFIRM",
             "I_ST_GREED_CLOSE",
@@ -5569,9 +5572,534 @@ class HybridTeacherPolicy:
             return max(self.time_budget_s, 1500.0)
         if self.task == "Nian":
             return max(self.time_budget_s, 620.0)
+        if self.task == "Exploration":
+            runner_exp = getattr(self.live, "runner", None) if self.live is not None else None
+            _, lim_s = self._exp_limits(runner_exp)
+            return max(self.time_budget_s, min(3300.0, max(1080.0, float(lim_s) + 60.0)))
         if self.task in ("OtherWorldTwilight", "TrueOrochi"):
             return max(self.time_budget_s, 1320.0)
         return self.time_budget_s
+
+    # ---- 探索（Exploration）章节解析、定向翻页选章、加成与组队邀请辅助 ----
+
+    _EXP_CHAPTER_CN_MAP: tuple[tuple[str, int], ...] = (
+        ("二十八", 28), ("二十七", 27), ("二十六", 26), ("二十五", 25),
+        ("二十四", 24), ("二十三", 23), ("二十二", 22), ("二十一", 21),
+        ("二十", 20), ("十九", 19), ("十八", 18), ("十七", 17),
+        ("十六", 16), ("十五", 15), ("十四", 14), ("十三", 13),
+        ("十二", 12), ("十一", 11), ("十", 10),
+        ("九", 9), ("八", 8), ("七", 7), ("六", 6), ("五", 5),
+        ("四", 4), ("三", 3), ("二", 2), ("一", 1),
+    )
+    _EXP_CHAPTER_LABELS: dict[int, str] = {
+        num: f"第{cn}章" for cn, num in _EXP_CHAPTER_CN_MAP
+    }
+    _EXP_BAD_BANNER_KEYWORDS: tuple[str, ...] = (
+        "英杰", "试炼", "番外", "御魂", "觉醒", "秘闻", "地域", "突破", "委派", "契灵", "六道", "妖气",
+    )
+
+    @classmethod
+    def _canonical_exploration_chapter(cls, num: int) -> str:
+        return cls._EXP_CHAPTER_LABELS.get(int(num), f"第{num}章")
+
+    @classmethod
+    def _parse_exploration_chapter_num(cls, text: object, *, allow_bare_number: bool = False) -> Optional[int]:
+        """将探索章节文本归一化为 1~28 整数章节号，自动剔除非章节活动横幅与空格/OCR误字。"""
+        if text is None:
+            return None
+        raw = str(getattr(text, "value", text) or "").strip()
+        if not raw:
+            return None
+        if any(bad in raw for bad in cls._EXP_BAD_BANNER_KEYWORDS):
+            return None
+        clean = re.sub(r"[\s\u3000·・:：\-_「」【】\[\]()（）]+", "", raw)
+        if not clean:
+            return None
+        # 1) 优先匹配「第<中文数字>[章/草/童/彰/早]」或「第<中文数字>」
+        m_cn = re.search(r"第([一二三四五六七八九十廿]{1,3})(?:[章草童彰早]|$)", clean)
+        if m_cn:
+            tok = m_cn.group(1).replace("廿", "二十")
+            for cn, num in cls._EXP_CHAPTER_CN_MAP:
+                if tok == cn:
+                    return num
+        # 2) 匹配「第<阿拉伯数字>章」或「<阿拉伯数字>章」
+        m_dig = re.search(r"第?(\d{1,2})[章草童彰早]", clean)
+        if m_dig:
+            val = int(m_dig.group(1))
+            if 1 <= val <= 28:
+                return val
+        m_dig2 = re.search(r"第(\d{1,2})(?:$|[^\d])", clean)
+        if m_dig2:
+            val = int(m_dig2.group(1))
+            if 1 <= val <= 28:
+                return val
+        # 3) 兼容 OCR 偶发漏「第」但保留完整「十八章」「二十八章」
+        for cn, num in cls._EXP_CHAPTER_CN_MAP:
+            if f"{cn}章" in clean:
+                return num
+        if allow_bare_number:
+            if clean.isdigit():
+                val = int(clean)
+                if 1 <= val <= 28:
+                    return val
+            for cn, num in cls._EXP_CHAPTER_CN_MAP:
+                if clean == cn:
+                    return num
+        return None
+
+    @staticmethod
+    def _exp_get_config(runner) -> tuple[object, object, object]:
+        cfg = getattr(runner, "config", None) if runner is not None else None
+        if cfg is None:
+            return None, None, None
+        exp_root = getattr(cfg, "exploration", None)
+        if exp_root is None:
+            model = getattr(cfg, "model", None)
+            if model is not None:
+                exp_root = getattr(model, "exploration", None)
+        if exp_root is None:
+            return None, None, None
+        return (
+            exp_root,
+            getattr(exp_root, "exploration_config", None),
+            getattr(exp_root, "invite_config", None),
+        )
+
+    def _exp_target_chapter(self, runner) -> tuple[Optional[int], str]:
+        _, exp_cfg, _ = self._exp_get_config(runner)
+        if exp_cfg is None:
+            return None, ""
+        lvl = getattr(exp_cfg, "exploration_level", None)
+        if lvl is None:
+            return None, ""
+        raw_val = str(getattr(lvl, "value", lvl) or "").strip()
+        num = self._parse_exploration_chapter_num(raw_val, allow_bare_number=True)
+        if num is not None:
+            return num, self._canonical_exploration_chapter(num)
+        return None, raw_val
+
+    def _exp_user_status(self, runner) -> str:
+        _, exp_cfg, _ = self._exp_get_config(runner)
+        if exp_cfg is None:
+            return "alone"
+        raw = getattr(exp_cfg, "user_status", None)
+        val = str(getattr(raw, "value", raw) or "alone").strip().lower()
+        return val if val in ("alone", "leader", "member") else "alone"
+
+    def _exp_limits(self, runner) -> tuple[int, float]:
+        _, exp_cfg, _ = self._exp_get_config(runner)
+        minions_cnt = 30
+        limit_sec = 1800.0
+        if exp_cfg is not None:
+            raw_cnt = getattr(exp_cfg, "minions_cnt", None)
+            if raw_cnt is not None:
+                try:
+                    minions_cnt = max(0, int(raw_cnt))
+                except (TypeError, ValueError):
+                    minions_cnt = 30
+            raw_lt = getattr(exp_cfg, "limit_time", None)
+            if raw_lt is not None:
+                if hasattr(raw_lt, "hour") and hasattr(raw_lt, "minute") and hasattr(raw_lt, "second"):
+                    sec = int(raw_lt.hour) * 3600 + int(raw_lt.minute) * 60 + int(raw_lt.second)
+                    if sec > 0:
+                        limit_sec = float(sec)
+                elif isinstance(raw_lt, str) and ":" in raw_lt:
+                    try:
+                        pts = [int(p) for p in raw_lt.strip().split(":")]
+                        if len(pts) == 3:
+                            sec = pts[0] * 3600 + pts[1] * 60 + pts[2]
+                            if sec > 0:
+                                limit_sec = float(sec)
+                    except (TypeError, ValueError):
+                        pass
+        return minions_cnt, limit_sec
+
+    def _exp_invite_wait_seconds(self, runner) -> float:
+        _, _, inv_cfg = self._exp_get_config(runner)
+        if inv_cfg is None:
+            return 120.0
+        wt = getattr(inv_cfg, "wait_time", None)
+        if wt is None:
+            return 120.0
+        if hasattr(wt, "hour") and hasattr(wt, "minute") and hasattr(wt, "second"):
+            sec = int(wt.hour) * 3600 + int(wt.minute) * 60 + int(wt.second)
+            return float(max(15, sec))
+        if isinstance(wt, str) and ":" in wt:
+            try:
+                pts = [int(p) for p in wt.strip().split(":")]
+                if len(pts) == 3:
+                    return float(max(15, pts[0] * 3600 + pts[1] * 60 + pts[2]))
+            except (TypeError, ValueError):
+                pass
+        return 120.0
+
+    def _exp_read_entrance_chapter(self, runner) -> Optional[int]:
+        """在探索章节入口页（page_exp_entrance）通过左上角章名 OCR 核验实际打开的章节。"""
+        dev = getattr(runner, "device", None) if runner is not None else None
+        img = getattr(dev, "image", None)
+        if (
+            img is None
+            or getattr(img, "shape", None) != (720, 1280, 3)
+            or str(getattr(img, "dtype", "")) != "uint8"
+        ):
+            return None
+        try:
+            title_ocr = getattr(self, "_exp_entrance_title_ocr", None)
+            if title_ocr is None:
+                from module.atom.ocr import RuleOcr
+                title_ocr = RuleOcr(
+                    roi=(125, 6, 235, 58),
+                    area=(125, 6, 235, 58),
+                    mode="Single",
+                    method="Default",
+                    keyword="",
+                    name="exp_entrance_chapter_title",
+                )
+                self._exp_entrance_title_ocr = title_ocr
+            txt = str(title_ocr.ocr(img) or "").strip()
+            return self._parse_exploration_chapter_num(txt)
+        except Exception:
+            return None
+
+    def _exp_ensure_buffs_opened(self, runner, page: Optional[str]) -> None:
+        """若 model_run_worker 尚未开启加成且当前在庭院，按探索配置自动开启经验/金币加成。"""
+        if self._pre_task_buffs_handled or runner is None or page != "page_main":
+            return
+        self._pre_task_buffs_handled = True
+        cfg = getattr(runner, "config", None)
+        if cfg is None:
+            return
+        try:
+            from .oas_task_config import resolve_task_buff_plan, apply_task_buffs
+            buffs = resolve_task_buff_plan("Exploration", cfg)
+        except Exception:
+            return
+        if not buffs:
+            return
+        self._emit(type="buff_apply_started", action="open", task="Exploration", buffs=list(buffs))
+        res = apply_task_buffs(runner, buffs, is_open=True, goto_main=False)
+        self._exp_buffs_opened = list(res.get("applied") or [])
+        self._emit(
+            type="buff_applied",
+            action="open",
+            ok=bool(res.get("ok")),
+            task="Exploration",
+            buffs=list(buffs),
+            applied=list(self._exp_buffs_opened),
+            failed=list(res.get("failed") or []),
+            error=res.get("error"),
+        )
+
+    def _exp_ensure_buffs_closed(self, runner) -> None:
+        """探索结束回到庭院时关闭本次开启的加成，防止浪费加成时长。"""
+        if self._post_task_buffs_closed or not self._exp_buffs_opened or runner is None:
+            return
+        self._post_task_buffs_closed = True
+        buffs = list(self._exp_buffs_opened)
+        try:
+            from .oas_task_config import apply_task_buffs
+            res = apply_task_buffs(runner, buffs, is_open=False, goto_main=False)
+            self._emit(
+                type="buff_applied",
+                action="close",
+                ok=bool(res.get("ok")),
+                task="Exploration",
+                buffs=buffs,
+                applied=list(res.get("applied") or []),
+                failed=list(res.get("failed") or []),
+                error=res.get("error"),
+            )
+        except Exception:
+            pass
+
+    @staticmethod
+    def _exp_click_ocr_chapter(r, ocr, raw_text: str, res_obj, chapter_num: int) -> bool:
+        """优先走 OAS ocr_appear_click 点击目标章节；重检抖动时退回本次已检出的精确框中心。"""
+        ocr_click = getattr(r, "ocr_appear_click", None)
+        if callable(ocr_click) and raw_text:
+            try:
+                ocr.keyword = raw_text
+                if ocr_click(ocr, interval=0):
+                    return True
+            except Exception:
+                pass
+            finally:
+                try:
+                    ocr.keyword = ""
+                except Exception:
+                    pass
+        box = getattr(res_obj, "box", None)
+        roi = getattr(ocr, "roi", None) or getattr(ocr, "area", None)
+        dev = getattr(r, "device", None)
+        if box is not None and roi and len(roi) >= 4 and dev is not None and callable(getattr(dev, "click", None)):
+            try:
+                xs = [float(pt[0]) for pt in box]
+                ys = [float(pt[1]) for pt in box]
+                if xs and ys:
+                    cx = int(round(float(roi[0]) + (min(xs) + max(xs)) / 2.0))
+                    cy = int(round(float(roi[1]) + (min(ys) + max(ys)) / 2.0))
+                    if 0 <= cx < 1280 and 0 <= cy < 720:
+                        return dev.click(x=cx, y=cy, control_name=f"exploration_chapter_{chapter_num}") is not False
+            except Exception:
+                pass
+        return False
+
+    def _exp_swipe_chapter_list(self, r, direction: str, gap: int = 1) -> bool:
+        """按方向滑动探索章节列表：direction='up' 找更小章节（如 23->18），'down' 找更大章节（如 18->28）。"""
+        dev = getattr(r, "device", None)
+        img = getattr(dev, "image", None)
+        is_real_img = (
+            img is not None
+            and getattr(img, "shape", None) == (720, 1280, 3)
+            and str(getattr(img, "dtype", "")) == "uint8"
+        )
+        self._clear_device_click_history()
+        self._reset_device_stuck_timer()
+        if gap >= 4 and is_real_img and dev is not None and callable(getattr(dev, "swipe", None)):
+            try:
+                if direction == "up":
+                    dev.swipe(p1=(1142, 245), p2=(1142, 495))
+                else:
+                    dev.swipe(p1=(1142, 505), p2=(1142, 255))
+                return True
+            except Exception:
+                pass
+        swipe_attr = "S_SWIPE_LEVEL_UP" if direction == "up" else "S_SWIPE_LEVEL_DOWN"
+        swipe_rule = getattr(r, swipe_attr, None)
+        if swipe_rule is not None and callable(getattr(r, "swipe", None)):
+            try:
+                r.swipe(swipe_rule)
+                return True
+            except Exception:
+                pass
+        if dev is not None and callable(getattr(dev, "swipe", None)):
+            try:
+                if direction == "up":
+                    dev.swipe(p1=(1142, 328), p2=(1143, 444))
+                else:
+                    dev.swipe(p1=(1143, 486), p2=(1143, 367))
+                return True
+            except Exception:
+                pass
+        return False
+
+    def _exp_select_target_chapter(self, r) -> Optional[str]:
+        """在探索地图界面精准查找并点击配置章节，支持定向翻页、折叠展开与主线页签切换，绝不误点错章。"""
+        user_status = self._exp_user_status(r)
+        target_num, target_label = self._exp_target_chapter(r)
+
+        def _snap():
+            try:
+                if callable(getattr(r, "screenshot", None)):
+                    r.screenshot()
+            except Exception:
+                pass
+
+        _snap()
+
+        # 已在章节地图内时（非队员）直接点可见战斗按钮
+        if user_status != "member":
+            for nm in ("I_NORMAL_BATTLE_BUTTON", "I_BOSS_BATTLE_BUTTON", "I_BATTLE_START"):
+                rule = getattr(r, nm, None)
+                if rule is not None:
+                    try:
+                        if r.appear(rule):
+                            r.click(rule)
+                            return nm
+                    except Exception:
+                        continue
+
+        # 已处于章节入口弹窗时：先核验章节号，单刷点探索，组队交由 page_exp_entrance 建房邀请
+        ent_click = getattr(r, "I_E_EXPLORATION_CLICK", None)
+        ent_team = getattr(r, "I_EXP_CREATE_TEAM", None)
+        in_entrance = False
+        try:
+            in_entrance = bool(
+                (ent_click is not None and r.appear(ent_click))
+                or (ent_team is not None and r.appear(ent_team))
+            )
+        except Exception:
+            in_entrance = False
+        if in_entrance:
+            if target_num is not None:
+                opened_num = self._exp_read_entrance_chapter(r)
+                if opened_num is not None and opened_num != target_num:
+                    back_rule = getattr(r, "I_UI_BACK_YELLOW", None)
+                    if back_rule is not None:
+                        try:
+                            if r.appear(back_rule):
+                                r.click(back_rule)
+                                return "wrong_chapter_back"
+                        except Exception:
+                            pass
+            if user_status == "alone":
+                for nm in ("I_E_EXPLORATION_CLICK", "I_E_EXPLORATION_OPEN", "I_E_SURE_BUTTON"):
+                    rule = getattr(r, nm, None)
+                    if rule is not None:
+                        try:
+                            if r.appear(rule):
+                                r.click(rule)
+                                return nm
+                        except Exception:
+                            continue
+            return None
+
+        # 右侧章节栏被折叠时先展开
+        folder_rule = getattr(r, "I_E_OPEN_FOLDER", None)
+        if folder_rule is not None:
+            try:
+                if r.appear(folder_rule):
+                    r.click(folder_rule)
+                    return "I_E_OPEN_FOLDER"
+            except Exception:
+                pass
+
+        ocr = getattr(r, "O_E_EXPLORATION_LEVEL_NUMBER", None)
+        dev = getattr(r, "device", None)
+        if ocr is None or dev is None:
+            return None
+
+        def _scan_visible_chapters() -> list[tuple[int, str, object]]:
+            parsed: list[tuple[int, str, object]] = []
+            try:
+                results = ocr.detect_and_ocr(dev.image)
+            except Exception:
+                results = []
+            for res in results or []:
+                raw_t = str(getattr(res, "ocr_text", None) or getattr(res, "text", "") or "").strip()
+                num = self._parse_exploration_chapter_num(raw_t)
+                if num is not None:
+                    parsed.append((num, raw_t, res))
+            return parsed
+
+        # 情况 B：未配置特定章节（如轻量单元测试）-> 过滤非章节横幅后优先点最高可见章节
+        if target_num is None:
+            parsed = _scan_visible_chapters()
+            for num, raw_t, res_obj in reversed(parsed):
+                if self._exp_click_ocr_chapter(r, ocr, raw_t, res_obj, num):
+                    return f"chapter:{raw_t}"
+            if self._exp_swipe_chapter_list(r, "down", gap=1):
+                return "S_SWIPE_LEVEL_DOWN"
+            return None
+
+        # 情况 A：明确配置了目标章节（如 第十八章）-> 仅点击目标章，未见时按大小方向定向翻页，绝不乱点！
+        is_real_img = (
+            getattr(dev, "image", None) is not None
+            and getattr(dev.image, "shape", None) == (720, 1280, 3)
+            and str(getattr(dev.image, "dtype", "")) == "uint8"
+        )
+        max_iters = 26
+        stall_count = 0
+        empty_swipes = 0
+        last_vis: Optional[tuple[int, ...]] = None
+        last_swipe_dir: Optional[str] = None
+
+        for step_idx in range(max_iters):
+            if self._kekkai_stop_requested():
+                return None
+            if step_idx > 0:
+                if is_real_img:
+                    time.sleep(0.65)
+                _snap()
+                # 翻页过程中若已进入入口页则退出选章循环
+                try:
+                    if (ent_click is not None and r.appear(ent_click)) or (ent_team is not None and r.appear(ent_team)):
+                        return "chapter_entrance_opened"
+                except Exception:
+                    pass
+
+            parsed = _scan_visible_chapters()
+            exact_hits = [item for item in parsed if item[0] == target_num]
+            if exact_hits:
+                num, raw_t, res_obj = exact_hits[0]
+                if self._exp_click_ocr_chapter(r, ocr, raw_t, res_obj, num):
+                    self._exp_chapter_stall_count = 0
+                    self._exp_last_visible_chapters = None
+                    self._exp_chapter_unavailable = False
+                    self._emit(
+                        type="exploration_chapter_selected",
+                        target_chapter=target_label,
+                        matched_text=raw_t,
+                        swipes=step_idx,
+                    )
+                    return f"chapter:{target_label}"
+
+            if parsed:
+                empty_swipes = 0
+                vis_nums = tuple(sorted({num for num, _, _ in parsed}))
+                min_vis, max_vis = vis_nums[0], vis_nums[-1]
+                if vis_nums == last_vis:
+                    stall_count += 1
+                else:
+                    stall_count = 0
+                    last_vis = vis_nums
+                if stall_count >= 3:
+                    self._exp_chapter_stall_count = stall_count
+                    self._exp_last_visible_chapters = vis_nums
+                    self._exp_chapter_unavailable = True
+                    self._emit(
+                        type="exploration_chapter_unavailable",
+                        target_chapter=target_label,
+                        visible_chapters=list(vis_nums),
+                        swipes=step_idx,
+                    )
+                    return None
+                if target_num < min_vis:
+                    direction = "up"
+                    gap = min_vis - target_num
+                elif target_num > max_vis:
+                    direction = "down"
+                    gap = target_num - max_vis
+                else:
+                    # 目标在可见区间内但当前帧漏检：轻滑微调方向
+                    direction = "down" if last_swipe_dir == "up" else "up"
+                    gap = 1
+                last_swipe_dir = direction
+                self._exp_chapter_swipes += 1
+                if not self._exp_swipe_chapter_list(r, direction, gap=gap):
+                    return None
+            else:
+                # 当前右侧栏读不到任何章节：若在「玩法」页签，先点「主线」切回主线章节列表
+                if is_real_img and not self._exp_chapter_tab_clicked:
+                    try:
+                        from module.atom.ocr import RuleOcr
+                        tab_ocr = RuleOcr(
+                            roi=(1040, 165, 115, 50),
+                            area=(1040, 165, 115, 50),
+                            mode="Single",
+                            method="Default",
+                            keyword="主线",
+                            name="exp_mainline_tab",
+                        )
+                        if "主线" in str(tab_ocr.ocr(dev.image) or ""):
+                            self._exp_chapter_tab_clicked = True
+                            dev.click(x=1098, y=190, control_name="exp_mainline_tab")
+                            continue
+                    except Exception:
+                        pass
+                empty_swipes += 1
+                if empty_swipes >= 4:
+                    self._exp_chapter_unavailable = True
+                    self._emit(
+                        type="exploration_chapter_unavailable",
+                        target_chapter=target_label,
+                        visible_chapters=[],
+                        swipes=step_idx,
+                    )
+                    return None
+                direction = "up" if (target_num <= 14 and empty_swipes % 2 == 1) else "down"
+                self._exp_chapter_swipes += 1
+                if not self._exp_swipe_chapter_list(r, direction, gap=1):
+                    return None
+
+        self._exp_chapter_unavailable = True
+        self._emit(
+            type="exploration_chapter_unavailable",
+            target_chapter=target_label,
+            visible_chapters=list(last_vis or ()),
+            swipes=max_iters,
+        )
+        return None
 
     def _secret_target_max_layer(self) -> int:
         """按用户配置决定秘闻最大挑战层数；未显式限制时默认打通所有未通关层（1~10层）。"""
@@ -7917,6 +8445,25 @@ class HybridTeacherPolicy:
                     stats["ku_placed_verified"] = True
                 self._emit(type="kekkai", event="foster_confirm_click", label=f"click:{confirm_btn}")
                 return _act(f"click:{confirm_btn}")
+            # 已进入好友结界并尝试放式神但 0 次弹出确认窗：若已试满 4 次或退回好友结界庭院，说明坑位已满，立即安全返庭院走 5 分钟重试
+            if (
+                self.live is not None
+                and int(getattr(self.live, "_ku_enter_click", 0) or 0) > 0
+                and int(getattr(self.live, "_ku_confirm_click", 0) or 0) == 0
+                and not getattr(self, "_ku_placed_verified", False)
+            ):
+                place_add = int(getattr(self.live, "_ku_place_add", 0) or 0)
+                left_growth_to_courtyard = (
+                    place_add >= 1
+                    and page in (None, "page_guild_realm")
+                    and self._rule_appears("I_UI_BACK_YELLOW", "UI_UI_BACK_YELLOW")
+                    and not self._rule_appears(
+                        "I_UI_BACK_BLUE", "UI_UI_BACK_BLUE",
+                        "I_RS_RECORDS_SHIKI", "I_U_CONFIRM_SMALL", "I_U_CONFIRM_ALTERNATE",
+                    )
+                )
+                if place_add >= 4 or left_growth_to_courtyard:
+                    return _return_courtyard("utilize_failed")
             if self._rule_appears("I_U_ADD_1", "I_U_ADD_2"):
                 tries = int(getattr(self, "_ku_modal_shiki_tries", 0) or 0)
                 if tries >= 6:
@@ -8044,21 +8591,398 @@ class HybridTeacherPolicy:
                 page = wp_page
             return _return_courtyard(wp_reason)
 
-        # 8. Exploration：探索大地图直点指定章节 -> 进入章节主动找怪开战 -> 战后自动退章回庭院
+        # 8. Exploration：完整探索闭环（加成开启/关闭 + 定向精准选章 + 入口章名校验 +
+        #    单刷 / 队长建房邀请好友 / 队员接邀 + 小纸人/宝箱/UP怪/自动轮换 + 多场打满 minions_cnt/limit_time 后返庭院）
         if self.task == "Exploration":
-            if page == "page_exploration" and not getattr(self, "_generic_battle_entered", False):
+            battle_pages_exp = ("page_battle_prepare", "page_battle_team", "page_battle", "page_battle_result", "page_reward")
+            if (
+                self._generic_battle_saw_settlement
+                and page not in battle_pages_exp
+                and not self._any_battle_or_settlement_visible()
+            ):
+                self._exp_battles_fought += 1
+                self._exp_battles_settled += 1
+                self._exp_wait_start_mono = time.monotonic()
+                self._exp_swipes = 0
+                if self._exp_last_monster_type == "boss":
+                    self._exp_boss_settled = True
+                    self._exp_post_boss_polls = 0
+                try:
+                    runner.current_count = self._exp_battles_settled
+                except Exception:
+                    pass
+                self._generic_battle_entered = False
+                self._generic_battle_saw_settlement = False
+                self._post_settlement_overlay_clicks = 0
+                target_num_log, target_lbl_log = self._exp_target_chapter(runner)
+                minions_cnt_log, _ = self._exp_limits(runner)
+                self._emit(
+                    type="exploration_battle_done",
+                    chapter=target_lbl_log or None,
+                    chapter_num=target_num_log,
+                    monster_type=self._exp_last_monster_type or "normal",
+                    battles_settled=self._exp_battles_settled,
+                    minions_cnt=minions_cnt_log,
+                )
+
+            # 在庭院且 worker 尚未预处理加成时，按探索配置开启金币/经验加成
+            if page == "page_main" and not self._pre_task_buffs_handled:
+                self._exp_ensure_buffs_opened(runner, page)
+
+            exp_root, exp_cfg, invite_cfg = self._exp_get_config(runner)
+            user_status = self._exp_user_status(runner)
+            target_num, target_label = self._exp_target_chapter(runner)
+            minions_cnt, limit_sec = self._exp_limits(runner)
+            collect_paper = bool(getattr(exp_cfg, "collect_paper_reward", True)) if exp_cfg is not None else True
+            auto_rotate_val = str(
+                getattr(getattr(exp_cfg, "auto_rotate", None), "value", getattr(exp_cfg, "auto_rotate", "不")) or "不"
+            ).strip() if exp_cfg is not None else "不"
+            up_type_val = str(
+                getattr(getattr(exp_cfg, "up_type", None), "value", getattr(exp_cfg, "up_type", "up_all")) or "up_all"
+            ).strip() if exp_cfg is not None else "up_all"
+            default_invite = bool(getattr(invite_cfg, "default_invite", True)) if invite_cfg is not None else True
+
+            in_exp_combat = (
+                page in ("page_battle_prepare", "page_battle", "page_battle_result", "page_reward")
+                or self._any_battle_or_settlement_visible()
+            )
+
+            def _exp_finish(reason: str):
+                self._exp_need_exit_chapter = True
+                return _return_courtyard(reason)
+
+            # 全局停止条件检查（仅在非战斗/结算画面触发）
+            if not in_exp_combat:
+                if self._exp_battles_settled >= minions_cnt:
+                    return _exp_finish("exploration_limit_reached")
+                eff_exp_budget = min(limit_sec, max(90.0, self._effective_time_budget_s() - 30.0))
+                if (time.monotonic() - self._started_monotonic) >= eff_exp_budget:
+                    return _exp_finish(
+                        "exploration_time_limit" if self._exp_battles_settled > 0 else "time_budget_courtyard_return"
+                    )
+                max_budget_exp = int(getattr(self, "_run_max_actions", 0) or 0)
+                used_steps_exp = int(getattr(self, "_predict_calls", 0) or 0)
+                if max_budget_exp > 0 and (max_budget_exp - used_steps_exp) <= 8:
+                    return _exp_finish(
+                        "exploration_budget_done" if self._exp_battles_settled > 0 else "exploration_budget_exhausted"
+                    )
+                if self._exp_chapter_unavailable:
+                    return _exp_finish(
+                        "exploration_limit_reached" if self._exp_battles_settled > 0 else "exploration_chapter_not_found"
+                    )
+                # 绘卷模式突破票上限检测（仅在探索大地图或章节入口页且读数可信时）
+                scrolls_cfg = getattr(exp_root, "scrolls", None) if exp_root is not None else None
+                if (
+                    scrolls_cfg is not None
+                    and bool(getattr(scrolls_cfg, "scrolls_enable", False))
+                    and page in ("page_exploration", "page_exp_entrance")
+                    and callable(getattr(runner, "_read_realm_raid_scrolls", None))
+                ):
+                    try:
+                        import tasks.Exploration.page as _exp_pages
+                        pg_obj = _exp_pages.page_exp_entrance if page == "page_exp_entrance" else _exp_pages.page_exploration
+                        cu_s, _, tot_s = runner._read_realm_raid_scrolls(pg_obj)
+                        thresh = int(getattr(scrolls_cfg, "scrolls_threshold", 25) or 25)
+                        if tot_s > 0 and cu_s <= tot_s and cu_s >= thresh:
+                            return _exp_finish("exploration_scrolls_threshold")
+                    except Exception:
+                        pass
+
+            # 退出探索确认弹窗
+            if page == "page_exp_exit" or (
+                self._rule_appears("I_E_CHECK_EXIT") and self._rule_appears("I_E_EXIT_CONFIRM")
+            ):
+                if self._exp_need_exit_chapter or self._cr.pending:
+                    self._exp_need_exit_chapter = False
+                    self._exp_last_monster_type = ""
+                    self._exp_boss_settled = False
+                    self._exp_post_boss_polls = 0
+                    self._exp_swipes = 0
+                    self._exp_wait_start_mono = time.monotonic()
+                    return _act("click:I_E_EXIT_CONFIRM")
+                if self._rule_appears("I_E_EXIT_CANCEL"):
+                    return _act("click:I_E_EXIT_CANCEL")
+
+            # 探索自动轮换狗粮设置页
+            if page == "page_exp_settings" or self._rule_appears("I_E_OPEN_SETTINGS"):
+                if auto_rotate_val == "是" and callable(getattr(runner, "fill_shikigami", None)):
+                    try:
+                        self._clear_device_click_history()
+                        self._reset_device_stuck_timer()
+                        runner.fill_shikigami()
+                        if callable(getattr(runner, "screenshot", None)):
+                            runner.screenshot()
+                    except Exception:
+                        pass
+                    if self._rule_appears("I_E_AUTO_ROTATE_OFF"):
+                        return _act("click:I_E_AUTO_ROTATE_OFF")
+                for close_set in ("I_E_SURE_BUTTON", "I_UI_BACK_YELLOW"):
+                    if self._rule_appears(close_set):
+                        return _act(f"click:{close_set}")
+
+            # 队长战后「继续邀请队友?」确认弹窗（I_GI_SURE）
+            if (
+                user_status == "leader"
+                and page in ("page_exploration", "page_exp_entrance", None)
+                and not in_exp_combat
+                and self._rule_appears("I_GI_SURE")
+            ):
+                if callable(getattr(runner, "check_and_invite", None)):
+                    try:
+                        self._clear_device_click_history()
+                        self._reset_device_stuck_timer()
+                        if runner.check_and_invite(default_invite):
+                            self._exp_wait_start_mono = time.monotonic()
+                            return _wait("exp_leader_reinvite_done", sleep_s=0.4)
+                    except Exception:
+                        pass
+                if default_invite and self._rule_appears("I_I_NO_DEFAULT"):
+                    return _act("click:I_I_NO_DEFAULT")
+                return _act("click:I_GI_SURE")
+
+            # 队员在庭院/探索/入口接受队长邀请
+            if user_status == "member" and page in ("page_main", "page_exploration", "page_exp_entrance", None) and not in_exp_combat:
+                if self._rule_appears("I_I_ACCEPT", "I_I_ACCEPT_APPRENTICE", "I_I_ACCEPT_DEFAULT"):
+                    if callable(getattr(runner, "check_then_accept", None)):
+                        try:
+                            self._clear_device_click_history()
+                            self._reset_device_stuck_timer()
+                            if runner.check_then_accept():
+                                self._exp_wait_start_mono = time.monotonic()
+                                return _wait("exp_member_accepted_invite", sleep_s=0.4)
+                        except Exception:
+                            pass
+                    for acc_btn in ("I_I_ACCEPT_DEFAULT", "I_I_ACCEPT", "I_I_ACCEPT_APPRENTICE"):
+                        if self._rule_appears(acc_btn):
+                            return _act(f"click:{acc_btn}")
+                if page in ("page_exploration", "page_exp_entrance"):
+                    for box_btn in ("I_E_REWARD_BOX_SMALL", "I_E_REWARD_BOX_BIG"):
+                        if self._rule_appears(box_btn):
+                            return _act(f"click:{box_btn}")
+                if (time.monotonic() - self._exp_wait_start_mono) >= self._exp_invite_wait_seconds(runner):
+                    return _exp_finish(
+                        "exploration_limit_reached" if self._exp_battles_settled > 0 else "exploration_member_wait_timeout"
+                    )
+                return _wait("exp_member_wait_invite", sleep_s=1.0)
+
+            # 庭院 -> 探索大地图（单刷 / 队长）
+            if page == "page_main" and self._rule_appears("I_MAIN_GOTO_EXPLORATION"):
+                return _act("click:I_MAIN_GOTO_EXPLORATION")
+
+            # 队长建房弹窗（不公开 + 创建确认，可能在 page_exp_entrance 或 page=None 弹出）
+            if (
+                user_status == "leader"
+                and not in_exp_combat
+                and page in ("page_exp_entrance", None)
+                and self._rule_appears("I_EXP_CREATE_ENSURE", "I_CREATE_ENSURE", "I_CREATE_ENSURE_2")
+            ):
+                for priv_off in ("I_ENSURE_PRIVATE_FALSE", "I_ENSURE_PRIVATE_FALSE_2"):
+                    if self._rule_appears(priv_off):
+                        return _act(f"click:{priv_off}")
+                for cr_ok in ("I_EXP_CREATE_ENSURE", "I_CREATE_ENSURE", "I_CREATE_ENSURE_2"):
+                    if self._rule_appears(cr_ok):
+                        return _act(f"click:{cr_ok}")
+
+            # 组队房间内（page_battle_team）：队长邀请好友并等待开战 / 队员等待队长开战
+            if page == "page_battle_team" and not in_exp_combat:
+                if user_status == "leader":
+                    is_first_inv = (self._exp_battles_settled == 0 and not self._exp_invited_once)
+                    friends_list = list(getattr(invite_cfg, "friend_list_v", []) or []) if invite_cfg is not None else []
+                    self._emit(
+                        type="exploration_team_invite_started",
+                        friends=friends_list,
+                        is_first=is_first_inv,
+                        chapter=target_label or None,
+                    )
+                    if callable(getattr(runner, "run_invite", None)) and invite_cfg is not None:
+                        self._clear_device_click_history()
+                        self._reset_device_stuck_timer()
+                        try:
+                            inv_ok = bool(runner.run_invite(invite_cfg, is_first_inv))
+                        except Exception as exc:
+                            inv_ok = False
+                            self._emit(
+                                type="exploration_team_invite_error",
+                                error=f"{type(exc).__name__}: {exc}",
+                            )
+                        self._exp_invited_once = True
+                        self._emit(
+                            type="exploration_team_invite_done",
+                            ok=inv_ok,
+                            friends=friends_list,
+                            is_first=is_first_inv,
+                        )
+                        if inv_ok:
+                            self._exp_wait_start_mono = time.monotonic()
+                            if callable(getattr(runner, "screenshot", None)):
+                                try:
+                                    runner.screenshot()
+                                except Exception:
+                                    pass
+                            return _wait("exp_team_entered_map", sleep_s=0.4)
+                        if callable(getattr(runner, "exit_room", None)):
+                            try:
+                                runner.exit_room()
+                            except Exception:
+                                pass
+                        return _exp_finish(
+                            "exploration_limit_reached" if self._exp_battles_settled > 0 else "exploration_invite_failed"
+                        )
+                    # 无 run_invite 方法时的兜底单步动作（单元测试/轻桩）
+                    for add_btn in ("I_ADD_2", "I_ADD_1", "I_ADD_NEW_1"):
+                        if self._rule_appears(add_btn):
+                            return _act(f"click:{add_btn}")
+                    if self._rule_appears("I_FIRE"):
+                        return _act("click:I_FIRE")
+                    return _wait("exp_leader_wait_room", sleep_s=1.0)
+                if user_status == "member":
+                    if (time.monotonic() - self._exp_wait_start_mono) >= self._exp_invite_wait_seconds(runner):
+                        if callable(getattr(runner, "exit_room", None)):
+                            try:
+                                runner.exit_room()
+                            except Exception:
+                                pass
+                        return _exp_finish(
+                            "exploration_limit_reached" if self._exp_battles_settled > 0 else "exploration_member_wait_timeout"
+                        )
+                    return _wait("exp_member_wait_room", sleep_s=1.0)
+                # 单刷模式误入房间则退出
+                for back_rm in ("I_BACK_YELLOW", "I_UI_BACK_YELLOW", "I_GR_BACK_YELLOW"):
+                    if self._rule_appears(back_rm):
+                        return _act(f"click:{back_rm}")
+
+            # 探索大地图（page_exploration）：先收宝箱，再精准选章
+            if page == "page_exploration":
+                self._exp_need_exit_chapter = False
+                self._exp_last_monster_type = ""
+                self._exp_boss_settled = False
+                self._exp_post_boss_polls = 0
+                self._exp_swipes = 0
+                if user_status == "alone":
+                    for box_btn in ("I_E_REWARD_BOX_SMALL", "I_E_REWARD_BOX_BIG"):
+                        if self._rule_appears(box_btn):
+                            return _act(f"click:{box_btn}")
                 return _act("click:EXPLORATION_CHAPTER_SELECT")
-            if page == "page_exp_entrance" and self._rule_appears("I_E_EXPLORATION_CLICK"):
-                return _act("click:I_E_EXPLORATION_CLICK")
+
+            # 探索章节入口页（page_exp_entrance）：先核验章节是否匹配，再按身份进单刷或建房组队
+            if page == "page_exp_entrance":
+                self._exp_need_exit_chapter = False
+                self._exp_last_monster_type = ""
+                self._exp_boss_settled = False
+                self._exp_post_boss_polls = 0
+                self._exp_swipes = 0
+                if self._rule_appears("I_E_REWARD_BOX_SMALL"):
+                    return _act("click:I_E_REWARD_BOX_SMALL")
+                if target_num is not None:
+                    opened_num = self._exp_read_entrance_chapter(runner)
+                    if opened_num is not None and opened_num != target_num:
+                        self._exp_entrance_mismatch_retries += 1
+                        self._emit(
+                            type="exploration_chapter_mismatch",
+                            expected=target_label,
+                            actual=self._canonical_exploration_chapter(opened_num),
+                            retries=self._exp_entrance_mismatch_retries,
+                        )
+                        if self._exp_entrance_mismatch_retries > 5:
+                            return _exp_finish("exploration_chapter_mismatch")
+                        if self._rule_appears("I_UI_BACK_YELLOW"):
+                            return _act("click:I_UI_BACK_YELLOW")
+                    else:
+                        self._exp_entrance_mismatch_retries = 0
+                if user_status == "leader":
+                    if self._rule_appears("I_EXP_CREATE_TEAM"):
+                        return _act("click:I_EXP_CREATE_TEAM")
+                    if self._rule_appears("I_CREATE_ROOM"):
+                        return _act("click:I_CREATE_ROOM")
+                elif self._rule_appears("I_E_EXPLORATION_CLICK"):
+                    return _act("click:I_E_EXPLORATION_CLICK")
+
+            # 探索副本主界面（page_exp_main）：收宝箱/小纸人 -> 队友在线检测 -> 自动轮换 -> 打怪/右滑 -> 清空退章
             if page == "page_exp_main":
-                for fight_btn in ("I_BOSS_BATTLE_BUTTON", "I_NORMAL_BATTLE_BUTTON", "I_BATTLE_START"):
-                    if self._rule_appears(fight_btn):
-                        return _act(f"click:{fight_btn}")
-                self._exp_swipes = getattr(self, "_exp_swipes", 0)
-                if self._exp_swipes < 4 and hasattr(runner, "S_SWIPE_BACKGROUND_RIGHT"):
+                for box_btn in ("I_E_REWARD_BOX_SMALL", "I_E_REWARD_BOX_BIG"):
+                    if self._rule_appears(box_btn):
+                        return _act(f"click:{box_btn}")
+                if self._exp_boss_settled and not collect_paper:
+                    self._exp_need_exit_chapter = True
+                    if self._rule_appears("I_UI_BACK_YELLOW"):
+                        return _act("click:I_UI_BACK_YELLOW")
+                if collect_paper and self._rule_appears("I_BATTLE_REWARD"):
+                    self._exp_wait_start_mono = time.monotonic()
+                    self._exp_post_boss_polls = 0
+                    return _act("click:I_BATTLE_REWARD")
+                if user_status != "alone" and not self._exp_boss_settled:
+                    if getattr(runner, "I_TEAM_EMOJI", None) is not None and not self._rule_appears("I_TEAM_EMOJI"):
+                        self._exp_need_exit_chapter = True
+                        if self._rule_appears("I_UI_BACK_YELLOW"):
+                            return _act("click:I_UI_BACK_YELLOW")
+                if auto_rotate_val == "是" and self._rule_appears("I_E_AUTO_ROTATE_OFF"):
+                    if hasattr(runner, "C_CLICK_SETTINGS"):
+                        return _act("click:C_CLICK_SETTINGS")
+                    if self._rule_appears("I_E_SETTINGS_BUTTON"):
+                        return _act("click:I_E_SETTINGS_BUTTON")
+                elif auto_rotate_val == "不" and self._rule_appears("I_E_AUTO_ROTATE_ON"):
+                    return _act("click:I_E_AUTO_ROTATE_ON")
+                if user_status == "member":
+                    if (time.monotonic() - self._exp_wait_start_mono) >= self._exp_invite_wait_seconds(runner):
+                        self._exp_need_exit_chapter = True
+                        if self._rule_appears("I_UI_BACK_YELLOW"):
+                            return _act("click:I_UI_BACK_YELLOW")
+                        return _exp_finish(
+                            "exploration_limit_reached" if self._exp_battles_settled > 0 else "exploration_member_wait_timeout"
+                        )
+                    return _wait("exp_member_wait_battle", sleep_s=1.0)
+                if self._exp_boss_settled and not self._rule_appears("I_BOSS_BATTLE_BUTTON"):
+                    if collect_paper and self._exp_post_boss_polls < 2:
+                        self._exp_post_boss_polls += 1
+                        return _wait("exp_wait_paper_reward", sleep_s=0.8)
+                    # Boss 已打完且无剩余小纸人：退出当前章重新开一轮
+                    self._exp_need_exit_chapter = True
+                    if self._rule_appears("I_UI_BACK_YELLOW"):
+                        return _act("click:I_UI_BACK_YELLOW")
+                if self._rule_appears("I_BOSS_BATTLE_BUTTON"):
+                    self._exp_last_monster_type = "boss"
+                    self._exp_swipes = 0
+                    return _act("click:I_BOSS_BATTLE_BUTTON")
+                if up_type_val != "up_all" and callable(getattr(runner, "search_up_fight", None)):
+                    try:
+                        up_btn = runner.search_up_fight()
+                    except Exception:
+                        up_btn = None
+                    if up_btn is not None:
+                        self._exp_last_monster_type = "normal"
+                        self._exp_swipes = 0
+                        rf = getattr(up_btn, "roi_front", None)
+                        if rf is not None and len(rf) >= 4:
+                            try:
+                                from module.atom.click import RuleClick
+                                box_rf = (int(rf[0]), int(rf[1]), max(1, int(rf[2])), max(1, int(rf[3])))
+                                setattr(
+                                    runner,
+                                    "C_EXP_UP_MONSTER",
+                                    RuleClick(roi_front=box_rf, roi_back=box_rf, name="exp_up_monster"),
+                                )
+                                return _act("click:C_EXP_UP_MONSTER")
+                            except Exception:
+                                pass
+                        return _act("click:I_NORMAL_BATTLE_BUTTON")
+                else:
+                    for fight_btn in ("I_NORMAL_BATTLE_BUTTON", "I_BATTLE_START"):
+                        if self._rule_appears(fight_btn):
+                            self._exp_last_monster_type = "normal"
+                            self._exp_swipes = 0
+                            return _act(f"click:{fight_btn}")
+                at_end_28 = bool(target_num == 28 and self._rule_appears("I_SWIPE_END"))
+                if not at_end_28 and self._exp_swipes < 3 and hasattr(runner, "S_SWIPE_BACKGROUND_RIGHT"):
                     self._exp_swipes += 1
                     return _act("swipe:S_SWIPE_BACKGROUND_RIGHT")
-                return _return_courtyard("no_actionable_target_left")
+                # 地图已滑到尽头无目标怪：退出当前章节进入下一轮（直到打满 minions_cnt 或超时）
+                self._exp_need_exit_chapter = True
+                self._exp_swipes = 0
+                if self._rule_appears("I_UI_BACK_YELLOW"):
+                    return _act("click:I_UI_BACK_YELLOW")
+                return _exp_finish(
+                    "exploration_limit_reached" if self._exp_battles_settled > 0 else "no_actionable_target_left"
+                )
 
         # 8b. BondlingFairyland（契灵之境）：按配置选择地域（平安京/逢魔之原）与模式（探查/结契）
         if self.task == "BondlingFairyland":
@@ -10395,7 +11319,7 @@ class HybridTeacherPolicy:
             )
             if (
                 self._generic_battle_saw_settlement
-                and self.task not in ("DraftDuel", "Secret", "WantedQuests", "RyouToppa", "HeroTest")
+                and self.task not in ("DraftDuel", "Secret", "WantedQuests", "RyouToppa", "HeroTest", "Exploration")
                 and page not in battle_pages
                 and post_battle_ready
                 and not self._any_battle_or_settlement_visible()

@@ -3559,6 +3559,29 @@ class LiveRunner:
         if not place_ready:
             return False
 
+        # Must actually be on 式神育成 (blue back / records / add slot / 可放置 tip),
+        # never on a friend's realm courtyard where bottom C_SHIKIGAMI_LEFT_* taps water.
+        on_growth = bool(
+            can_foster
+            or self._kekkai_probe_appear(
+                "I_UI_BACK_BLUE", "UI_UI_BACK_BLUE",
+                "I_RS_RECORDS_SHIKI", "I_U_ADD_1", "I_U_ADD_2",
+            )
+        )
+        if not on_growth:
+            self.stats["ku_hard_place"] = "left_growth"
+            self._emit(type="kekkai", event="hard_place_left_growth", n=n + 1)
+            return False
+
+        # If 4 bottom-list shikigami taps produced 0 confirm dialogs, all friend foster
+        # slots are already occupied — stop immediately instead of looping until timeout.
+        if (int(getattr(self, "_ku_confirm_click", 0) or 0) == 0
+                and int(getattr(self, "_ku_place_add", 0) or 0) >= 4):
+            self.stats["ku_hard_place"] = "no_slot"
+            self._emit(type="kekkai", event="hard_place_no_slot", n=n + 1,
+                       place_add=int(getattr(self, "_ku_place_add", 0) or 0))
+            return False
+
         # Stage B (user teaching): tap ANY bottom-list fosterable shiki.
         # Prefer leftmost slots (often daruma fodder); any unit that opens confirm is OK.
         shiki_i = int(getattr(self, "_ku_shiki_i", 0) or 0)
@@ -5863,9 +5886,12 @@ class LiveRunner:
                         pass
                 if (self.task == "KekkaiUtilize"
                         and int(getattr(self, "_ku_enter_click", 0) or 0) > 0
-                        and page in ("page_guild_realm_growth",
-                                     "page_guild_realm",
-                                     "page_guild_realm_utilize", None)
+                        and (page == "page_guild_realm_growth"
+                             or self._kekkai_probe_appear(
+                                 "I_UI_BACK_BLUE", "UI_UI_BACK_BLUE",
+                                 "I_RS_RECORDS_SHIKI",
+                                 "I_U_CONFIRM_SMALL", "I_U_CONFIRM_ALTERNATE",
+                                 "I_U_ADD_1", "I_U_ADD_2"))
                         and (self._ku_in_friend_realm()
                              or self._ku_foster_slot_available())
                         and int(getattr(self, "_ku_confirm_click", 0) or 0) < 12

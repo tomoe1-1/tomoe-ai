@@ -839,6 +839,89 @@ class OasTaskConfigTests(unittest.TestCase):
         finally:
             td.cleanup()
 
+    def test_resolve_and_apply_task_buff_plan_for_exploration_and_dungeons(self):
+        exp_cfg = types.SimpleNamespace(
+            exploration=types.SimpleNamespace(
+                exploration_config=types.SimpleNamespace(
+                    buff_gold_50_click=True,
+                    buff_gold_100_click=False,
+                    buff_exp_50_click=True,
+                    buff_exp_100_click=True,
+                )
+            )
+        )
+        self.assertEqual(
+            oas_task_config.resolve_task_buff_plan("Exploration", exp_cfg),
+            ["gold_50", "exp_50", "exp_100"],
+        )
+
+        orochi_cfg = types.SimpleNamespace(
+            orochi=types.SimpleNamespace(orochi_config=types.SimpleNamespace(soul_buff_enable=True))
+        )
+        self.assertEqual(oas_task_config.resolve_task_buff_plan("Orochi", orochi_cfg), ["soul"])
+
+        evo_cfg = types.SimpleNamespace(
+            evo_zone=types.SimpleNamespace(evo_zone_config=types.SimpleNamespace(soul_buff_enable=True))
+        )
+        self.assertEqual(oas_task_config.resolve_task_buff_plan("EvoZone", evo_cfg), ["awake"])
+
+        sg_disabled = types.SimpleNamespace(
+            sougenbi=types.SimpleNamespace(
+                sougenbi_config=types.SimpleNamespace(buff_enable=False, buff_gold_100_click=True)
+            )
+        )
+        self.assertEqual(oas_task_config.resolve_task_buff_plan("Sougenbi", sg_disabled), [])
+
+        sg_enabled = types.SimpleNamespace(
+            sougenbi=types.SimpleNamespace(
+                sougenbi_config=types.SimpleNamespace(buff_enable=True, buff_gold_100_click=True, buff_exp_50_click=True)
+            )
+        )
+        self.assertEqual(
+            oas_task_config.resolve_task_buff_plan("Sougenbi", sg_enabled),
+            ["gold_100", "exp_50"],
+        )
+
+        # apply_task_buffs opens and closes configured buffs cleanly and always closes buff drawer
+        calls = []
+
+        class FakeBuffRunner:
+            device = types.SimpleNamespace(click_record_clear=lambda: None, stuck_record_clear=lambda: None)
+
+            def goto_page(self, pg):
+                calls.append(("goto_page", str(pg)))
+
+            def open_buff(self):
+                calls.append(("open_buff", None))
+
+            def close_buff(self):
+                calls.append(("close_buff", None))
+
+            def gold_50(self, is_open=True):
+                calls.append(("gold_50", is_open))
+                return True
+
+            def exp_100(self, is_open=True):
+                calls.append(("exp_100", is_open))
+                return True
+
+        res_open = oas_task_config.apply_task_buffs(FakeBuffRunner(), ["exp_100", "gold_50"], is_open=True, goto_main=False)
+        self.assertTrue(res_open["ok"])
+        self.assertEqual(res_open["applied"], ["gold_50", "exp_100"])
+        self.assertEqual(calls, [("open_buff", None), ("gold_50", True), ("exp_100", True), ("close_buff", None)])
+
+        calls.clear()
+        res_close = oas_task_config.apply_task_buffs(FakeBuffRunner(), ["gold_50", "exp_100"], is_open=False, goto_main=False)
+        self.assertTrue(res_close["ok"])
+        self.assertEqual(calls, [("open_buff", None), ("gold_50", False), ("exp_100", False), ("close_buff", None)])
+
+        # GeneralBuff OCR normalization handles spaces and fullwidth percent signs
+        oas_task_config._ensure_oas_importable(oas_task_config._resolve_oas_repo(None))
+        from tasks.Component.GeneralBuff.general_buff import GeneralBuff
+        self.assertTrue(GeneralBuff._buff_ocr_matches("战斗胜利获得的经验增加 100％", "战斗胜利获得的经验增加100%"))
+        self.assertTrue(GeneralBuff._buff_ocr_matches("金币增加50%", "战斗胜利获得的金币增加50%"))
+        self.assertFalse(GeneralBuff._buff_ocr_matches("金币增加100%", "战斗胜利获得的金币增加50%"))
+
 
 if __name__ == "__main__":
     unittest.main()
