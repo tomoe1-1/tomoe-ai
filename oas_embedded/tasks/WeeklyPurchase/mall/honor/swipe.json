@@ -1,9 +1,9 @@
 [
   {
     "itemName": "honor_down",
-    "roiFront": "800,540,40,30",
-    "roiBack": "800,190,40,30",
+    "roiFront": "520,425,220,16",
+    "roiBack": "520,310,220,16",
     "mode": "default",
-    "description": "荣誉商店向下搜索商品"
+    "description": "荣誉商店向下搜索商品（单行步进，避免惯性跳过第3行黑蛋碎片）"
   }
 ]

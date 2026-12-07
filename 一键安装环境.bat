@@ -41,7 +41,7 @@ if not exist "oas_embedded\config\deploy.yaml" if exist "oas_embedded\config\dep
 echo.
 echo [完成] 环境初始化成功！
 echo   1. 请先双击「配置模拟器.bat」绑定模拟器 ADB 端口
-echo   2. 再双击「启动TomoeBot.bat」启动服务与桌面客户端
+echo   2. 再双击「启动TomoeAI.bat」启动后台服务与 Web 控制台（独立桌面端 Tomoe Bot 可单独下载连接）
 echo   3. 后续更新只需双击「一键更新.bat」即可 git pull 同步
 echo.
 pause

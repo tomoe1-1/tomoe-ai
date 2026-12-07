@@ -2333,12 +2333,13 @@ class LiveRunner:
                     "PAGE_MAIN_GOTO_DAILY", "I_MAIN_GOTO_DAILY"):
                 if self._kekkai_probe_appear("I_WQ_SEAL", "I_WQ_DONE", "I_WQ_BOX"):
                     return True
-            # Board open OR seal just clicked OR transitional null: never BACK.
+            # Board open OR seal just clicked on courtyard OR transitional null: never BACK.
             if target in ("UI_UI_BACK_RED", "I_UI_BACK_RED",
                           "UI_UI_BACK_YELLOW", "I_UI_BACK_YELLOW",
                           "UI_UI_BACK_BLUE", "I_UI_BACK_BLUE"):
-                if page == "page_wanted" or page is None or int(
-                        getattr(self, "_wq_seal_click", 0) or 0) > 0:
+                if page in ("page_wanted", None) or (
+                        page == "page_main"
+                        and int(getattr(self, "_wq_seal_click", 0) or 0) > 0):
                     return True
         if self.task == "AbyssShadows":
             if page == "page_main" and target in (
@@ -3618,6 +3619,13 @@ class LiveRunner:
                     return True
             except Exception:
                 continue
+        # Never blind-click C_SELECT_REALM_* unless the utilize popup is actually visible.
+        if not self._kekkai_probe_appear(
+            "I_U_ENTER_REALM", "I_UTILIZE_FRIEND_GROUP", "I_UTILIZE_ZONES_GROUP"
+        ):
+            self.stats["ku_hard_select"] = "not_on_utilize"
+            self._emit(type="kekkai", event="select_not_on_utilize", n=n + 1)
+            return False
         for name in ("C_SELECT_REALM_1", "C_SELECT_REALM_2",
                      "C_SELECT_REALM_3", "C_SELECT_REALM_4"):
             rule = getattr(self.runner, name, None)
@@ -4143,6 +4151,14 @@ class LiveRunner:
             if page == "page_guild_realm_utilize" and target in (
                     "UI_UI_BACK_BLUE", "I_UI_BACK_BLUE", "UI_BACK_BLUE",
                     "UI_UI_BACK_YELLOW", "I_UI_BACK_YELLOW"):
+                return True
+            if (page == "page_guild_realm"
+                    and self.stats.get("kekkai_harvest_exp_jug")
+                    and target in ("REALM_BOX_EXP", "I_BOX_EXP", "I_BOX_EXP_MAX")):
+                return True
+            if (page == "page_guild_realm"
+                    and self.stats.get("kekkai_harvest_ap_box")
+                    and target in ("REALM_BOX_AP", "I_BOX_AP", "REALM_AP_EXTRACT")):
                 return True
             if (page == "page_guild_realm"
                     and int(getattr(self, "_ku_enter_click", 0) or 0) > 0
@@ -6720,6 +6736,9 @@ class LiveRunner:
                         self._ku_shiki_nochange = 0
                         if still in ("page_guild_realm_growth",
                                      "page_guild_realm_utilize"):
+                            # Entry succeeded: shorten cooldown so if anything ever backs out
+                            # to page_guild_realm we can re-enter 式神育成 cleanly.
+                            self._ban_label(label, steps=2)
                             self._emit(type="kekkai", i=i, page=page,
                                        label=label, event="shiki_entered",
                                        still_page=still)
@@ -6753,6 +6772,7 @@ class LiveRunner:
                     self._ban_label("click:REALM_AP_EXTRACT", steps=max(CLICK_COOLDOWN_STEPS, 12))
                     self._ban_label("click:I_BOX_EXP", steps=max(CLICK_COOLDOWN_STEPS, 12))
                     self._ban_label("click:I_BOX_EXP_MAX", steps=max(CLICK_COOLDOWN_STEPS, 12))
+                    self._ban_label("click:REALM_BOX_EXP", steps=max(CLICK_COOLDOWN_STEPS, 12))
                 # Track battle slot opens / invalid_fire close switches.
                 if self.task == "AreaBoss" and label:
                     tgt = label.split(":", 1)[-1]

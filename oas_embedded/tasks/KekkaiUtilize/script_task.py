@@ -347,22 +347,60 @@ class ScriptTask(GameUi, ReplaceShikigami, KekkaiUtilizeAssets):
         logger.info('Switch friend list to %s', friend)
         if friend == SelectFriendList.SAME_SERVER:
             check_image = self.I_UTILIZE_FRIEND_GROUP
+            other_image = self.I_UTILIZE_ZONES_GROUP
         else:
             check_image = self.I_UTILIZE_ZONES_GROUP
+            other_image = self.I_UTILIZE_FRIEND_GROUP
+
+        # Inset click box inside the active/inactive tab body so clicks never hit
+        # the dark wooden border along y=92..99 (e.g. top-left corner (216, 92)).
+        rx, ry, rw, rh = tuple(check_image.roi_front)
+        mx = min(12, max(0, (rw - 20) // 2))
+        my = min(14, max(0, (rh - 20) // 2))
+        safe_roi = (rx + mx, ry + my, max(1, rw - 2 * mx), max(1, rh - 2 * my))
+        safe_click = RuleClick(
+            roi_front=safe_roi,
+            roi_back=safe_roi,
+            name=check_image.name,
+            profile=getattr(check_image, 'profile', None),
+        )
 
         timer_click = Timer(1)
         timer_click.start()
-        while 1:
+        deadline = time.monotonic() + 12.0
+        attempts = 0
+        popup_absent = 0
+        switched = False
+        while time.monotonic() < deadline and attempts < 4:
             self.screenshot()
             if self.appear(check_image):
+                switched = True
                 break
+            # Abort cleanly if the utilize popup closed (e.g., ESC / KEYCODE_BACK)
+            # instead of clicking blindly on 式神育成 or 结界 courtyard.
+            if not (self.appear(other_image) or self.appear(self.I_U_ENTER_REALM)):
+                popup_absent += 1
+                if popup_absent >= 2:
+                    logger.warning('Utilize popup no longer visible during switch_friend_list; aborting switch')
+                    return False
+                time.sleep(0.3)
+                continue
+            popup_absent = 0
             if timer_click.reached():
                 timer_click.reset()
-                x, y = check_image.coord()
+                attempts += 1
+                x, y = safe_click.coord()
                 self.device.click(x=x, y=y, control_name=check_image.name)
+        if not switched:
+            self.screenshot()
+            switched = bool(self.appear(check_image))
+            if not switched:
+                logger.warning('switch_friend_list(%s) did not confirm after %d attempts', friend, attempts)
+                return False
         if friend == SelectFriendList.DIFFERENT_SERVER:
             time.sleep(1)
         time.sleep(0.5)
+        return True
 
     @property
     def _utilize_thresholds(self) -> dict[str, int]:
@@ -466,15 +504,30 @@ class ScriptTask(GameUi, ReplaceShikigami, KekkaiUtilizeAssets):
 
     def _reset_utilize_friend_list(self, friend: SelectFriendList) -> None:
         """刷新好友列表并回到所选分组的顶部。"""
+        def _clear_clicks():
+            fn = getattr(getattr(self, 'device', None), 'click_record_clear', None)
+            if callable(fn):
+                fn()
+
         if friend == SelectFriendList.SAME_SERVER:
-            self.switch_friend_list(SelectFriendList.SAME_SERVER)
+            _clear_clicks()
+            if self.switch_friend_list(SelectFriendList.SAME_SERVER) is False:
+                return
             self.swipe(self.S_U_END, interval=3)
-            self.switch_friend_list(SelectFriendList.DIFFERENT_SERVER)
+            _clear_clicks()
+            if self.switch_friend_list(SelectFriendList.DIFFERENT_SERVER) is False:
+                return
+            _clear_clicks()
             self.switch_friend_list(SelectFriendList.SAME_SERVER)
         else:  # 跨区必须切换两次，否则结界卡不会刷新到顶部
-            self.switch_friend_list(SelectFriendList.DIFFERENT_SERVER)
+            _clear_clicks()
+            if self.switch_friend_list(SelectFriendList.DIFFERENT_SERVER) is False:
+                return
             self.swipe(self.S_U_END, interval=3)
-            self.switch_friend_list(SelectFriendList.SAME_SERVER)
+            _clear_clicks()
+            if self.switch_friend_list(SelectFriendList.SAME_SERVER) is False:
+                return
+            _clear_clicks()
             self.switch_friend_list(SelectFriendList.DIFFERENT_SERVER)
 
     def _record_utilize_failure(

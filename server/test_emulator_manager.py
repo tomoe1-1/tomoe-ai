@@ -280,6 +280,72 @@ class TestEmulatorManager(unittest.TestCase):
                     _ = s.device
         self.assertIn("boom_real_reason", str(ctx.exception))
 
+    def test_fresh_pc_does_not_leak_hardcoded_tomoe1_or_tomoe2_profiles(self) -> None:
+        from fastapi import FastAPI
+        from fastapi.testclient import TestClient
+        from standalone import profiles as prof_mod
+
+        mumu_json = json.dumps({
+            "0": {
+                "index": "0", "name": "MuMu安卓设备", "adb_host_ip": "127.0.0.1", "adb_port": 16384,
+                "is_process_started": False, "is_android_started": False, "player_state": "stopped",
+            },
+            "1": {
+                "index": "1", "name": "MuMu安卓设备-1", "adb_host_ip": "127.0.0.1", "adb_port": 16416,
+                "is_process_started": True, "is_android_started": True, "player_state": "start_finished",
+            },
+        })
+
+        def fake_runner(cmd: list[str], *, timeout: float = 15.0) -> subprocess.CompletedProcess:
+            exe = Path(cmd[0]).name.lower()
+            if "mumumanager" in exe:
+                return _cp(mumu_json)
+            if "adb" in exe and cmd[1] == "devices":
+                return _cp("List of devices attached\n127.0.0.1:16416\tdevice\n")
+            return _cp("")
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            mgr = root / "MuMuManager.exe"
+            adb = root / "adb.exe"
+            mgr.write_text("", encoding="utf-8")
+            adb.write_text("", encoding="utf-8")
+            oas_cfg = root / "oas_cfg"
+            oas_cfg.mkdir()
+            prof_cfg = root / "profiles.json"
+            prof_cfg.write_text('{"_comment": "clean"}\n', encoding="utf-8")
+
+            with patch.object(em, "OAS_CONFIG_DIR", oas_cfg), \
+                 patch.object(prof_mod, "OAS_CONFIG_DIR", oas_cfg), \
+                 patch.object(prof_mod, "PROFILES_CONFIG", prof_cfg), \
+                 patch.object(em, "find_ld_console", return_value=None):
+                rows = em.list_instances(
+                    include_game=False,
+                    manager_path=mgr,
+                    adb_path=str(adb),
+                    runner=fake_runner,
+                )
+            self.assertEqual([r["profile"] for r in rows], ["mumu-0", "mumu-1"])
+            self.assertFalse(any(r["profile"] in ("tomoe1", "tomoe2") for r in rows))
+
+            # Verify DELETE endpoint can also remove a legacy leftover oas_embedded/config/tomoe2.json
+            legacy_cfg = oas_cfg / "tomoe2.json"
+            legacy_cfg.write_text(
+                json.dumps({"config_name": "tomoe2", "script": {"device": {"serial": "127.0.0.1:16448"}}}),
+                encoding="utf-8",
+            )
+            app = FastAPI()
+            em.attach_routes(app)
+            client = TestClient(app)
+            with patch.object(em, "OAS_CONFIG_DIR", oas_cfg), \
+                 patch.object(prof_mod, "OAS_CONFIG_DIR", oas_cfg), \
+                 patch.object(prof_mod, "PROFILES_CONFIG", prof_cfg), \
+                 patch.object(em, "list_instances", return_value=[]):
+                resp = client.delete("/tomoe-ai/emulators/profiles/tomoe2")
+            self.assertEqual(resp.status_code, 200)
+            self.assertTrue(resp.json()["deleted_oas_config"])
+            self.assertFalse(legacy_cfg.exists())
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

@@ -51,6 +51,8 @@ class Scales(Buy, MallNavbar):
         self._scales_buy_confirm(start_click, number)
 
         # 购买确认
+        buy_clicks = 0
+        dismiss_clicks = 0
         while 1:
             self.screenshot()
             if self.appear(self.I_SCA_SIX_STAR) or self.appear(self.I_SCA_REWARD):
@@ -58,7 +60,7 @@ class Scales(Buy, MallNavbar):
                 time.sleep(1)
                 while 1:
                     self.screenshot()
-                    if not self.appear(self.I_SCA_SIX_STAR):
+                    if not self.appear(self.I_SCA_SIX_STAR) and not self.appear(self.I_SCA_REWARD):
                         break
                     if self.click(self.C_SCA_SOULS_GET, interval=1):
                         continue
@@ -66,7 +68,25 @@ class Scales(Buy, MallNavbar):
                 logger.info('Scales get success')
                 break
 
+            # 购买 1 个御魂礼盒时弹出单魂「购买成功」界面（I_BUY_PLUS 已消失且无多魂六星模板），
+            # 点一次安全区关闭后即可返回商店，避免在商店页死循环空点 C_BUY_MORE。
+            if buy_clicks >= 1 and not self.appear(self.I_BUY_PLUS):
+                if dismiss_clicks >= 1:
+                    logger.info('Scales single-soul receipt dismissed; returned to shop')
+                    break
+                time.sleep(0.8)
+                self.click(self.C_SCA_SOULS_GET, interval=0.8)
+                dismiss_clicks += 1
+                time.sleep(0.8)
+                continue
+
+            if buy_clicks >= 4:
+                logger.warning('Scales buy_more click cap reached; exiting confirm loop')
+                break
+
             if self.click(self.C_BUY_MORE, interval=5):
+                buy_clicks += 1
+                time.sleep(1.0)
                 continue
 
     def _scales_buy_sea_more(self, start_click, number: int = None):

@@ -1,12 +1,14 @@
 """Interactive emulator ADB configurator for portable Tomoe AI deployments.
 
 Scans connected ADB devices (and probes common emulator ports for MuMu12/15,
-LDPlayer, BlueStacks, Nox), updates ``data/profiles.json`` and
-``oas_embedded/config/tomoe1.json``, and optionally tests a screenshot capture.
+LDPlayer, BlueStacks, Nox), updates ``data/profiles.json`` and syncs
+``oas_embedded/config/<profile>.json`` from ``template.json``, and optionally
+tests a screenshot capture.
 """
 from __future__ import annotations
 
 import json
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -14,7 +16,6 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 ADB_EXE = ROOT / "standalone" / "bin" / "adb.exe"
 PROFILES_PATH = ROOT / "data" / "profiles.json"
-OAS_TOMOE1_PATH = ROOT / "oas_embedded" / "config" / "tomoe1.json"
 
 COMMON_PORTS = [
     ("MuMu 12/15 实例0", "127.0.0.1:16384"),
@@ -86,8 +87,32 @@ def test_screenshot(serial: str) -> tuple[bool, str]:
         return False, str(exc)
 
 
-def update_configs(serial: str, mumu_root: str = "") -> None:
-    if not mumu_root:
+def _default_profile_for_serial(serial: str) -> tuple[str, str, str | None]:
+    clean = str(serial or "").strip()
+    m_mumu = re.fullmatch(r"127\.0\.0\.1:(\d+)", clean)
+    if m_mumu:
+        port = int(m_mumu.group(1))
+        if port >= 16384 and (port - 16384) % 32 == 0 and 0 <= (port - 16384) // 32 < 64:
+            idx = str((port - 16384) // 32)
+            return f"mumu-{idx}", "mumu", idx
+        if port >= 5555 and (port - 5555) % 2 == 0 and 0 <= (port - 5555) // 2 < 64:
+            idx = str((port - 5555) // 2)
+            return f"ld-{idx}", "ldplayer", idx
+    m_emu = re.fullmatch(r"emulator-(\d+)", clean)
+    if m_emu:
+        port = int(m_emu.group(1))
+        if port >= 5554 and (port - 5554) % 2 == 0 and 0 <= (port - 5554) // 2 < 64:
+            idx = str((port - 5554) // 2)
+            return f"ld-{idx}", "ldplayer", idx
+    safe = re.sub(r"[^A-Za-z0-9_.-]+", "_", clean).strip("._-")
+    return (f"adb-{safe}"[:48] if safe else "emulator-0"), "adb", None
+
+
+def update_configs(serial: str, mumu_root: str = "", profile_name: str = "") -> str:
+    inferred_prof, provider, vm_idx = _default_profile_for_serial(serial)
+    prof = str(profile_name or "").strip() or inferred_prof
+    mgr = None
+    if not mumu_root and provider == "mumu":
         try:
             if str(ROOT) not in sys.path:
                 sys.path.insert(0, str(ROOT))
@@ -104,37 +129,38 @@ def update_configs(serial: str, mumu_root: str = "") -> None:
             data = json.loads(PROFILES_PATH.read_text(encoding="utf-8-sig"))
         except Exception:
             data = {}
-    t1 = dict(data.get("tomoe1") or {})
-    t1["serial"] = serial
-    t1.setdefault("label", "MainEmulator")
-    t1["adb"] = "auto"
+    entry = dict(data.get(prof) or {})
+    entry["serial"] = serial
+    entry.setdefault("label", prof)
+    entry["provider"] = provider
+    entry["adb"] = "auto"
+    if vm_idx is not None:
+        entry["vm_index"] = vm_idx
+        if provider == "mumu":
+            entry["mumu_instance"] = vm_idx
     if mumu_root:
-        t1["mumu_root"] = mumu_root
-    data["tomoe1"] = t1
-    data.setdefault("tomoe2", {
-        "serial": "127.0.0.1:16448",
-        "label": "SecondaryEmulator",
-        "adb": "auto",
-    })
+        entry["mumu_root"] = mumu_root
+    data[prof] = entry
     PROFILES_PATH.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
 
-    if OAS_TOMOE1_PATH.is_file():
-        try:
-            cfg = json.loads(OAS_TOMOE1_PATH.read_text(encoding="utf-8-sig"))
-            dev = cfg.setdefault("script", {}).setdefault("device", {})
-            dev["serial"] = serial
-            if mumu_root:
-                for rel in (
-                    Path("nx_main") / "MuMuNxMain.exe",
-                    Path("shell") / "MuMuPlayer.exe",
-                ):
-                    exe_cand = Path(mumu_root) / rel
-                    if exe_cand.is_file():
-                        dev["emulatorinfo_path"] = str(exe_cand).replace("\\", "/")
-                        break
-            OAS_TOMOE1_PATH.write_text(json.dumps(cfg, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-        except Exception as exc:
-            print(f"[提示] 同步更新 oas_embedded/config/tomoe1.json 失败: {exc}")
+    try:
+        if str(ROOT) not in sys.path:
+            sys.path.insert(0, str(ROOT))
+        from server.emulator_manager import ensure_oas_config, find_ld_console, find_mumu_manager
+        if mgr is None and provider == "mumu":
+            mgr = find_mumu_manager()
+        ldc = find_ld_console() if provider == "ldplayer" else None
+        ensure_oas_config(
+            prof,
+            serial,
+            vm_index=vm_idx,
+            mumu_manager=mgr,
+            provider=provider,
+            ld_console=ldc,
+        )
+    except Exception as exc:
+        print(f"[提示] 同步更新 oas_embedded/config/{prof}.json 失败: {exc}")
+    return prof
 
 
 def main() -> int:
@@ -160,7 +186,10 @@ def main() -> int:
     if PROFILES_PATH.is_file():
         try:
             cur = json.loads(PROFILES_PATH.read_text(encoding="utf-8-sig"))
-            current = cur.get("tomoe1", {}).get("serial", current)
+            for k, v in cur.items():
+                if not str(k).startswith("_") and isinstance(v, dict) and v.get("serial"):
+                    current = str(v["serial"])
+                    break
         except Exception:
             pass
 
@@ -177,8 +206,10 @@ def main() -> int:
     if ":" in serial:
         _run_adb("connect", serial, timeout=4.0)
 
-    update_configs(serial)
-    print(f"\n[OK] 已保存主设备 tomoe1 = {serial} -> {PROFILES_PATH}")
+    default_prof, _, _ = _default_profile_for_serial(serial)
+    raw_prof = input(f"请输入实例配置名称（仅英文/数字/_/-）[默认 {default_prof}]: ").strip()
+    saved_prof = update_configs(serial, profile_name=raw_prof or default_prof)
+    print(f"\n[OK] 已保存设备配置 {saved_prof} = {serial} -> {PROFILES_PATH}")
 
     ok, msg = test_screenshot(serial)
     if ok:

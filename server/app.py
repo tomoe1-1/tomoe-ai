@@ -284,6 +284,18 @@ def task_models(profile: str = Query(default="tomoe1")):
     clean_prof = str(profile or "tomoe1").strip() or "tomoe1"
     rows = {}
     for task in registry.activity_names():
+        if task == "Chess":
+            chess_pro_model = root / "models" / "chess_pro" / "chess_policy_v1.npz"
+            chess_pro_critic = root / "models" / "chess_pro" / "value_critic.npz"
+            if chess_pro_model.is_file():
+                rows[task] = {
+                    "source": "task",
+                    "label": "ChessPro 专项小模型",
+                    "path": chess_pro_model.relative_to(root).as_posix(),
+                    "mtime": chess_pro_model.stat().st_mtime,
+                    "fallback": chess_pro_critic.relative_to(root).as_posix() if chess_pro_critic.is_file() else None,
+                }
+                continue
         fallback_model = (
             root / "models" / "chess_specialist" / "model_v1.npz"
             if task in ("Chess", "DraftDuel")

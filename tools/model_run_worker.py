@@ -469,6 +469,8 @@ def main():
                                     r_kw = dict(r_kw, max_actions=max(req_budget, 120))
                                 elif args.task == 'Nian' and req_budget >= 15:
                                     r_kw = dict(r_kw, max_actions=max(req_budget, 45))
+                                elif args.task == 'Secret' and req_budget >= 15:
+                                    r_kw = dict(r_kw, max_actions=max(req_budget, 70))
                                 elif req_budget >= 15:
                                     # Reserve up to 6 actions for returning cleanly to game courtyard (page_main)
                                     r_kw = dict(r_kw, max_actions=req_budget + 6)

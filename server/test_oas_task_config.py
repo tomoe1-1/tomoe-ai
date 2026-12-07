@@ -486,6 +486,359 @@ class OasTaskConfigTests(unittest.TestCase):
         self.assertEqual(args_by_name.get("enable_greed"), "是否启用贪吃鬼")
         self.assertEqual(args_by_name.get("enable_maneki"), "是否启用奉纳")
 
+    def test_chess_config_matches_trained_chess_pro_model_and_migrates_legacy(self):
+        from chess_pro import AUTO_LINEUP
+        from chess_pro.catalog import PLAYBOOKS
+
+        td, temp_oas = self._make_temp_oas_config_dir()
+        try:
+            # 1. Verify fresh schema exposes all trained ChessPro controls with disambiguated Chinese labels
+            cfg = oas_task_config.get_task_config("Chess", profile="tomoe1", oas_repo=temp_oas)
+            self.assertTrue(cfg["ok"])
+            cc_grp = next(g for g in cfg["groups"] if g["key"] == "chess_config")
+            args = {a["name"]: a for a in cc_grp["args"]}
+            self.assertEqual(
+                list(args.keys()),
+                [
+                    "policy_mode",
+                    "lineup",
+                    "stop_goal",
+                    "realm_vote",
+                    "auto_refresh_grigri",
+                    "use_recommended_badge",
+                    "run_count",
+                    "matchmaking_timeout_seconds",
+                    "limit_time",
+                ],
+            )
+            # Legacy dead OAS fields are gone
+            for removed in ("lineup_mode", "recommended_lineup_name", "rank_protection", "coin_full_exit", "lineup_bond"):
+                self.assertNotIn(removed, args)
+
+            # Policy modes match ChessProPolicyValueNet (hybrid / neural / rule)
+            pm_opts = {o["value"]: o["label"] for o in args["policy_mode"]["options"]}
+            self.assertEqual(list(pm_opts.keys()), ["hybrid", "neural", "rule"])
+            self.assertIn("混合小模型", pm_opts["hybrid"])
+
+            # Lineups 100% synced with AUTO_LINEUP + all 10 S4 PLAYBOOKS
+            lu_opts = {o["value"]: o["label"] for o in args["lineup"]["options"]}
+            self.assertEqual(list(lu_opts.keys()), [AUTO_LINEUP] + list(PLAYBOOKS.keys()))
+            self.assertEqual(lu_opts["auto"], "AI 自动选择")
+            self.assertEqual(lu_opts["hanshuang"], "寒霜")
+            self.assertEqual(lu_opts["pinganjing"], "平安京")
+            self.assertEqual(lu_opts["liudao"], "六道言灵")
+
+            # Realm vote includes S4 realms and disambiguates auto/none vs lineup/stop_goal
+            rv_opts = {o["value"]: o["label"] for o in args["realm_vote"]["options"]}
+            self.assertIn("智能优选", rv_opts["auto"])
+            self.assertIn("不投票", rv_opts["none"])
+            for realm in ("孔雀国", "常世之国", "香行域", "铃鹿山", "善见城"):
+                self.assertIn(realm, rv_opts)
+
+            sg_opts = {o["value"]: o["label"] for o in args["stop_goal"]["options"]}
+            self.assertEqual(list(sg_opts.keys()), ["none", "top2", "first"])
+            self.assertIn("打满设定局数", sg_opts["none"])
+
+            # 2. Save updated ChessPro config & verify runtime loader + override precedence
+            updated = oas_task_config.update_task_config(
+                "Chess",
+                profile="tomoe1",
+                oas_repo=temp_oas,
+                groups={
+                    "chess_config": {
+                        "policy_mode": "neural",
+                        "lineup": "liudao",
+                        "stop_goal": "first",
+                        "realm_vote": "孔雀国",
+                        "auto_refresh_grigri": False,
+                        "use_recommended_badge": True,
+                        "run_count": 3,
+                        "matchmaking_timeout_seconds": 120,
+                        "limit_time": "02:00:00",
+                    }
+                },
+            )
+            self.assertTrue(updated["ok"])
+            rt = oas_task_config.resolve_chess_runtime_config("tomoe1", oas_repo=temp_oas, lineup_override="auto")
+            self.assertEqual(rt["policy_mode"], "neural")
+            self.assertEqual(rt["lineup"], "liudao")  # 'auto' default from UI honors saved lineup!
+            self.assertEqual(rt["stop_goal"], "first")
+            self.assertEqual(rt["realm_vote"], "孔雀国")
+            self.assertFalse(rt["auto_refresh_grigri"])
+            self.assertTrue(rt["use_recommended_badge"])
+            self.assertEqual(rt["run_count"], 3)
+            self.assertEqual(rt["matchmaking_timeout_seconds"], 120)
+            self.assertEqual(rt["limit_time_seconds"], 7200)
+
+            # Explicit non-auto override from Goal API takes precedence over saved lineup
+            rt_ov = oas_task_config.resolve_chess_runtime_config("tomoe1", oas_repo=temp_oas, lineup_override="haiguo")
+            self.assertEqual(rt_ov["lineup"], "haiguo")
+
+            # Summary highlights use localized Chinese labels
+            summ = oas_task_config.summarize_all_task_configs(profile="tomoe1", oas_repo=temp_oas)
+            hl = summ["tasks"]["Chess"]["mode_highlights"]
+            self.assertIn("六道言灵", hl)
+            self.assertIn("纯小模型决策", hl)
+
+            # 3. Legacy OAS JSON seamlessly migrates without ValidationError
+            legacy_path = temp_oas / "config" / "legacy_chess.json"
+            legacy_raw = json.loads((temp_oas / "config" / "template.json").read_text(encoding="utf-8-sig"))
+            legacy_raw["chess"]["chess_config"] = {
+                "lineup_mode": "游戏推荐",
+                "recommended_lineup_name": "冥府",
+                "realm_vote": "自动",
+                "lineup_bond": "冥府",
+                "rank_protection": False,
+                "run_count": 0,
+                "matchmaking_timeout_seconds": 60,
+                "limit_time": "00:30:00",
+                "coin_full_exit": False,
+                "continue_grigri_refresh_below_nine": False,
+            }
+            legacy_path.write_text(json.dumps(legacy_raw, ensure_ascii=False, indent=2), encoding="utf-8")
+            leg_cfg = oas_task_config.get_task_config("Chess", profile="legacy_chess", oas_repo=temp_oas)
+            leg_args = {a["name"]: a["value"] for g in leg_cfg["groups"] if g["key"] == "chess_config" for a in g["args"]}
+            self.assertEqual(leg_args["lineup"], "mingfu")
+            self.assertEqual(leg_args["realm_vote"], "auto")
+            self.assertEqual(leg_args["policy_mode"], "hybrid")
+            self.assertEqual(leg_args["run_count"], 1)
+
+            # 4. /tomoe-ai/task-models reports trained ChessPro model for Chess
+            client = TestClient(server_app_mod.app)
+            tm = client.get("/tomoe-ai/task-models?profile=tomoe1")
+            self.assertEqual(tm.status_code, 200)
+            chess_m = tm.json()["models"]["Chess"]
+            self.assertEqual(chess_m["path"], "models/chess_pro/chess_policy_v1.npz")
+            self.assertIn("ChessPro", chess_m["label"])
+        finally:
+            td.cleanup()
+
+    def test_worker_chess_applies_saved_chess_config_and_stop_goal(self):
+        import sys
+        from unittest.mock import patch
+
+        tools_dir = str(WORKSPACE / "tools")
+        if tools_dir not in sys.path:
+            sys.path.insert(0, tools_dir)
+        import worker_chess
+
+        td, temp_oas = self._make_temp_oas_config_dir()
+        try:
+            oas_task_config.update_task_config(
+                "Chess",
+                profile="tomoe1",
+                oas_repo=temp_oas,
+                groups={
+                    "chess_config": {
+                        "policy_mode": "neural",
+                        "lineup": "hanshuang",
+                        "stop_goal": "top2",
+                        "realm_vote": "常世之国",
+                        "auto_refresh_grigri": False,
+                        "use_recommended_badge": True,
+                        "run_count": 3,
+                        "matchmaking_timeout_seconds": 75,
+                        "limit_time": "01:30:00",
+                    }
+                },
+            )
+            calls = []
+            runner_inits = []
+            ranks_seq = [4, 2, 1]
+
+            class FakeDevice:
+                def __init__(self, **kw):
+                    self.actions = 12
+
+                def __enter__(self):
+                    return self
+
+                def __exit__(self, *a):
+                    return None
+
+                def check_stop(self):
+                    return None
+
+                def calibrate_color_order(self):
+                    return True
+
+            class FakeRunner:
+                def __init__(self, device, vision, **kw):
+                    runner_inits.append(kw)
+
+                def play_single_game(self, lineup_key, **kw):
+                    calls.append((lineup_key, kw))
+                    on_sel = kw.get("on_lineup_selected")
+                    if callable(on_sel):
+                        on_sel("hanshuang")
+                    rk = ranks_seq[len(calls) - 1]
+                    return {
+                        "rank": rk,
+                        "max_round": 24,
+                        "game_id": f"g{len(calls)}",
+                        "rank_screenshot": f"shot_{len(calls)}.png",
+                        "duration_s": 120.0,
+                    }
+
+                def return_to_courtyard(self):
+                    return True
+
+            args = types.SimpleNamespace(
+                task="Chess",
+                config="tomoe1",
+                oas=str(temp_oas),
+                chess_lineup="auto",
+                stop=temp_oas / "STOP",
+                max_actions=1000,
+                preflight_only=True,
+            )
+            events = []
+            match = worker_chess.ChessMatch(args, events.append)
+            with (
+                patch.object(worker_chess, "Tomoe1Device", FakeDevice),
+                patch.object(worker_chess, "LiveChessRunner", FakeRunner),
+                patch.object(worker_chess, "ChessVision", lambda: object()),
+            ):
+                match.prepare()
+                stats = match.run(max_actions=1000)
+
+            # Should stop after Game 2 because stop_goal='top2' and Game 2 achieved rank=2!
+            self.assertEqual(len(calls), 2)
+            self.assertTrue(runner_inits[0]["target_top2"])
+            lu, kw = calls[0]
+            self.assertEqual(lu, "hanshuang")
+            self.assertEqual(kw["policy_mode"], "neural")
+            self.assertEqual(kw["realm_vote"], "常世之国")
+            self.assertFalse(kw["auto_refresh_grigri"])
+            self.assertTrue(kw["use_recommended_badge"])
+            self.assertEqual(kw["matchmaking_timeout_s"], 75.0)
+            self.assertTrue(stats["task_completed"])
+            self.assertTrue(stats["goal_reached"])
+            self.assertEqual(stats["games_played"], 2)
+            self.assertEqual(stats["ranks"], [4, 2])
+            self.assertEqual(stats["best_rank"], 2)
+        finally:
+            td.cleanup()
+
+    def test_chess_routes_non_tomoe1_profiles_and_ldplayer_to_chess_pro(self):
+        import sys
+        from unittest.mock import patch
+
+        tools_dir = str(WORKSPACE / "tools")
+        if tools_dir not in sys.path:
+            sys.path.insert(0, tools_dir)
+        import worker_chess
+        from server import runs as server_runs
+
+        td, temp_oas = self._make_temp_oas_config_dir()
+        try:
+            # 1. Create a non-tomoe1 LDPlayer profile (ld-0 -> 127.0.0.1:5555) with legacy 六角山 typo
+            ld_raw = json.loads((temp_oas / "config" / "template.json").read_text(encoding="utf-8-sig"))
+            ld_raw.setdefault("script", {}).setdefault("device", {})["serial"] = "127.0.0.1:5555"
+            ld_raw["script"]["device"]["emulatorinfo_name"] = "LDPlayer-0"
+            ld_raw["chess"]["chess_config"] = {
+                "lineup_mode": "游戏推荐",
+                "recommended_lineup_name": "六角山",
+                "lineup_bond": "六角山",
+                "realm_vote": "自动",
+            }
+            (temp_oas / "config" / "ld-0.json").write_text(
+                json.dumps(ld_raw, ensure_ascii=False, indent=2), encoding="utf-8"
+            )
+
+            # 2. RunManager.start("Chess", "model", "ld-0", chess_lineup=None) auto-routes to chess_pro!
+            rm = server_runs.RunManager()
+            started_recs = []
+
+            class DummyLease:
+                def acquire(self):
+                    return self
+
+                def release(self):
+                    return None
+
+            with (
+                patch.object(rm, "_run_model", side_effect=lambda rec, oas, ma: started_recs.append((rec, ma))),
+                patch("server.device_guard.DeviceLease", return_value=DummyLease()),
+                patch("server.loop_control.device_owners", return_value=[]),
+            ):
+                rec_dict = rm.start(
+                    "Chess", "model", "ld-0", temp_oas,
+                    allow_experimental=True, max_actions=100, confirmed=True, chess_lineup=None,
+                )
+            self.assertEqual(rec_dict.get("chess_lineup"), "qijiaoshan")
+            self.assertEqual(len(started_recs), 1)
+            self.assertEqual(started_recs[0][0].chess_lineup, "qijiaoshan")
+
+            # 3. worker_chess resolves LDPlayer device without MuMu IPC and lifts 100-action UI cap to full match!
+            dev_kwargs = []
+
+            class FakeDevice:
+                def __init__(self, **kw):
+                    dev_kwargs.append(kw)
+                    self.actions = 5
+
+                def __enter__(self):
+                    return self
+
+                def __exit__(self, *a):
+                    return None
+
+                def check_stop(self):
+                    return None
+
+                def calibrate_color_order(self):
+                    return True
+
+            class FakeRunner:
+                def __init__(self, device, vision, **kw):
+                    pass
+
+                def play_single_game(self, lineup_key, **kw):
+                    on_sel = kw.get("on_lineup_selected")
+                    if callable(on_sel):
+                        on_sel(lineup_key)
+                    return {
+                        "rank": 1,
+                        "max_round": 25,
+                        "game_id": "ld_g1",
+                        "rank_screenshot": "ld_shot.png",
+                        "duration_s": 100.0,
+                    }
+
+                def return_to_courtyard(self):
+                    return True
+
+            args = types.SimpleNamespace(
+                task="Chess",
+                config="ld-0",
+                oas=str(temp_oas),
+                chess_lineup="qijiaoshan",
+                stop=temp_oas / "STOP",
+                max_actions=100,
+                preflight_only=True,
+            )
+            match = worker_chess.ChessMatch(args, lambda _ev: None)
+            with (
+                patch.object(worker_chess, "all_profiles", return_value={}),
+                patch.object(worker_chess, "Tomoe1Device", FakeDevice),
+                patch.object(worker_chess, "LiveChessRunner", FakeRunner),
+                patch.object(worker_chess, "ChessVision", lambda: object()),
+            ):
+                match.prepare()
+                stats = match.run(max_actions=100)
+
+            self.assertTrue(stats["task_completed"])
+            self.assertEqual(stats["chess_lineup"], "qijiaoshan")
+            self.assertEqual(dev_kwargs[0]["serial"], "127.0.0.1:5555")
+            self.assertIsNone(dev_kwargs[0]["instance"])
+            self.assertFalse(dev_kwargs[0]["use_nemu_input"])
+            self.assertTrue(dev_kwargs[0]["allow_any_device"])
+            self.assertEqual(dev_kwargs[0]["profile_name"], "ld-0")
+            self.assertGreaterEqual(dev_kwargs[0]["max_actions"], 1000)
+        finally:
+            td.cleanup()
+
 
 if __name__ == "__main__":
     unittest.main()

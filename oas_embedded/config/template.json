@@ -1845,12 +1845,15 @@
       "float_time": "00:00:00"
     },
     "chess_config": {
-      "lineup_bond": "荒川",
-      "rank_protection": false,
+      "policy_mode": "hybrid",
+      "lineup": "auto",
+      "stop_goal": "none",
+      "realm_vote": "auto",
+      "auto_refresh_grigri": true,
+      "use_recommended_badge": false,
       "run_count": 1,
-      "limit_time": "00:30:00",
-      "matchmaking_timeout_seconds": 60,
-      "coin_full_exit": false
+      "matchmaking_timeout_seconds": 90,
+      "limit_time": "01:00:00"
     }
   },
   "collective_missions": {

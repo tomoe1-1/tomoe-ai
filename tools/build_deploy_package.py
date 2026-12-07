@@ -405,12 +405,16 @@ def _copy_app_and_models(out_dir: Path) -> dict:
     # 1. Top-level entry point
     shutil.copy2(WORKSPACE / "run_server.py", out_dir / "run_server.py")
 
-    # 2. server/ (skip __pycache__ and testdata/)
+    # 2. server/ (skip __pycache__, testdata/, and personal runtime schedules.json)
     fc, bc = _copy_tree_filtered(
         WORKSPACE / "server",
         out_dir / "server",
         skip_dirs={"__pycache__", "testdata"},
-        skip_file_pred=lambda p, _: ".bak" in p.name.lower() or p.name.endswith(".log"),
+        skip_file_pred=lambda p, _: (
+            ".bak" in p.name.lower()
+            or p.name.endswith((".log", ".tmp"))
+            or p.name == "schedules.json"
+        ),
     )
     stats["server"] = {"files": fc, "size_mb": round(bc / (1024 * 1024), 2)}
 
@@ -473,6 +477,17 @@ def _copy_app_and_models(out_dir: Path) -> dict:
     )
     stats["tools"] = {"files": fc, "size_mb": round(bc / (1024 * 1024), 2)}
 
+    # 7b. e2e_policy/ (optional E2E visual/CfC policy & trajectory recorder modules)
+    e2e_src = WORKSPACE / "e2e_policy"
+    if e2e_src.is_dir():
+        fc, bc = _copy_tree_filtered(
+            e2e_src,
+            out_dir / "e2e_policy",
+            skip_dirs={"__pycache__"},
+            skip_file_pred=lambda p, _: ".bak" in p.name.lower() or p.name.endswith(".log"),
+        )
+        stats["e2e_policy"] = {"files": fc, "size_mb": round(bc / (1024 * 1024), 2)}
+
     # 8. web/ + knowledge/
     for folder in ("web", "knowledge"):
         src = WORKSPACE / folder
@@ -500,7 +515,7 @@ def _copy_app_and_models(out_dir: Path) -> dict:
         skip_dir_substrings=("backup",),
         skip_file_pred=lambda p, _: ".bak" in p.name.lower() or p.name.endswith(".log"),
     )
-    # Copy clean oas_embedded/config/
+    # Copy clean oas_embedded/config/ (never bundle machine-specific profile JSONs like tomoe1.json / tomoe2.json)
     cfg_src = oas_src / "config"
     cfg_dst = oas_dst / "config"
     cfg_dst.mkdir(parents=True, exist_ok=True)
@@ -509,11 +524,6 @@ def _copy_app_and_models(out_dir: Path) -> dict:
             shutil.copy2(cfg_src / item, cfg_dst / item)
             fc += 1
             bc += (cfg_dst / item).stat().st_size
-    for prof_json in ("tomoe1.json", "tomoe2.json"):
-        if (cfg_src / prof_json).is_file():
-            _sanitize_oas_profile_config(cfg_src / prof_json, cfg_dst / prof_json)
-            fc += 1
-            bc += (cfg_dst / prof_json).stat().st_size
     if (cfg_src / "findjade").is_dir():
         f2, b2 = _copy_tree_filtered(cfg_src / "findjade", cfg_dst / "findjade")
         fc += f2
@@ -555,23 +565,21 @@ def _copy_app_and_models(out_dir: Path) -> dict:
         "size_mb": round(c_bytes / (1024 * 1024), 2),
     }
 
-    # 13. Clean initial data/
+    # 13. Clean initial data/ (+ S4 chess_pro shop/card templates for instant recognition on fresh PCs)
     data_dir = out_dir / "data"
     (data_dir / "cfc_play").mkdir(parents=True, exist_ok=True)
     (data_dir / "standalone-locks").mkdir(parents=True, exist_ok=True)
     (data_dir / "model-runs").mkdir(parents=True, exist_ok=True)
+    s4_tmpl_src = WORKSPACE / "data" / "chess_pro" / "s4_templates"
+    if s4_tmpl_src.is_dir():
+        fc, bc = _copy_tree_filtered(
+            s4_tmpl_src,
+            data_dir / "chess_pro" / "s4_templates",
+            skip_file_pred=lambda p, _: p.suffix.lower() != ".png",
+        )
+        stats["chess_pro_s4_templates"] = {"files": fc, "size_mb": round(bc / (1024 * 1024), 2)}
     profiles_cfg = {
-        "_comment": "修改 serial 为你的模拟器 ADB 地址（MuMu12/15 默认 127.0.0.1:16384，雷电/蓝叠通常 127.0.0.1:5555）。也可直接双击根目录「配置模拟器.bat」。",
-        "tomoe1": {
-            "serial": "127.0.0.1:16384",
-            "label": "MuMuPlayer-15.0-0",
-            "adb": "auto",
-        },
-        "tomoe2": {
-            "serial": "127.0.0.1:16448",
-            "label": "MuMuPlayer-15.0-2",
-            "adb": "auto",
-        },
+        "_comment": "留空时会自动发现本机 MuMu / 雷电 / ADB 模拟器；如需手动绑定自定义设备，请在客户端「管理多开/雷电/ADB」或双击根目录「配置模拟器.bat」添加。",
     }
     (data_dir / "profiles.json").write_text(
         json.dumps(profiles_cfg, ensure_ascii=False, indent=2) + "\n",

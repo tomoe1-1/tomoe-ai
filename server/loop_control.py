@@ -171,8 +171,11 @@ def device_status(profile: str = "tomoe1"):
 
 def all_device_statuses(profiles: list[str] | None = None) -> dict[str, dict]:
     """Inspect process occupancy across multiple emulator profiles in a single process scan."""
-    target_profiles = [str(p).strip() for p in (profiles or ["tomoe1"]) if str(p).strip()]
-    if not target_profiles:
+    if profiles is not None:
+        target_profiles = [str(p).strip() for p in profiles if str(p).strip()]
+        if not target_profiles:
+            return {}
+    else:
         target_profiles = ["tomoe1"]
     try:
         all_cmds = _iter_python_commandlines()

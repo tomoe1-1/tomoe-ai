@@ -186,7 +186,7 @@ class TestChampionshipBrain(unittest.TestCase):
         brain.update_hud(round_no=18, gold=20, level=4, hp=60)
         # Even if brain.board had a stale phantom 1* kappa entry AND board is full with 1* units:
         brain.record_deploy("kappa", 4, star=1)
-        brain.record_deploy("omoikane", 1, star=1)
+        brain.record_deploy("jinkougyou", 1, star=1)
         brain.record_deploy("shouzu", 3, star=1)
         brain.record_deploy("umibouzu", 5, star=1)
         hand = [HandCard("shikigami", "kappa", "河童", (700, 630), (670, 560, 60, 110), 0.95, star=3)]
@@ -2614,10 +2614,126 @@ class TestChampionshipBrain(unittest.TestCase):
         b_p.record_deploy("keisei_chihime", 10, is_worker=False, star=1)
         self.assertEqual(b_p._pick_protect_slot(observed_stars={5: 2, 8: 1, 10: 1}), 8)
 
+    def test_v113_arakawa_s4_6arakawa_4echo_4huyou_and_liudao_masakado_row(self) -> None:
+        pb = PLAYBOOKS["arakawa"]
+        self.assertEqual(pb.archetype, "reroll7")
+        for core in ("jinkougyou", "shouzu", "umibouzu", "zashiki_Warashi", "kappa", "kingyohime", "arakawa_no_nushi", "kujira"):
+            self.assertIn(core, pb.unit_map)
+        # All arakawa DPS carries on EVEN back-row slots, frontliner 寻香行/海坊主 on ODD front-row slots
+        for dps in ("kingyohime", "arakawa_no_nushi", "kujira", "kotodama", "kappa"):
+            self.assertEqual(pb.unit_map[dps].position % 2, 0)
+        for front in ("jinkougyou", "umibouzu"):
+            self.assertEqual(pb.unit_map[front].position % 2, 1)
+        # liudao 5-cost 平将门 safely on EVEN back-row slot
+        self.assertEqual(PLAYBOOKS["liudao"].unit_map["taira_no_masakado"].position % 2, 0)
+
     def test_simulator_smoke_all_lineups(self) -> None:
         for key in PLAYBOOKS:
             res = simulate_lobby(key, seed=42, opponent_mode="mixed")
             self.assertIn(res["rank"], range(1, 9))
+
+    def test_chess_config_brain_realm_vote_grigri_and_runtime_loader(self) -> None:
+        import json
+        import tempfile
+        from chess_pro.catalog import get_playbook, resolve_chess_runtime_config
+        from chess_pro.vision import GrigriOption
+
+        opts = {
+            "铃鹿山": (300, 400),
+            "善见域": (640, 400),
+            "常世之国": (980, 400),
+        }
+        # auto: S4 high-ceiling priority picks 常世之国 over 铃鹿山 & 善见域
+        b_auto = ChessBrain("arakawa", policy_mode="rule", realm_vote="auto")
+        self.assertEqual(b_auto.choose_realm_vote(opts)[0], "常世之国")
+
+        # none: skip voting cleanly
+        b_none = ChessBrain("arakawa", policy_mode="rule", realm_vote="none")
+        self.assertIsNone(b_none.choose_realm_vote(opts))
+
+        # explicit realm: prefers configured realm (including 善见城 -> 善见域 alias)
+        b_suz = ChessBrain("arakawa", policy_mode="rule", realm_vote="铃鹿山")
+        self.assertEqual(b_suz.choose_realm_vote(opts)[0], "铃鹿山")
+        b_zen = ChessBrain("arakawa", policy_mode="rule", realm_vote="善见城")
+        self.assertEqual(b_zen.choose_realm_vote(opts)[0], "善见域")
+
+        # explicit realm not among the 3 offered -> falls back to S4 priority
+        b_miss = ChessBrain("arakawa", policy_mode="rule", realm_vote="孔雀国")
+        self.assertEqual(b_miss.choose_realm_vote(opts)[0], "常世之国")
+
+        # auto_refresh_grigri toggle: True refreshes weak silver traps; False picks best directly
+        weak_opts = [
+            GrigriOption(1, "silver", "齐心协力", "齐心协力", (300, 300), (300, 500), refresh_left=1),
+            GrigriOption(2, "silver", "奉纳符·贰", "奉纳符·贰", (640, 300), (640, 500), refresh_left=1),
+            GrigriOption(3, "silver", "吾常足矣·贰", "吾常足矣·贰", (980, 300), (980, 500), refresh_left=1),
+        ]
+        b_ref = ChessBrain("arakawa", policy_mode="rule", auto_refresh_grigri=True)
+        self.assertEqual(b_ref.choose_grigri_action(weak_opts)[0], "refresh")
+        b_noref = ChessBrain("arakawa", policy_mode="rule", auto_refresh_grigri=False)
+        act, picked = b_noref.choose_grigri_action(weak_opts)
+        self.assertEqual(act, "pick")
+        self.assertEqual(picked.name, "齐心协力")
+
+        # Zero-dependency runtime loader reads saved config JSON cleanly
+        with tempfile.TemporaryDirectory(prefix="chess-cfg-") as td:
+            cfg_dir = Path(td) / "config"
+            cfg_dir.mkdir()
+            (cfg_dir / "tomoe1.json").write_text(
+                json.dumps(
+                    {
+                        "chess": {
+                            "chess_config": {
+                                "policy_mode": "neural",
+                                "lineup": "hanshuang",
+                                "stop_goal": "top2",
+                                "realm_vote": "孔雀国",
+                                "auto_refresh_grigri": False,
+                                "use_recommended_badge": True,
+                                "run_count": 2,
+                                "matchmaking_timeout_seconds": 75,
+                                "limit_time": "01:30:00",
+                            }
+                        }
+                    },
+                    ensure_ascii=False,
+                ),
+                encoding="utf-8",
+            )
+            rt = resolve_chess_runtime_config("tomoe1", oas_repo=td, lineup_override="auto")
+            self.assertEqual(rt["policy_mode"], "neural")
+            self.assertEqual(rt["lineup"], "hanshuang")
+            self.assertEqual(rt["stop_goal"], "top2")
+            self.assertEqual(rt["realm_vote"], "孔雀国")
+            self.assertFalse(rt["auto_refresh_grigri"])
+            self.assertTrue(rt["use_recommended_badge"])
+            self.assertEqual(rt["run_count"], 2)
+            self.assertEqual(rt["matchmaking_timeout_seconds"], 75)
+            self.assertEqual(rt["limit_time_seconds"], 5400)
+
+        # 六角山 typo alias -> qijiaoshan, and use_recommended_badge=True never lowers core P1 score
+        self.assertEqual(get_playbook("六角山").key, "qijiaoshan")
+        b_qjs_off = ChessBrain("qijiaoshan", policy_mode="hybrid", use_recommended_badge=False)
+        b_qjs_on = ChessBrain("qijiaoshan", policy_mode="hybrid", use_recommended_badge=True)
+        for br in (b_qjs_off, b_qjs_on):
+            br.update_hud(round_no=1, gold=10, level=1, exp_cur=0, exp_max=2, hp=100)
+        c_hakurou = ShopCard(1, "hakurou", "白狼", 1, (300, 400), has_rec_badge=True)
+        self.assertGreaterEqual(
+            b_qjs_on.score_shop_card(c_hakurou, hand_size=0),
+            b_qjs_off.score_shop_card(c_hakurou, hand_size=0),
+        )
+
+        # Tomoe1Device allow_any_device=True supports LDPlayer/custom serial without touching MuMu IPC
+        dev_ld = Tomoe1Device(
+            serial="127.0.0.1:5555",
+            instance=None,
+            use_nemu_input=False,
+            read_only=True,
+            allow_any_device=True,
+            profile_name="ld-0",
+        )
+        self.assertEqual(dev_ld.serial, "127.0.0.1:5555")
+        self.assertFalse(dev_ld.use_nemu_input)
+        self.assertIsNone(dev_ld._lib)
 
 
 if __name__ == "__main__":

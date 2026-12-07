@@ -34,6 +34,13 @@ def _detect_mumu_root() -> Path:
     env = os.environ.get("TOMOE_MUMU_ROOT", "").strip()
     if env:
         return Path(env)
+    try:
+        from server.emulator_manager import find_mumu_manager
+        mgr = find_mumu_manager()
+        if mgr is not None and mgr.parent.parent.is_dir():
+            return mgr.parent.parent
+    except Exception:
+        pass
     for cand in (
         Path(r"D:\MuMuPlayer"),
         Path(r"C:\Program Files\Netease\MuMuPlayer-12.0"),
@@ -114,36 +121,47 @@ class Tomoe1Device:
     def __init__(
         self,
         serial: str = ALLOWED_SERIAL,
-        instance: int = ALLOWED_INSTANCE,
-        mumu_root: Path = DEFAULT_MUMU_ROOT,
+        instance: Optional[int] = ALLOWED_INSTANCE,
+        mumu_root: Optional[Path] = None,
         stop_file: Path = DEFAULT_STOP_FILE,
         read_only: bool = False,
         use_nemu_input: bool = True,
         max_actions: Optional[int] = None,
         auto_handle_wanted_invite: bool = True,
         on_wanted_invite: Optional[Callable[[dict], None]] = None,
+        *,
+        allow_any_device: bool = False,
+        profile_name: str = "tomoe1",
+        adb_path: Optional[str] = None,
     ) -> None:
-        if serial != ALLOWED_SERIAL or serial in FORBIDDEN_SERIALS:
-            raise PermissionError(
-                f"chess_pro strictly allows only tomoe1 ({ALLOWED_SERIAL}), got {serial!r}"
-            )
-        if instance != ALLOWED_INSTANCE or instance in FORBIDDEN_INSTANCES:
-            raise PermissionError(
-                f"chess_pro strictly allows only MuMu VM {ALLOWED_INSTANCE}, got {instance!r}"
-            )
+        if not allow_any_device:
+            if serial != ALLOWED_SERIAL or serial in FORBIDDEN_SERIALS:
+                raise PermissionError(
+                    f"chess_pro strictly allows only tomoe1 ({ALLOWED_SERIAL}), got {serial!r}"
+                )
+            if instance != ALLOWED_INSTANCE or instance in FORBIDDEN_INSTANCES:
+                raise PermissionError(
+                    f"chess_pro strictly allows only MuMu VM {ALLOWED_INSTANCE}, got {instance!r}"
+                )
+        else:
+            clean_serial = str(serial or "").strip()
+            if not clean_serial or clean_serial.lower() == "auto":
+                raise ValueError(f"Invalid emulator ADB serial for chess_pro: {serial!r}")
+            serial = clean_serial
         self.serial = serial
-        self.instance = instance
-        self.mumu_root = Path(mumu_root)
+        self.instance = int(instance) if instance is not None else None
+        self.mumu_root = Path(mumu_root) if mumu_root else _detect_mumu_root()
         self.stop_file = Path(stop_file)
         self.read_only = bool(read_only)
-        self.use_nemu_input = bool(use_nemu_input)
+        self.use_nemu_input = bool(use_nemu_input and self.instance is not None and self.instance >= 0)
         self.max_actions = max_actions
         self.auto_handle_wanted_invite = bool(auto_handle_wanted_invite)
         self.on_wanted_invite = on_wanted_invite
+        self.profile_name = str(profile_name or "tomoe1").strip() or "tomoe1"
         self._handling_wanted_invite: bool = False
         self.accepted_wanted_invites: int = 0
         self.actions = 0
-        self.adb_path = _find_adb()
+        self.adb_path = str(adb_path) if (adb_path and Path(str(adb_path)).is_file()) else _find_adb()
 
         self._lib = None
         self._handle: int = 0
@@ -156,7 +174,8 @@ class Tomoe1Device:
         # Auto-calibrated flag: True means RGBA->RGB direct; False means BGRA->RGB swap.
         self._nemu_is_rgba: bool = True
 
-        self._init_nemu()
+        if self.use_nemu_input:
+            self._init_nemu()
 
     def _init_nemu(self) -> None:
         dll_candidates = (
@@ -270,7 +289,7 @@ class Tomoe1Device:
                 tap_fn=lambda x, y: self.tap(x, y, after_s=0.35),
                 initial_image=initial_rgb,
                 input_color="rgb",
-                profile="tomoe1",
+                profile=self.profile_name,
                 max_invites=5,
                 verify_timeout_s=2.6,
                 poll_interval_s=0.22,

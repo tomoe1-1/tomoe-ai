@@ -113,12 +113,16 @@ class ChessBrain:
         critic: Optional[LearnedValueCritic] = None,
         policy_mode: str = "hybrid",
         policy_net: Optional[ChessProPolicyValueNet] = None,
+        realm_vote: str = "auto",
+        auto_refresh_grigri: bool = True,
     ) -> None:
         self.playbook: LineupPlaybook = get_playbook(lineup_key)
         self.use_recommended_badge = bool(use_recommended_badge)
         self.critic = critic or LearnedValueCritic()
         self.policy_mode = policy_mode if policy_mode in ("rule", "hybrid", "neural") else "hybrid"
         self.policy_net = policy_net or get_shared_policy_net()
+        self.realm_vote = str(realm_vote or "auto").strip() or "auto"
+        self.auto_refresh_grigri = bool(auto_refresh_grigri)
         self.reset_game()
 
     def predict_win_prob(self) -> float:
@@ -1257,14 +1261,17 @@ class ChessBrain:
         if price > self.gold:
             return -1000.0
 
-        # If using in-game recommended mode, honor "荐" badge strongly
+        # If using in-game recommended mode, track "荐" badge units and apply a floor boost
+        # (never lowering P1 core/merge scores computed by the playbook).
+        rec_floor: Optional[float] = None
         if self.use_recommended_badge and card.has_rec_badge:
             if rom:
                 self.dynamic_roster.add(rom)
-                if self.copies_owned(rom) >= 9:
+                if self.copies_owned(rom) >= 9 or self.star_by_unit.get(rom, 0) >= 3:
                     return -500.0
-                return 85.0 + (40.0 if self.copies_owned(rom) in (2, 8) else 0.0)
-            return 75.0
+                rec_floor = 85.0 + (40.0 if self.copies_owned(rom) in (2, 8) else 0.0)
+            else:
+                return 75.0
 
         if not rom:
             # Unknown S4 card recognized by raw Chinese OCR: check if name matches S4 high-value units
@@ -1641,6 +1648,8 @@ class ChessBrain:
                     elif self.streak <= -2 and copies < 2 and price <= 2:
                         score -= 35.0
 
+        if rec_floor is not None:
+            return max(score, rec_floor)
         return score
 
     def is_interest_exempt_buy(
@@ -3008,9 +3017,9 @@ class ChessBrain:
             (score_grigri(o.name, o.quality, self.playbook, self.round_no, self.realm), o)
             for o in options
         ]
-        # Check if any weak option still has its 1 free refresh AND top option isn't already S-tier (90+)
+        # Check if any weak option still has its 1 free refresh AND top option isn't already S-tier (88+)
         best_score = max(sc for sc, _ in scored)
-        if best_score < 88.0:
+        if self.auto_refresh_grigri and best_score < 88.0:
             refreshable = [
                 (sc, o)
                 for sc, o in scored
@@ -3082,7 +3091,17 @@ class ChessBrain:
         return best
 
     def choose_realm_vote(self, options: dict[str, tuple[int, int]]) -> Optional[tuple[str, tuple[int, int]]]:
-        """Vote for highest-ceiling S4/classic realm; avoid 善见城 unless forced."""
+        """Vote according to configured realm_vote ('auto' / 'none' / specific S4 realm)."""
+        pref = str(getattr(self, "realm_vote", "auto") or "auto").strip()
+        if pref in ("none", "不投票"):
+            return None
+        if pref not in ("auto", "自动", "智能优选"):
+            if pref in options:
+                return pref, options[pref]
+            if pref in ("善见城", "善见域"):
+                for alias in ("善见城", "善见域"):
+                    if alias in options:
+                        return alias, options[alias]
         priority = (
             "孔雀国",     # Free primary-bond emblem at R1 -> easiest 6/9 synergy 1st place!
             "常世之国",   # All 3 grigris are GOLD -> huge skill ceiling!

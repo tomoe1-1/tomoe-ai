@@ -72,7 +72,18 @@ def run_isolated(rec, oas_repo, max_actions):
             if getattr(rec, 'task', None) == 'Nian':
                 base_timeout = max(base_timeout, 720.0)
             if chess_lineup is not None:
-                base_timeout = MATCH_TIME_LIMIT_S + 45
+                chess_limit = MATCH_TIME_LIMIT_S
+                try:
+                    from chess_pro.catalog import resolve_chess_runtime_config
+                    cc = resolve_chess_runtime_config(
+                        profile=getattr(rec, 'config', 'tomoe1'),
+                        oas_repo=oas_repo,
+                        lineup_override=chess_lineup,
+                    )
+                    chess_limit = max(60, min(14400, int(cc.get('limit_time_seconds', MATCH_TIME_LIMIT_S))))
+                except Exception:
+                    chess_limit = MATCH_TIME_LIMIT_S
+                base_timeout = max(MATCH_TIME_LIMIT_S, chess_limit) + 45
             env_timeout = os.environ.get("TOMOE_WORKER_TIMEOUT_S", "").strip()
             timeout_s = float(env_timeout) if env_timeout else base_timeout
             _watch(process, directory, events, stop, rec, cleanup_token=cleanup_token, timeout_s=timeout_s)

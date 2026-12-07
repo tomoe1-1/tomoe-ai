@@ -3745,8 +3745,17 @@ class HybridTeacherPolicy:
                     pass
             return [(*item, ()) for item in (raw_cards or [])]
 
-        def _switch_group(group_name: str, *, reset_to_top: bool) -> None:
+        def _in_utilize_popup() -> bool:
+            return any(
+                self._kekkai_appear_rule(nm) is not None
+                for nm in ("I_UTILIZE_FRIEND_GROUP", "I_UTILIZE_ZONES_GROUP", "I_U_ENTER_REALM")
+            )
+
+        def _switch_group(group_name: str, *, reset_to_top: bool) -> bool:
             self._clear_device_click_history()
+            if not _in_utilize_popup():
+                return False
+            btn_name = "I_UTILIZE_FRIEND_GROUP" if group_name == "same_server" else "I_UTILIZE_ZONES_GROUP"
             friend_arg = group_name
             try:
                 from tasks.KekkaiUtilize.config import SelectFriendList
@@ -3760,23 +3769,34 @@ class HybridTeacherPolicy:
             if reset_to_top and callable(getattr(runner, "_reset_utilize_friend_list", None)):
                 try:
                     runner._reset_utilize_friend_list(friend_arg)
-                    return
+                    if self._kekkai_appear_rule(btn_name) is not None:
+                        return True
                 except Exception:
                     pass
+                self._clear_device_click_history()
+                if not _in_utilize_popup():
+                    return False
+                if self._kekkai_appear_rule(btn_name) is not None:
+                    return True
             if callable(getattr(runner, "switch_friend_list", None)):
                 try:
-                    runner.switch_friend_list(friend_arg)
-                    return
+                    res = runner.switch_friend_list(friend_arg)
+                    if res is not False and _in_utilize_popup():
+                        return True
                 except Exception:
                     pass
-            btn_name = "I_UTILIZE_FRIEND_GROUP" if group_name == "same_server" else "I_UTILIZE_ZONES_GROUP"
+                self._clear_device_click_history()
+                if not _in_utilize_popup():
+                    return False
             btn = self._kekkai_appear_rule(btn_name)
             if btn is not None:
                 try:
                     runner.click(btn)
                     time.sleep(0.5)
+                    return True
                 except Exception:
                     pass
+            return _in_utilize_popup()
 
         def _swipe_list() -> None:
             self._clear_device_click_history()
@@ -3840,9 +3860,11 @@ class HybridTeacherPolicy:
                     or group != "same_server"
                     or self._kekkai_appear_rule("I_UTILIZE_FRIEND_GROUP") is None
                 ):
-                    _switch_group(group, reset_to_top=bool(self._ku_failed_choices))
+                    if not _switch_group(group, reset_to_top=bool(self._ku_failed_choices)):
+                        break
             else:
-                _switch_group(group, reset_to_top=True)
+                if not _switch_group(group, reset_to_top=True):
+                    break
             scanned_groups.append(group)
             miss_count = 0
 
@@ -3854,7 +3876,7 @@ class HybridTeacherPolicy:
                 except Exception:
                     break
                 cur_img = getattr(dev, "image", None)
-                if cur_img is None:
+                if cur_img is None or not _in_utilize_popup():
                     break
                 try:
                     raw_cards = scan_grid.find_everyone(cur_img, frame_id=getattr(dev, "image_frame_id", None))
@@ -3927,13 +3949,17 @@ class HybridTeacherPolicy:
                 best_selected_now = False
 
         if best is None:
+            # 若蹭卡列表弹窗已关闭（例如异常退出到式神育成/结界），切勿盲点行区域并伪造选中状态
+            if not _in_utilize_popup():
+                return False
             # 同区+跨区均无四星及以上太鼓/斗鱼，回退原逻辑选择可见最高星卡（如三星/太阴）
             return bool(orig_fn()) if callable(orig_fn) else False
 
         # 若当前画面已正好选中最优卡，直接进入；否则回到对应分组顶部精准重定位该最高收益卡
         located = bool(best_selected_now and self._rule_appears("I_U_ENTER_REALM"))
         if not located:
-            _switch_group(best["group"], reset_to_top=True)
+            if not _switch_group(best["group"], reset_to_top=True):
+                return False
             reloc_miss = 0
             fallback_selected = False
             for _ in range(max_swipes_per_group + 1):
@@ -3944,7 +3970,7 @@ class HybridTeacherPolicy:
                 except Exception:
                     break
                 cur_img = getattr(dev, "image", None)
-                if cur_img is None:
+                if cur_img is None or not _in_utilize_popup():
                     break
                 try:
                     raw_cards = scan_grid.find_everyone(cur_img, frame_id=getattr(dev, "image_frame_id", None))
@@ -3982,6 +4008,8 @@ class HybridTeacherPolicy:
                     break
                 _swipe_list()
             if not located and not fallback_selected:
+                if not _in_utilize_popup():
+                    return False
                 return bool(orig_fn()) if callable(orig_fn) else False
 
         self._ku_best_choice = dict(best)
@@ -8573,6 +8601,20 @@ class HybridTeacherPolicy:
                         self._wq_panel_verified_complete = False
                         return _return_courtyard("wanted_seal_not_found")
                     return _wait("wq_seal_probe", sleep_s=0.5)
+
+            # 9) 误入无关探索子页面（如侧栏滑动误触秘闻副本/御魂/觉醒等）时立即退回上级页面，避免卡死在子界面
+            if page in (
+                "page_secret_zones",
+                "page_soul_zones",
+                "page_awake_zones",
+                "page_realm_raid",
+                "page_area_boss",
+                "page_delegation",
+                "page_goryou_realm",
+            ):
+                for b in ("I_UI_BACK_YELLOW", "UI_UI_BACK_YELLOW", "I_UI_BACK_RED", "UI_UI_BACK_RED", "I_UI_BACK_BLUE"):
+                    if self._rule_appears(b):
+                        return _act(f"click:{b}")
 
         # 11. MemoryScrolls：绘卷仅新式神降临当周开放且入口在召唤屋（受 action_policy 禁抽卡护栏保护）；
         #     严守 0 抽卡底线，不在庭院反复超时卡死

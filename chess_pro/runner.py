@@ -2574,6 +2574,9 @@ class LiveChessRunner:
         max_duration_s: float = MATCH_TIME_LIMIT_S,
         *,
         on_lineup_selected: Optional[Callable[[str], None]] = None,
+        realm_vote: str = "auto",
+        auto_refresh_grigri: bool = True,
+        matchmaking_timeout_s: Optional[float] = None,
     ) -> dict:
         """Play one complete 百鬼棋局 match from lobby to verified rank settlement."""
         game_id = f"{datetime.now().strftime('%Y%m%d_%H%M%S')}_{lineup_key}_{uuid.uuid4().hex[:6]}"
@@ -2581,6 +2584,8 @@ class LiveChessRunner:
             lineup_key=lineup_key,
             use_recommended_badge=use_recommended_badge,
             policy_mode=policy_mode,
+            realm_vote=realm_vote,
+            auto_refresh_grigri=auto_refresh_grigri,
         )
         started_at = _now_iso()
         t0 = time.monotonic()
@@ -2623,8 +2628,10 @@ class LiveChessRunner:
         )
 
         screen = self.ensure_chess_lobby_or_game()
-        match_screens = {"in_game", "grigri", "discover", "hyakki", "realm_vote", "matchmaking"}
+        active_match_screens = {"in_game", "grigri", "discover", "hyakki", "realm_vote"}
+        match_screens = active_match_screens | {"matchmaking"}
         match_seen = screen in match_screens
+        in_match_seen = screen in active_match_screens
         if self.device_leased and not match_seen and screen != "lobby":
             raise RuntimeError("chess_lobby_unavailable: 未能进入百鬼棋局，请确认游戏已登录且画面可操作")
         if screen == "lobby":
@@ -2635,6 +2642,7 @@ class LiveChessRunner:
 
         realm_voted = False
         realm_detected = False
+        matchmaking_since: Optional[float] = None
         last_prep_round = 0
         last_battle_shop_round = 0
         max_round = 1
@@ -2650,6 +2658,9 @@ class LiveChessRunner:
                 continue
             obs = self.vision.observe(rgb, read_hp=False, read_board=False)
             match_seen = match_seen or obs.screen in match_screens
+            in_match_seen = in_match_seen or obs.screen in active_match_screens
+            if obs.screen != "matchmaking":
+                matchmaking_since = None
 
             if obs.specifics_open:
                 self.device.tap(*CLOSE_SPECIFICS_XY, after_s=0.14)
@@ -2722,7 +2733,7 @@ class LiveChessRunner:
 
             if obs.screen == "lobby":
                 # If we already played rounds and landed back in lobby, game finished!
-                if max_round >= 4 or (self.device_leased and match_seen):
+                if max_round >= 4 or (self.device_leased and in_match_seen):
                     print(f"[chess_pro] Returned to lobby after round {max_round}, rank={final_rank}")
                     break
                 # Still in lobby (e.g. match didn't start yet)
@@ -2731,6 +2742,19 @@ class LiveChessRunner:
                 continue
 
             if obs.screen == "matchmaking":
+                if matchmaking_since is None:
+                    matchmaking_since = time.monotonic()
+                elif (
+                    matchmaking_timeout_s is not None
+                    and matchmaking_timeout_s > 0
+                    and (time.monotonic() - matchmaking_since) >= float(matchmaking_timeout_s)
+                ):
+                    cancel_pos = self.vision.appear_ui(rgb, "c_cancel_waiting", (570, 585, 140, 70), 0.72)
+                    if cancel_pos is not None:
+                        self.device.tap(*cancel_pos, after_s=1.2)
+                    matchmaking_since = None
+                    self._log_event(game_id, "matchmaking_timeout_retry", timeout_s=float(matchmaking_timeout_s))
+                    continue
                 time.sleep(0.8)
                 continue
 
@@ -2747,6 +2771,9 @@ class LiveChessRunner:
                             self._log_event(game_id, "realm_vote", voted=rname, options=list(opts.keys()))
                             if self.debug_shots:
                                 self.device.save_screenshot(SHOTS_DIR / f"{game_id}_realm_vote.png", rgb)
+                        else:
+                            realm_voted = True
+                            self._log_event(game_id, "realm_vote_skipped", pref=brain.realm_vote, options=list(opts.keys()))
                 time.sleep(0.6)
                 continue
 
@@ -2903,27 +2930,33 @@ class LiveChessRunner:
                     ):
                         self.device.tap(640, 500, after_s=1.0)
                     elif idle_unknowns >= 18 and idle_unknowns % 12 == 0:
-                        # Self-healing crash recovery strictly on tomoe1 (127.0.0.1:16384): if Onmyoji crashed back to
-                        # Android launcher, automatically relaunch it so training never stalls on desktop!
+                        # Self-healing crash recovery on the active device: if Onmyoji crashed back to
+                        # Android launcher, automatically relaunch it so a match never stalls on desktop!
                         try:
                             import subprocess
-                            adb_exe = Path(r"D:\MuMuPlayer\nx_main\adb.exe")
-                            if adb_exe.is_file():
+                            target_serial = str(getattr(self.device, "serial", ALLOWED_SERIAL) or ALLOWED_SERIAL)
+                            adb_exe = str(getattr(self.device, "adb_path", "") or "")
+                            if not adb_exe or not Path(adb_exe).is_file():
+                                fallback_adb = Path(r"D:\MuMuPlayer\nx_main\adb.exe")
+                                adb_exe = str(fallback_adb) if fallback_adb.is_file() else ""
+                            if adb_exe:
                                 chk = subprocess.run(
-                                    [str(adb_exe), "-s", ALLOWED_SERIAL, "shell", "dumpsys", "window"],
+                                    [adb_exe, "-s", target_serial, "shell", "dumpsys", "window"],
                                     capture_output=True, text=True, timeout=8,
+                                    creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
                                 )
                                 win_out = chk.stdout or ""
                                 fg_lines = [ln for ln in win_out.splitlines() if "mCurrentFocus" in ln or "mFocusedApp" in ln]
                                 if fg_lines and not any("onmyoji" in ln.lower() for ln in fg_lines):
-                                    print("[chess_pro] Onmyoji not in foreground on tomoe1 -> auto-relaunching client!")
+                                    print(f"[chess_pro] Onmyoji not in foreground on {target_serial} -> auto-relaunching client!")
                                     subprocess.run(
                                         [
-                                            str(adb_exe), "-s", ALLOWED_SERIAL, "shell", "monkey",
+                                            adb_exe, "-s", target_serial, "shell", "monkey",
                                             "-p", "com.netease.onmyoji.wyzymnqsd_cps",
                                             "-c", "android.intent.category.LAUNCHER", "1",
                                         ],
                                         capture_output=True, text=True, timeout=10,
+                                        creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
                                     )
                                     time.sleep(12.0)
                                     idle_unknowns = 0
@@ -3049,6 +3082,17 @@ def main(argv: Optional[list[str]] = None) -> int:
         choices=("hybrid", "neural", "rule"),
         help="Decision engine mode: hybrid (small-model + safety), neural (pure small-model), rule (baseline)",
     )
+    parser.add_argument(
+        "--realm-vote",
+        type=str,
+        default="auto",
+        help="Opening realm vote preference: auto | none | specific realm name (e.g. 孔雀国, 常世之国)",
+    )
+    parser.add_argument(
+        "--no-refresh-grigri",
+        action="store_true",
+        help="Disable automatic free refresh on low-scoring grigris",
+    )
     args = parser.parse_args(argv)
 
     if args.calibrate:
@@ -3090,7 +3134,11 @@ def main(argv: Optional[list[str]] = None) -> int:
                         for _retry in range(2):
                             print(f"[chess_pro] Campaign target={key} attempt {attempt}/{args.max_per_lineup} mode={args.policy_mode}")
                             rec = runner.play_single_game(
-                                key, use_recommended_badge=args.use_rec_badge, policy_mode=args.policy_mode
+                                key,
+                                use_recommended_badge=args.use_rec_badge,
+                                policy_mode=args.policy_mode,
+                                realm_vote=args.realm_vote,
+                                auto_refresh_grigri=not args.no_refresh_grigri,
                             )
                             if not (rec.get("max_round", 0) <= 2 and rec.get("duration_s", 999) < 60.0):
                                 break
@@ -3104,7 +3152,13 @@ def main(argv: Optional[list[str]] = None) -> int:
 
             key = args.lineup or "arakawa"
             for i in range(args.games):
-                rec = runner.play_single_game(key, use_recommended_badge=args.use_rec_badge, policy_mode=args.policy_mode)
+                rec = runner.play_single_game(
+                    key,
+                    use_recommended_badge=args.use_rec_badge,
+                    policy_mode=args.policy_mode,
+                    realm_vote=args.realm_vote,
+                    auto_refresh_grigri=not args.no_refresh_grigri,
+                )
                 if args.target_1st and rec.get("rank") == 1:
                     if key != AUTO_LINEUP:
                         print(f"[chess_pro] 1ST PLACE CLEARED for {key}! rank=1")

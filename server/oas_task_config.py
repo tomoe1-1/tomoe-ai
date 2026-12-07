@@ -89,9 +89,14 @@ _ARG_LABEL_FALLBACK: dict[str, str] = {
     "bondling_2_3_switch": "二期契灵预设 3",
     "bondling_2_4_switch": "二期契灵预设 4",
     "double_scrolls": "绘卷刷取模式",
+    "policy_mode": "决策模型模式",
+    "lineup": "目标阵容",
+    "stop_goal": "对局达成目标",
     "lineup_mode": "阵容选择模式",
     "recommended_lineup_name": "游戏推荐阵容名称",
     "realm_vote": "开局幻境投票",
+    "auto_refresh_grigri": "自动刷新低分符咒",
+    "use_recommended_badge": "参考局内「荐」标",
     "role": "组队角色",
     "invite_friend_list": "邀请跨区好友",
     "detection_interval": "检测间隔",
@@ -153,6 +158,48 @@ _ENUM_LABEL_FALLBACK: dict[str, str] = {
     "NoInvite": "不邀请",
 }
 
+# Field-scoped enum labels so shared keys like "auto" / "none" stay distinct and unambiguous
+_ARG_ENUM_LABELS: dict[str, dict[str, str]] = {
+    "policy_mode": {
+        "hybrid": "混合小模型（推荐）",
+        "neural": "纯小模型决策",
+        "rule": "规则策略基线",
+    },
+    "lineup": {
+        "auto": "AI 自动选择",
+        "arakawa": "荒川",
+        "mingfu": "冥府",
+        "haiguo": "海国",
+        "hanshuang": "寒霜",
+        "dajiangshan": "大江山",
+        "pinganjing": "平安京",
+        "huyao": "狐妖",
+        "liuhuo": "流火",
+        "qijiaoshan": "七角山",
+        "liudao": "六道言灵",
+    },
+    "stop_goal": {
+        "none": "打满设定局数",
+        "top2": "前二即停（冲分）",
+        "first": "吃鸡即停（冲第一）",
+    },
+    "realm_vote": {
+        "auto": "智能优选（自动投票）",
+        "none": "不投票（等待截止）",
+        "孔雀国": "孔雀国（开局主羁绊纹章）",
+        "常世之国": "常世之国（全金符咒）",
+        "香行域": "香行域（开局5费式神）",
+        "铃鹿山": "铃鹿山",
+        "月之海": "月之海",
+        "真言塔": "真言塔",
+        "净佛刹": "净佛刹",
+        "错季森": "错季森",
+        "熏香域": "熏香域",
+        "永生之海": "永生之海",
+        "善见城": "善见城（无利息幻境）",
+    },
+}
+
 # Key mode/gameplay fields highlighted in task-list summary badges
 _HIGHLIGHT_ARG_KEYS: tuple[str, ...] = (
     "layer",
@@ -178,6 +225,9 @@ _HIGHLIGHT_ARG_KEYS: tuple[str, ...] = (
     "when_attack_fail",
     "duel_score",
     "target_score",
+    "lineup",
+    "policy_mode",
+    "stop_goal",
     "lineup_mode",
     "lineup_bond",
     "match_mode",
@@ -305,8 +355,12 @@ def _i18n_arg_description(raw_desc: str | None, i18n: dict[str, str]) -> str:
     return _sanitize_user_desc(raw_desc)
 
 
-def _i18n_enum_label(val: Any, i18n: dict[str, str]) -> str:
+def _i18n_enum_label(val: Any, i18n: dict[str, str], arg_name: str = "") -> str:
     s = str(val)
+    if arg_name:
+        scoped = _ARG_ENUM_LABELS.get(arg_name)
+        if scoped and s in scoped:
+            return scoped[s]
     if s in i18n:
         return i18n[s]
     if s in _ENUM_LABEL_FALLBACK:
@@ -521,7 +575,7 @@ def _serialize_groups_payload(
                 options = [
                     {
                         "value": _json_safe_value(ev),
-                        "label": _i18n_enum_label(_json_safe_value(ev), i18n),
+                        "label": _i18n_enum_label(_json_safe_value(ev), i18n, arg_name=arg_name),
                     }
                     for ev in enum_raw
                 ]
@@ -756,10 +810,12 @@ def _extract_mode_highlights(groups: list[dict[str, Any]], i18n: dict[str, str])
             if name == "boss_number":
                 highlights.append(f"{val}个鬼王")
                 continue
+            if name == "stop_goal" and val == "none":
+                continue
             if isinstance(val, list):
-                txt = "/".join(_i18n_enum_label(v, i18n) for v in val[:3])
+                txt = "/".join(_i18n_enum_label(v, i18n, arg_name=name) for v in val[:3])
             else:
-                txt = _i18n_enum_label(val, i18n)
+                txt = _i18n_enum_label(val, i18n, arg_name=name)
             if txt and txt not in highlights:
                 highlights.append(txt)
             if len(highlights) >= 3:
@@ -1150,9 +1206,9 @@ def format_active_task_config_prompt(
             if isinstance(v, bool):
                 vtxt = "开" if v else "关"
             elif isinstance(v, list):
-                vtxt = "/".join(_i18n_enum_label(x, i18n) for x in v[:4])
+                vtxt = "/".join(_i18n_enum_label(x, i18n, arg_name=k) for x in v[:4])
             else:
-                vtxt = _i18n_enum_label(v, i18n)
+                vtxt = _i18n_enum_label(v, i18n, arg_name=k)
             items.append(f"{label}={vtxt}")
             if len(items) >= 8:
                 break
@@ -1163,6 +1219,21 @@ def format_active_task_config_prompt(
     if disabled_groups:
         parts.append(f"未启用(禁止进入)={' / '.join(disabled_groups)}")
     return "；".join(parts)
+
+
+def resolve_chess_runtime_config(
+    profile: str = "tomoe1",
+    oas_repo: str | Path | None = None,
+    *,
+    lineup_override: str | None = None,
+) -> dict[str, Any]:
+    """Load validated ChessPro runtime config from config/{profile}.json with safe defaults."""
+    from chess_pro.catalog import resolve_chess_runtime_config as _load_chess_cfg
+
+    repo = _resolve_oas_repo(oas_repo)
+    prof = _sanitize_profile(profile)
+    with _FILE_LOCK:
+        return _load_chess_cfg(profile=prof, oas_repo=repo, lineup_override=lineup_override)
 
 
 def attach_routes(app, default_oas: Path | None = None) -> None:

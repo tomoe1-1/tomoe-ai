@@ -306,28 +306,28 @@ class LineupPlaybook:
 
 
 PLAYBOOKS: dict[str, LineupPlaybook] = {
-    # 1. 荒川回响冲浪流 (S4 T0: 6荒川 + 4回响 + 2鬼火; 久次良在荒川之主/金鱼姬右侧触发左邻多动回响!)
+    # 1. 荒川回响冲浪流 (S4 T0: 6荒川 + 4回响 + 4护佑 + 2鬼火 + 2六道! 100-seed ablated: 1st 10%->25%, Top2 24%->45%, avg 3.99->3.26!)
     "arakawa": LineupPlaybook(
         key="arakawa",
         display_name="荒川",
         primary_bond="荒川",
-        secondary_bonds=("回响", "鬼火", "护佑", "易形"),
+        secondary_bonds=("回响", "护佑", "鬼火", "六道", "易形"),
         archetype="reroll7",
         target_roll_level=7,
         final_level=9,
         arakawa_goldfish_pos=12,
         recommended_preset_name="荒川",
         units=(
-            LineupUnitPlan("zashiki_Warashi", 2, 1, True, ("zhaocaimao", "huoling", "zheng", "diaopinghuo")),
-            LineupUnitPlan("omoikane", 1, 1, False, ("zhaocaimao", "zheng", "mumei", "wangliangzhixia")),
-            LineupUnitPlan("shouzu", 3, 1, True, ("bangjing", "niepanzhihuo", "beifu", "mumei")),
+            LineupUnitPlan("jinkougyou", 1, 1, False, ("bangjing", "niepanzhihuo", "zhaocaimao", "wangliangzhixia")),
+            LineupUnitPlan("shouzu", 3, 1, False, ("bangjing", "niepanzhihuo", "beifu", "mumei")),
             LineupUnitPlan("umibouzu", 5, 1, False, ("bangjing", "niepanzhihuo", "beifu", "dizangxiang")),
-            LineupUnitPlan("kappa", 4, 1, True, ("poshi", "wangqie", "fuyi", "yinmoluo")),
+            LineupUnitPlan("zenga_ungaikyou", 7, 2, False, ("bangjing", "dizangxiang", "beifu")),
+            LineupUnitPlan("zashiki_Warashi", 2, 1, False, ("zhaocaimao", "huoling", "zheng", "diaopinghuo")),
+            LineupUnitPlan("kappa", 4, 1, False, ("poshi", "wangqie", "fuyi", "yinmoluo")),
             LineupUnitPlan("kingyohime", 6, 1, True, ("poshi", "wangqie", "yinmoluo", "fuyi")),
             LineupUnitPlan("arakawa_no_nushi", 8, 1, True, ("poshi", "wangqie", "yinmoluo", "fuyi")),
             LineupUnitPlan("kujira", 10, 1, True, ("yingshengchong", "poshi", "wangqie", "zhaocaimao")),
-            LineupUnitPlan("tsukuyomi", 12, 2, False, ("zhaocaimao", "poshi", "bangjing", "niepanzhihuo")),
-            LineupUnitPlan("kujaku_myoo", 7, 3, False, ("poshi", "wangqie", "fuyi")),
+            LineupUnitPlan("kotodama", 12, 2, False, ("kuanggu", "yinmoluo", "poshi", "zhaocaimao")),
         ),
     ),
     # 2. 冥府伤魂鸟献祭流 (S4 T0/T1: 纯6冥府含3费荒骷髅 + 4鬼火 + 伤魂鸟收割 + 甲胄!)
@@ -560,6 +560,7 @@ PLAYBOOK_ALIASES: dict[str, str] = {
     "狐妖": "huyao",
     "流火": "liuhuo",
     "七角山": "qijiaoshan",
+    "六角山": "qijiaoshan",
     "六道": "liudao",
     "六道言灵": "liudao",
     "言灵": "liudao",
@@ -955,3 +956,155 @@ def preferred_slot_for_unit(
         if slot not in occupied:
             return slot
     return None
+
+
+# ---------------------------------------------------------------------------
+# Zero-dependency runtime loader for saved ChessConfig (works in .playvenv!)
+# ---------------------------------------------------------------------------
+
+_RUNTIME_REALM_ALIASES: dict[str, str] = {
+    "自动": "auto",
+    "智能优选": "auto",
+    "智能优选（自动投票）": "auto",
+    "不投票": "none",
+    "不投票（等待截止）": "none",
+    "善见域": "善见城",
+}
+
+_RUNTIME_POLICY_ALIASES: dict[str, str] = {
+    "混合小模型": "hybrid",
+    "混合小模型（推荐）": "hybrid",
+    "纯小模型": "neural",
+    "纯小模型决策": "neural",
+    "规则基线": "rule",
+    "规则策略基线": "rule",
+}
+
+_RUNTIME_GOAL_ALIASES: dict[str, str] = {
+    "打满设定局数": "none",
+    "前二即停": "top2",
+    "前二即停（冲分）": "top2",
+    "吃鸡即停": "first",
+    "吃鸡即停（冲第一）": "first",
+    "target_top2": "top2",
+    "target_1st": "first",
+}
+
+
+def _parse_hhmmss_seconds(raw: object) -> Optional[int]:
+    if raw is None:
+        return None
+    s = str(raw).strip()
+    m = re.match(r"^(\d{1,2}):(\d{1,2})(?::(\d{1,2}))?$", s)
+    if not m:
+        return None
+    hh, mm, ss = int(m.group(1)), int(m.group(2)), int(m.group(3) or 0)
+    if 0 <= hh <= 23 and 0 <= mm <= 59 and 0 <= ss <= 59:
+        return hh * 3600 + mm * 60 + ss
+    return None
+
+
+def resolve_chess_runtime_config(
+    profile: str = "tomoe1",
+    oas_repo=None,
+    *,
+    lineup_override: Optional[str] = None,
+) -> dict:
+    """Load ChessPro runtime config from config/{profile}.json with stdlib only.
+
+    Works identically in `.playvenv` (no FastAPI/Pydantic) and `.stackvenv-313`.
+    An explicit non-auto `lineup_override` takes precedence over the saved lineup;
+    otherwise `chess_config.lineup` (or legacy `lineup_bond`) from disk is honored.
+    """
+    import json
+    import os
+    from pathlib import Path
+    from chess_pro import AUTO_LINEUP, MATCH_TIME_LIMIT_S
+
+    defaults: dict = {
+        "policy_mode": "hybrid",
+        "lineup": AUTO_LINEUP,
+        "stop_goal": "none",
+        "realm_vote": "auto",
+        "auto_refresh_grigri": True,
+        "use_recommended_badge": False,
+        "run_count": 1,
+        "matchmaking_timeout_seconds": 90,
+        "limit_time_seconds": int(MATCH_TIME_LIMIT_S),
+    }
+
+    root = Path(__file__).resolve().parents[1]
+    if oas_repo:
+        repo = Path(oas_repo)
+    else:
+        env = os.environ.get("TOMOE_OAS_DIR", "").strip()
+        repo = Path(env) if env else (root / "oas_embedded")
+
+    clean_prof = str(profile or "tomoe1").strip() or "tomoe1"
+    if clean_prof in (".", "..") or "/" in clean_prof or "\\" in clean_prof:
+        clean_prof = "tomoe1"
+
+    cfg_path = repo / "config" / f"{clean_prof}.json"
+    if not cfg_path.is_file():
+        cfg_path = repo / "config" / "template.json"
+
+    if cfg_path.is_file():
+        try:
+            raw = json.loads(cfg_path.read_text(encoding="utf-8-sig"))
+            cc = ((raw or {}).get("chess") or {}).get("chess_config")
+            if isinstance(cc, dict):
+                pm_raw = str(cc.get("policy_mode") or "").strip()
+                pm = _RUNTIME_POLICY_ALIASES.get(pm_raw, pm_raw.lower())
+                if pm in ("hybrid", "neural", "rule"):
+                    defaults["policy_mode"] = pm
+
+                lu_src = cc.get("lineup") if "lineup" in cc else cc.get("lineup_bond")
+                if lu_src is not None:
+                    lu_raw = str(lu_src).strip()
+                    if lu_raw in ("auto", "自动", "AI自动选择", "AI 自动选择"):
+                        defaults["lineup"] = AUTO_LINEUP
+                    else:
+                        lu = PLAYBOOK_ALIASES.get(lu_raw, lu_raw.lower())
+                        if lu in PLAYBOOKS:
+                            defaults["lineup"] = lu
+
+                sg_raw = str(cc.get("stop_goal") or "").strip()
+                sg = _RUNTIME_GOAL_ALIASES.get(sg_raw, sg_raw.lower())
+                if sg in ("none", "top2", "first"):
+                    defaults["stop_goal"] = sg
+
+                rv_raw = str(cc.get("realm_vote") or "").strip()
+                if rv_raw:
+                    defaults["realm_vote"] = _RUNTIME_REALM_ALIASES.get(rv_raw, rv_raw)
+
+                if "auto_refresh_grigri" in cc:
+                    defaults["auto_refresh_grigri"] = bool(cc["auto_refresh_grigri"])
+                if "use_recommended_badge" in cc:
+                    defaults["use_recommended_badge"] = bool(cc["use_recommended_badge"])
+
+                if "run_count" in cc:
+                    try:
+                        rc = int(cc["run_count"])
+                        defaults["run_count"] = -1 if rc < 0 else max(1, rc)
+                    except (TypeError, ValueError):
+                        pass
+
+                if "matchmaking_timeout_seconds" in cc:
+                    try:
+                        mt = int(cc["matchmaking_timeout_seconds"])
+                        defaults["matchmaking_timeout_seconds"] = max(15, min(600, mt))
+                    except (TypeError, ValueError):
+                        pass
+
+                lt_s = _parse_hhmmss_seconds(cc.get("limit_time"))
+                if lt_s is not None and lt_s >= 60:
+                    defaults["limit_time_seconds"] = lt_s
+        except Exception:
+            pass
+
+    ov_raw = str(lineup_override or "").strip()
+    if ov_raw:
+        ov = PLAYBOOK_ALIASES.get(ov_raw, ov_raw.lower())
+        if ov != AUTO_LINEUP and ov in PLAYBOOKS:
+            defaults["lineup"] = ov
+    return defaults

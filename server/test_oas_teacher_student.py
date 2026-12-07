@@ -5135,6 +5135,167 @@ class TeacherStudentDistillationTests(unittest.TestCase):
         finally:
             _dt_mod.Timer = orig_timer
 
+    def test_weekly_purchase_honor_single_row_scroll_buys_black_daruma_scrap(self):
+        """回归测试：荣誉商店单行步进滑动不再惯性跳过黑蛋碎片，且支持 >4 次受验滑动与触底安全退出。"""
+        import sys
+        import types
+        import unittest.mock as mock
+        import numpy as np
+
+        oas_root = str((Path(__file__).resolve().parents[1] / "oas_embedded"))
+        if oas_root not in sys.path:
+            sys.path.insert(0, oas_root)
+
+        from module.exception import TaskRecoveryFailed
+        from tasks.WeeklyPurchase.assets import WeeklyPurchaseAssets
+        from tasks.WeeklyPurchase.mall.honor import Honor
+
+        # 1. 校验 S_HONOR_DOWN 步长与 S_SP_DOWN 同一量级（~100-135px），避免 350px 惯性跳过第 3 行
+        s_honor = WeeklyPurchaseAssets.S_HONOR_DOWN
+        fx, fy, fw, fh = s_honor.roi_front
+        bx, by, bw, bh = s_honor.roi_back
+        avg_dy = (fy + fh / 2.0) - (by + bh / 2.0)
+        self.assertGreaterEqual(avg_dy, 95.0)
+        self.assertLessEqual(avg_dy, 135.0)
+        self.assertGreaterEqual(fx, 160)
+        self.assertLessEqual(fx + fw, 1050)
+        self.assertGreaterEqual(WeeklyPurchaseAssets.I_HONOR_BLACK.roi_back[1], 125)
+        self.assertLessEqual(WeeklyPurchaseAssets.I_HONOR_BLACK.roi_back[1], 141)
+        self.assertGreaterEqual(WeeklyPurchaseAssets.I_HONOR_BLUE.roi_back[1], 125)
+        self.assertLessEqual(WeeklyPurchaseAssets.I_HONOR_BLUE.roi_back[1], 141)
+
+        def _make_page_image(page_idx: int) -> np.ndarray:
+            # 生成在列表区域 [115:595, 160:1050] 内每页有显著像素差异的 720x1280 RGB 图像
+            img = np.zeros((720, 1280, 3), dtype=np.uint8)
+            band_y = 140 + (page_idx % 4) * 100
+            img[band_y:band_y + 90, 200:1000, :] = ((page_idx * 53 + 80) % 200) + 40
+            img[120:580, 220 + (page_idx % 5) * 140:320 + (page_idx % 5) * 140, :] = 220
+            return img
+
+        class FakeHonorRunner(Honor):
+            def __init__(self, *, max_row: int, blue_row: int | None, black_row: int | None,
+                         blue_sold_row: int | None = None, black_sold_row: int | None = None,
+                         leave_page_at_row: int | None = None):
+                self.row = 0
+                self.max_row = max_row
+                self.blue_row = blue_row
+                self.black_row = black_row
+                self.blue_sold_row = blue_sold_row
+                self.black_sold_row = black_sold_row
+                self.leave_page_at_row = leave_page_at_row
+                self.bought = []
+                self.swipe_calls = 0
+                self.confirmed_controls = []
+                self.click_record = []
+                self._mall_sidebar_control = None
+                self._mall_sidebar_position = None
+                self.device = types.SimpleNamespace(
+                    image=_make_page_image(0),
+                    performance=types.SimpleNamespace(timeout=lambda s: s, click_limit=4),
+                    confirm_control_progress=self._confirm_progress,
+                    click_record_clear=lambda: self.click_record.clear(),
+                )
+
+            def _confirm_progress(self, controls):
+                self.confirmed_controls.extend(list(controls))
+                for c in controls:
+                    self.click_record = [x for x in self.click_record if x != str(c)]
+
+            def _enter_honor(self):
+                self._mall_sidebar_control = 'RM_NAVBAR_HONOR'
+                self._mall_sidebar_position = (1207, 231)
+                return True
+
+            def _mall_sidebar_selected(self, pos, check_rule, control_name=None):
+                if self.leave_page_at_row is not None and self.row >= self.leave_page_at_row:
+                    return False
+                return control_name == 'RM_NAVBAR_HONOR'
+
+            def screenshot(self):
+                self.device.image = _make_page_image(self.row)
+                return self.device.image
+
+            def swipe(self, rule, interval=None):
+                self.swipe_calls += 1
+                self.click_record.append(rule.name)
+                if self.click_record.count(rule.name) >= 4:
+                    return False  # 模拟 Device click_limit=4 拦截
+                if self.row < self.max_row:
+                    self.row += 1
+                return True
+
+            def _ui_verify(self, predicate, controls, timeout=12, fail=True):
+                self.screenshot()
+                if predicate():
+                    self.screenshot()
+                    if predicate():
+                        self.device.confirm_control_progress(controls)
+                        return True
+                if fail:
+                    raise TaskRecoveryFailed('UI next state not reached')
+                return False
+
+            def _honor_sold_out(self, target):
+                if target is self.I_HONOR_BLUE and self.blue_sold_row == self.row:
+                    return True
+                if target is self.I_HONOR_BLACK and self.black_sold_row == self.row:
+                    return True
+                return False
+
+            def appear(self, target, threshold=None):
+                if target is self.I_HONOR_BLUE and self.blue_row == self.row:
+                    target.roi_front = (866, 389, 100, 100)
+                    return True
+                if target is self.I_HONOR_BLACK and self.black_row == self.row:
+                    target.roi_front = (645, 395, 100, 100)
+                    return True
+                # 故意让 I_SP_SWIPE_CHECK 始终为 True，验证荣誉商店不再被特殊商店触底图标提前中断
+                if target is self.I_SP_SWIPE_CHECK:
+                    return True
+                return False
+
+            def _special_check_remain(self, target):
+                return 2
+
+            def mall_check_money(self, index, least):
+                return True
+
+            def buy_more(self, target, number=None):
+                self.bought.append(target)
+                self.device.click_record_clear()
+                if target is self.I_HONOR_BLUE:
+                    self.blue_row = None
+                if target is self.I_HONOR_BLACK:
+                    self.black_row = None
+                return True
+
+        con = types.SimpleNamespace(enable=True, mystery_amulet=True, black_daruma_scrap=True)
+
+        with mock.patch("tasks.WeeklyPurchase.mall.honor.time.sleep", return_value=None):
+            # 场景 A：复现 tomoe2 10:20 —— 蓝票已在底部第 5 页售罄，黑蛋碎片在第 1 次步进滑动后出现
+            r_a = FakeHonorRunner(max_row=5, blue_row=None, black_row=1, blue_sold_row=5)
+            r_a.execute_honor(con)
+            self.assertEqual(r_a.bought, [WeeklyPurchaseAssets.I_HONOR_BLACK])
+            self.assertEqual(r_a.swipe_calls, 5)
+            self.assertEqual(r_a.confirmed_controls.count('honor_down'), 5)
+
+            # 场景 B：复现周一新刷新 —— 蓝票首屏可买，买完后步进 1 次买黑蛋碎片，立即结束
+            r_b = FakeHonorRunner(max_row=5, blue_row=0, black_row=1)
+            r_b.execute_honor(con)
+            self.assertEqual(r_b.bought, [WeeklyPurchaseAssets.I_HONOR_BLUE, WeeklyPurchaseAssets.I_HONOR_BLACK])
+            self.assertEqual(r_b.swipe_calls, 1)
+
+            # 场景 C：目标缺席时，触底后连续两次无位移安全退出，不误抛异常也不撞 click_limit
+            r_c = FakeHonorRunner(max_row=2, blue_row=None, black_row=None)
+            r_c.execute_honor(con)
+            self.assertEqual(r_c.bought, [])
+            self.assertEqual(r_c.swipe_calls, 4)  # 2 次有效移动 + 2 次触底无位移
+
+            # 场景 D：搜索中途页面偏离荣誉商店 -> 必须抛出 TaskRecoveryFailed
+            r_d = FakeHonorRunner(max_row=5, blue_row=None, black_row=4, leave_page_at_row=2)
+            with self.assertRaises(TaskRecoveryFailed):
+                r_d.execute_honor(con)
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

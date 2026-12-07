@@ -854,12 +854,12 @@ def attach_routes(app, manager, rows, oas, path):
     def all_goals():
         from .loop_control import all_device_statuses
         goals = service.snapshots()
-        profs = sorted(set(goals.keys()) | {'tomoe1'})
-        devices = all_device_statuses(profs)
+        profs = sorted(goals.keys())
+        devices = all_device_statuses(profs) if profs else {}
         return {
             'ok': True,
             'goals': goals,
-            'default_profile': service.data.get('default_profile', 'tomoe1'),
+            'default_profile': service.data.get('default_profile') or (profs[0] if profs else ''),
             'devices': devices,
             'active_runs': manager.active_runs() if hasattr(manager, 'active_runs') else [],
             'summary': _goal_summary(goals),

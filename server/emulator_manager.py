@@ -440,7 +440,7 @@ def _safe_profile_name(name: str, vm_index: Optional[str], *, prefix: str = "mum
     safe = re.sub(r"[^A-Za-z0-9_.-]+", "_", clean).strip("._-")
     if safe:
         return safe[:48]
-    return "tomoe1"
+    return f"{prefix}-0"
 
 
 def inspect_resolution(
@@ -657,6 +657,8 @@ def _resolve_mumu_vm_name(vm_index: str | int, mumu_manager: Optional[Path] = No
 
 
 def _load_oas_device_configs() -> dict[str, dict[str, Any]]:
+    from standalone.profiles import _infer_oas_provider_and_index
+
     configs: dict[str, dict[str, Any]] = {}
     if not OAS_CONFIG_DIR.is_dir():
         return configs
@@ -666,10 +668,15 @@ def _load_oas_device_configs() -> dict[str, dict[str, Any]]:
         try:
             data = json.loads(cfg_file.read_text(encoding="utf-8-sig"))
             dev = ((data or {}).get("script") or {}).get("device") or {}
-            if isinstance(dev, dict) and dev.get("serial"):
+            serial = str(dev.get("serial") or "").strip()
+            if isinstance(dev, dict) and serial and serial.lower() != "auto":
+                provider, vm_idx = _infer_oas_provider_and_index(dev, serial)
                 configs[cfg_file.stem] = {
                     "profile": cfg_file.stem,
-                    "serial": str(dev.get("serial") or "").strip(),
+                    "serial": serial,
+                    "label": str(dev.get("emulatorinfo_name") or cfg_file.stem).strip() or cfg_file.stem,
+                    "provider": provider,
+                    "vm_index": vm_idx,
                     "package_name": str(dev.get("package_name") or "").strip(),
                     "emulatorinfo_name": str(dev.get("emulatorinfo_name") or "").strip(),
                     "emulatorinfo_path": str(dev.get("emulatorinfo_path") or "").strip(),
@@ -744,7 +751,7 @@ def ensure_oas_config(
             pass
         return target
     template = next(
-        (p for p in (OAS_CONFIG_DIR / "tomoe1.json", OAS_CONFIG_DIR / "template.json") if p.is_file()),
+        (p for p in (OAS_CONFIG_DIR / "template.json", OAS_CONFIG_DIR / "tomoe1.json") if p.is_file()),
         None,
     )
     if template is None:
@@ -802,7 +809,11 @@ def list_instances(
     adb = adb_path or resolve_adb_path()
     mumu_rows = query_mumu_instances(mgr, runner=runner) if mgr else []
     ld_rows = query_ld_instances(ldc, runner=runner) if ldc else []
-    known_profiles = all_profiles(include_mumu_discovery=False, include_ld_discovery=False)
+    known_profiles = all_profiles(
+        include_mumu_discovery=False,
+        include_ld_discovery=False,
+        include_oas_configs=False,
+    )
     oas_configs = _load_oas_device_configs()
     current_devs = adb_devices(adb, runner=runner) if adb else {}
 
@@ -917,7 +928,7 @@ def list_instances(
             seen_serials.add(serial)
 
     # 3. Configured profiles / OAS configs not returned by MuMuManager or ldconsole
-    for prof_name, cfg in {**{k: {"serial": v["serial"], "label": k} for k, v in oas_configs.items()}, **known_profiles}.items():
+    for prof_name, cfg in {**oas_configs, **known_profiles}.items():
         serial = str(cfg.get("serial") or "").strip()
         if prof_name in seen_profiles or (serial and serial in seen_serials):
             continue
@@ -1126,7 +1137,7 @@ def _ensure_single_instance(
     sleep_fn: Callable[[float], None] = time.sleep,
 ) -> dict[str, Any]:
     t0 = time.monotonic()
-    profile = str(inst.get("profile") or "tomoe1")
+    profile = str(inst.get("profile") or inst.get("serial") or "emulator-0")
     name = str(inst.get("name") or profile)
     vm_index = inst.get("vm_index")
     provider = str(inst.get("provider") or inst.get("source") or "mumu").strip().lower()
@@ -1481,7 +1492,7 @@ def _ensure_single_instance(
 
 
 def ensure_ready(
-    target: str | list[str] | None = "tomoe1",
+    target: str | list[str] | None = "all",
     *,
     launch_emulator: bool = True,
     launch_game: bool = True,
@@ -1646,7 +1657,7 @@ def attach_routes(app) -> None:
 
     @app.delete("/tomoe-ai/emulators/profiles/{profile}")
     def delete_emulator_profile(profile: str):
-        """Remove a custom profile binding from data/profiles.json (refuses if device is active)."""
+        """Remove a custom profile binding from data/profiles.json and optional oas_embedded/config/<profile>.json."""
         from standalone.profiles import delete_profile_override
         from .loop_control import device_owners
 
@@ -1656,10 +1667,21 @@ def attach_routes(app) -> None:
         if device_owners(clean):
             raise HTTPException(409, f"实例 {clean} 当前有运行中进程，请先停止后再移除配置")
         deleted = delete_profile_override(clean)
-        if not deleted:
+        oas_deleted = False
+        if clean.lower() != "template" and re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,47}", clean):
+            oas_cfg = OAS_CONFIG_DIR / f"{clean}.json"
+            if oas_cfg.is_file():
+                try:
+                    oas_cfg.unlink()
+                    oas_deleted = True
+                except OSError:
+                    pass
+        if not deleted and not oas_deleted:
             raise HTTPException(404, f"未在自定义配置中找到实例：{clean}")
         return {
             "ok": True,
             "deleted": clean,
+            "deleted_override": deleted,
+            "deleted_oas_config": oas_deleted,
             "instances": list_instances(include_game=True),
         }

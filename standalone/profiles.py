@@ -20,23 +20,11 @@ OAS_CONFIG_DIR = ROOT / "oas_embedded" / "config"
 
 PROFILE_NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,47}$")
 
-# MuMu 15 bindings used by 会玩 dual proofs. Serials are exact; never "auto".
-PROFILES = {
-    "tomoe1": {
-        "serial": "127.0.0.1:16384",
-        "label": "MuMuPlayer-15.0-0",
-        "provider": "mumu",
-        "mumu_instance": "0",
-        "adb": str(BUNDLED_ADB),
-    },
-    "tomoe2": {
-        "serial": "127.0.0.1:16448",
-        "label": "MuMuPlayer-15.0-2",
-        "provider": "mumu",
-        "mumu_instance": "2",
-        "adb": str(BUNDLED_ADB),
-    },
-}
+# No machine-specific emulator profiles are hardcoded here.
+# Local instances are discovered automatically (MuMu / LDPlayer / ADB) and
+# optional user bindings are read from ``data/profiles.json`` or local
+# ``oas_embedded/config/*.json``.
+PROFILES: dict[str, dict] = {}
 
 
 def _load_file_overrides(config_path: Optional[Path] = None) -> dict:
@@ -59,6 +47,30 @@ def _save_file_overrides(data: dict, config_path: Optional[Path] = None) -> Path
     return p
 
 
+def _infer_oas_provider_and_index(dev: dict, serial: str) -> tuple[str, Optional[str]]:
+    emu_type = str(dev.get("emulatorinfo_type") or "").strip().lower()
+    emu_name = str(dev.get("emulatorinfo_name") or "").strip()
+    m_mumu_port = re.fullmatch(r"127\.0\.0\.1:(\d+)", serial)
+    if "mumu" in emu_type or emu_name.lower().startswith("mumu"):
+        vm_idx: Optional[str] = None
+        m_idx = re.search(r"-(\d+)$", emu_name)
+        if m_idx:
+            vm_idx = m_idx.group(1)
+        elif m_mumu_port:
+            port = int(m_mumu_port.group(1))
+            if port >= 16384 and (port - 16384) % 32 == 0 and 0 <= (port - 16384) // 32 < 64:
+                vm_idx = str((port - 16384) // 32)
+        return "mumu", vm_idx
+    if "ldplayer" in emu_type or emu_name.lower().startswith("ldplayer"):
+        m_idx = re.search(r"-(\d+)$", emu_name)
+        return "ldplayer", (m_idx.group(1) if m_idx else None)
+    if m_mumu_port:
+        port = int(m_mumu_port.group(1))
+        if port >= 16384 and (port - 16384) % 32 == 0 and 0 <= (port - 16384) // 32 < 64:
+            return "mumu", str((port - 16384) // 32)
+    return "adb", None
+
+
 def _load_oas_serials() -> dict[str, dict]:
     out: dict[str, dict] = {}
     if not OAS_CONFIG_DIR.is_dir():
@@ -71,11 +83,18 @@ def _load_oas_serials() -> dict[str, dict]:
             dev = ((raw or {}).get("script") or {}).get("device") or {}
             serial = str(dev.get("serial") or "").strip()
             if serial and serial.lower() != "auto":
-                out[cfg_file.stem] = {
+                provider, vm_idx = _infer_oas_provider_and_index(dev, serial)
+                entry: dict = {
                     "serial": serial,
                     "label": str(dev.get("emulatorinfo_name") or cfg_file.stem).strip() or cfg_file.stem,
+                    "provider": provider,
                     "adb": str(BUNDLED_ADB),
                 }
+                if vm_idx is not None:
+                    entry["vm_index"] = vm_idx
+                    if provider == "mumu":
+                        entry["mumu_instance"] = vm_idx
+                out[cfg_file.stem] = entry
         except Exception:
             continue
     return out

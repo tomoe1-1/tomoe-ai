@@ -2,6 +2,7 @@ from __future__ import annotations
 
 """GameUi 运行时的共享类型与工具函数。"""
 
+import dis
 import inspect
 import re
 import traceback
@@ -41,6 +42,49 @@ def camel_to_snake(value: str) -> str:
     return value.replace("-", "_").lower()
 
 
+def _caller_frame(stack_depth: int):
+    """获取相对调用方指定深度的栈帧（调用者自身深度为 1）。"""
+
+    frame = inspect.currentframe()
+    try:
+        for _ in range(stack_depth):
+            if frame is None:
+                return None
+            frame = frame.f_back
+        return frame
+    except Exception:
+        return None
+
+
+def _infer_symbol_from_frame(frame) -> str | None:
+    """无源码（.pyc / .pyd）回退：通过调用点后的 STORE_* 字节码还原目标变量名。"""
+
+    if frame is None:
+        return None
+    try:
+        lasti = frame.f_lasti
+        seen_call = False
+        for instr in dis.get_instructions(frame.f_code):
+            if instr.offset < lasti:
+                continue
+            if instr.offset == lasti:
+                seen_call = True
+                continue
+            if not seen_call:
+                continue
+            op = instr.opname
+            if op in ("CACHE", "COPY", "DUP_TOP"):
+                continue
+            if op in ("STORE_NAME", "STORE_GLOBAL", "STORE_FAST", "STORE_DEREF", "STORE_ATTR"):
+                if isinstance(instr.argval, str) and instr.argval:
+                    return instr.argval
+                return None
+            break
+    except Exception:
+        return None
+    return None
+
+
 def infer_stack_symbol(stack_depth: int = 3) -> str:
     """根据调用栈推断页面变量名。
 
@@ -55,6 +99,13 @@ def infer_stack_symbol(stack_depth: int = 3) -> str:
     del filename, function_name
     if text and "=" in text:
         return text[: text.find("=")].strip()
+    frame = _caller_frame(stack_depth)
+    try:
+        sym = _infer_symbol_from_frame(frame)
+        if sym:
+            return sym
+    finally:
+        del frame
     return f"page_{line_number}"
 
 
@@ -115,17 +166,31 @@ def infer_tasks_category_from_path(path: str | Path, *, component_use_child: boo
 
 
 def infer_category(filename: str | None = None, stack_depth: int = 3) -> str:
-    """根据文件路径推断页面分类。
+    """根据文件路径或模块名推断页面分类。
 
     Args:
-        filename: 显式传入的文件路径；为空时从调用栈推断。
+        filename: 显式传入的文件路径；为空时优先从调用栈模块名推断（兼容无源码 .pyc），再回退路径。
         stack_depth: 当 `filename` 为空时，读取调用栈的深度。
 
     Returns:
         页面所属分类；`tasks/GameUi` 内的页面固定归为 `global`。
     """
 
-    return infer_tasks_category_from_path(filename or traceback.extract_stack()[-stack_depth].filename)
+    if filename:
+        return infer_tasks_category_from_path(filename)
+    frame = _caller_frame(stack_depth)
+    try:
+        if frame is not None:
+            mod_name = str(frame.f_globals.get("__name__") or "")
+            parts = mod_name.split(".")
+            if "tasks" in parts:
+                return infer_tasks_category_from_parts(parts, parts.index("tasks"))
+            code_file = getattr(frame.f_code, "co_filename", "")
+            if code_file and not code_file.startswith("<"):
+                return infer_tasks_category_from_path(code_file)
+    finally:
+        del frame
+    return infer_tasks_category_from_path(traceback.extract_stack()[-stack_depth].filename)
 
 
 def invoke_task_callable(target: Callable, task):

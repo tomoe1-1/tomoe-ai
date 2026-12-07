@@ -180,6 +180,40 @@ class WantedCoopInviteTests(unittest.TestCase):
         self.assertEqual(slot_idx, 0)
         self.assertTrue(110 <= bx <= 200 and 380 <= by <= 430, (bx, by, bw, bh))
 
+    def test_backrow_defer_does_not_deadlock_back_on_stray_secret_zones(self):
+        from trace.live import LiveRunner
+
+        live = LiveRunner.__new__(LiveRunner)
+        live.task = "WantedQuests"
+        live.runner = types.SimpleNamespace()
+        live._wq_seal_click = 2
+        live._kekkai_probe_appear = lambda *names: False
+
+        self.assertFalse(
+            live._backrow_should_defer("click:I_UI_BACK_YELLOW", types.SimpleNamespace(page="page_secret_zones"))
+        )
+        self.assertFalse(
+            live._backrow_should_defer("click:I_UI_BACK_YELLOW", types.SimpleNamespace(page="page_exploration"))
+        )
+        self.assertTrue(
+            live._backrow_should_defer("click:I_UI_BACK_RED", types.SimpleNamespace(page="page_wanted"))
+        )
+        self.assertTrue(
+            live._backrow_should_defer("click:I_UI_BACK_YELLOW", types.SimpleNamespace(page="page_main"))
+        )
+        self.assertTrue(
+            live._backrow_should_defer("click:I_UI_BACK_YELLOW", types.SimpleNamespace(page=None))
+        )
+
+    def test_stray_secret_zones_exits_immediately_via_modal_action(self):
+        runner = _fake_runner()
+        p = self._make_policy(runner)
+        with patch.object(p, "_rule_appears", side_effect=lambda *ns: "I_UI_BACK_YELLOW" in ns):
+            act = p._handle_task_oas_lifecycle(_st(True), "page_secret_zones")
+        self.assertIsNotNone(act)
+        self.assertEqual(act[0], "click:I_UI_BACK_YELLOW")
+        self.assertEqual(act[2], "oas_modal_action")
+
 
 if __name__ == "__main__":
     unittest.main()

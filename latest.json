@@ -1,15 +1,17 @@
 {
   "ok": true,
-  "version": "1.0.8",
-  "engine_version": "1.0.0",
-  "models_version": "1.0.8",
+  "version": "1.0.9",
+  "engine_version": "1.0.9",
+  "models_version": "1.0.9",
   "channel": "stable",
-  "kind": "models",
-  "published_at": "2026-12-04T22:38:53+08:00",
-  "notes": "Tomoe AI v1.0.8 (models) 迭代发布",
-  "filename": "tomoe-update-1.0.8-models.zip",
-  "files_count": 233,
-  "size_bytes": 56890728,
-  "sha256": "5aea50906e774e9c6d403101f8ec5b1c2b5f0405c625ff8551e0909935434b03",
-  "download_url": "https://github.com/tomoe1-1/tomoe-ai/releases/download/v1.0.8/tomoe-update-1.0.8-models.zip"
+  "kind": "full",
+  "source_included": true,
+  "bundle_kind": "tomoe-ai-only",
+  "published_at": "2026-12-07T16:42:37+08:00",
+  "notes": "切换为带完整 Python 源码的纯 Tomoe AI 绿色便携包（不再捆绑 Bot，修复无源码 .pyc 导致页面名退化为 page_192 无法执行任务的问题）",
+  "filename": "tomoe-update-1.0.9-full.zip",
+  "files_count": 4745,
+  "size_bytes": 108733689,
+  "sha256": "3bb108041df0bb86f612023dfadb82401479a3f0276a9164f74a0894cd53fc15",
+  "download_url": "https://github.com/tomoe1-1/tomoe-ai/releases/download/v1.0.9/tomoe-update-1.0.9-full.zip"
 }

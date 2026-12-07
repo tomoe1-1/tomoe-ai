@@ -3,7 +3,7 @@
     "itemName": "honor_blue",
     "imageName": "honor_honor_blue.png",
     "roiFront": "868,152,100,100",
-    "roiBack": "154,113,864,476",
+    "roiBack": "154,125,864,464",
     "method": "Template matching",
     "threshold": 0.8,
     "description": "蓝票"
@@ -12,7 +12,7 @@
     "itemName": "honor_black",
     "imageName": "honor_honor_black.png",
     "roiFront": "645,406,100,100",
-    "roiBack": "145,96,883,491",
+    "roiBack": "145,125,883,462",
     "method": "Template matching",
     "threshold": 0.8,
     "description": "黑蛋碎片"

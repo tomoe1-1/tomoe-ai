@@ -133,9 +133,9 @@ class WeeklyPurchaseAssets:
 
 	# Image Rule Assets
 	# 蓝票 
-	I_HONOR_BLUE = RuleImage(roi_front=(868,152,100,100), roi_back=(154,113,864,476), threshold=0.8, method="Template matching", file="./tasks/WeeklyPurchase/mall/honor/honor_honor_blue.png")
+	I_HONOR_BLUE = RuleImage(roi_front=(868,152,100,100), roi_back=(154,125,864,464), threshold=0.8, method="Template matching", file="./tasks/WeeklyPurchase/mall/honor/honor_honor_blue.png")
 	# 黑蛋碎片 
-	I_HONOR_BLACK = RuleImage(roi_front=(645,406,100,100), roi_back=(145,96,883,491), threshold=0.8, method="Template matching", file="./tasks/WeeklyPurchase/mall/honor/honor_honor_black.png")
+	I_HONOR_BLACK = RuleImage(roi_front=(645,406,100,100), roi_back=(145,125,883,462), threshold=0.8, method="Template matching", file="./tasks/WeeklyPurchase/mall/honor/honor_honor_black.png")
 	# 三星白蛋 
 	I_HONOR_WHITE = RuleImage(roi_front=(424,399,100,100), roi_back=(155,127,841,388), threshold=0.8, method="Template matching", file="./tasks/WeeklyPurchase/mall/honor/honor_honor_white.png")
 
@@ -146,8 +146,8 @@ class WeeklyPurchaseAssets:
 
 
 	# Swipe Rule Assets
-	# 荣誉商店向下搜索商品 
-	S_HONOR_DOWN = RuleSwipe(roi_front=(800,540,40,30), roi_back=(800,190,40,30), mode="default", name="honor_down")
+	# 荣誉商店向下搜索商品（单行步进，避免惯性跳过第3行黑蛋碎片） 
+	S_HONOR_DOWN = RuleSwipe(roi_front=(520,425,220,16), roi_back=(520,310,220,16), mode="default", name="honor_down")
 
 	# Ocr Rule Assets
 	# Ocr-description 

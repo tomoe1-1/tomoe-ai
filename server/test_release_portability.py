@@ -190,6 +190,48 @@ class TestReleasePortability(unittest.TestCase):
             if added_path and oas_root in sys.path:
                 sys.path.remove(oas_root)
 
+    def test_sourceless_pyc_page_key_and_category_inference(self) -> None:
+        import importlib.util
+
+        oas_root = str(WORKSPACE / "oas_embedded")
+        added_path = oas_root not in sys.path
+        before_mods = set(sys.modules)
+        if added_path:
+            sys.path.append(oas_root)
+        try:
+            with tempfile.TemporaryDirectory() as td:
+                td_path = Path(td)
+                py_src = td_path / "page.py"
+                py_src.write_text(
+                    "from tasks.GameUi.common import infer_page_key_and_name, infer_category\n"
+                    "class _DummyPage:\n"
+                    "    def __init__(self, flag=None, *, category=None):\n"
+                    "        self.key, self.name = infer_page_key_and_name()\n"
+                    "        self.category = category or infer_category()\n"
+                    "page_demo_home = _DummyPage(1)\n"
+                    "page_demo_kw = _DummyPage(1, category=None)\n",
+                    encoding="utf-8",
+                )
+                pyc = td_path / "page.pyc"
+                py_compile.compile(str(py_src), cfile=str(pyc), dfile="<oas>", doraise=True, optimize=2)
+                py_src.unlink()
+
+                spec = importlib.util.spec_from_file_location("tasks.DemoTask.page", str(pyc))
+                mod = importlib.util.module_from_spec(spec)
+                sys.modules["tasks.DemoTask.page"] = mod
+                spec.loader.exec_module(mod)
+                self.assertEqual(mod.page_demo_home.key, "page_demo_home")
+                self.assertEqual(mod.page_demo_home.name, "page_demo_home")
+                self.assertEqual(mod.page_demo_home.category, "demo_task")
+                self.assertEqual(mod.page_demo_kw.key, "page_demo_kw")
+                self.assertEqual(mod.page_demo_kw.category, "demo_task")
+        finally:
+            for k in list(sys.modules):
+                if k not in before_mods and (k == "tasks" or k.startswith("tasks.")):
+                    sys.modules.pop(k, None)
+            if added_path and oas_root in sys.path:
+                sys.path.remove(oas_root)
+
     def test_operation_skills_catalog_works_without_py_files(self) -> None:
         from server.oas_knowledge import export_knowledge_bundle
 

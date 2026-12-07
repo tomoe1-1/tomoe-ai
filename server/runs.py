@@ -240,9 +240,12 @@ class RunManager:
             raise ValueError("本阶段仅接入现有 model 执行器")
         if not self._is_allowed_profile(config, oas_repo):
             raise ValueError(f"未知或未配置的模拟器实例：{config}")
-        if chess_lineup is not None:
-            if task != "Chess" or config != BOT_PROFILE:
-                raise ValueError(f"阵容选择仅适用于 {BOT_PROFILE} 的百鬼棋局")
+        if chess_lineup is not None and task != "Chess":
+            raise ValueError("阵容选择仅适用于百鬼棋局")
+        if task == "Chess":
+            if chess_lineup is None:
+                from chess_pro.catalog import resolve_chess_runtime_config
+                chess_lineup = resolve_chess_runtime_config(config, oas_repo)["lineup"]
             if not isinstance(chess_lineup, str) or (chess_lineup != AUTO_LINEUP and chess_lineup not in PLAYBOOKS):
                 raise ValueError("未知的百鬼棋局阵容")
             if type(max_actions) is not int or not 1 <= max_actions <= BOT_MATCH_ACTION_LIMIT:
