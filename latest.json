@@ -1,17 +1,17 @@
 {
   "ok": true,
-  "version": "1.0.9",
-  "engine_version": "1.0.9",
-  "models_version": "1.0.9",
+  "version": "1.0.10",
+  "engine_version": "1.0.10",
+  "models_version": "1.0.10",
   "channel": "stable",
   "kind": "full",
   "source_included": true,
   "bundle_kind": "tomoe-ai-only",
-  "published_at": "2026-12-07T16:43:41+08:00",
-  "notes": "切换为带完整 Python 源码的纯 Tomoe AI 绿色便携包（不再捆绑 Bot，修复无源码 .pyc 导致页面名退化为 page_192 无法执行任务的问题）",
-  "filename": "tomoe-update-1.0.9-full.zip",
+  "published_at": "2026-12-07T21:48:03+08:00",
+  "notes": "百鬼棋局（Chess Pro）迭代至 v114：荒川切换为 fast8->Lv9 节奏，修复 R19+ reroll7 与 R22+ <Lv8 经验保底卡 7 人口问题，补充自动上阵错行详情核验与换位；延续完整 Python 源码纯后端结构（配套独立桌面端请升级至 tomoe-bot v0.7.3）。",
+  "filename": "tomoe-update-1.0.10-full.zip",
   "files_count": 4745,
-  "size_bytes": 108733689,
-  "sha256": "3bb108041df0bb86f612023dfadb82401479a3f0276a9164f74a0894cd53fc15",
-  "download_url": "https://github.com/tomoe1-1/tomoe-ai/releases/download/v1.0.9/tomoe-update-1.0.9-full.zip"
+  "size_bytes": 108734525,
+  "sha256": "ea8d7de1cfdd447171a1b61fea7f0b214225bc77804f3449b8fb0c18a456e3a3",
+  "download_url": "https://github.com/tomoe1-1/tomoe-ai/releases/download/v1.0.10/tomoe-update-1.0.10-full.zip"
 }
