@@ -7,7 +7,7 @@
   "kind": "full",
   "source_included": true,
   "bundle_kind": "tomoe-ai-only",
-  "published_at": "2026-12-07T16:42:37+08:00",
+  "published_at": "2026-12-07T16:43:41+08:00",
   "notes": "切换为带完整 Python 源码的纯 Tomoe AI 绿色便携包（不再捆绑 Bot，修复无源码 .pyc 导致页面名退化为 page_192 无法执行任务的问题）",
   "filename": "tomoe-update-1.0.9-full.zip",
   "files_count": 4745,
