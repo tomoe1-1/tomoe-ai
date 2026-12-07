@@ -77,6 +77,13 @@ KNOWN_TASKS: tuple[str, ...] = (
     "TrueOrochi",
     "OtherWorldTwilight",
     "Chess",
+    # Added live tasks (appended at tail to keep indices 0..35 backward-compatible)
+    "DemonRetreat",
+    "Dokan",
+    "FallenSun",
+    "GuildBanquet",
+    "MysteryShop",
+    "_bootstrap_grounding",
 )
 TASK_TO_IDX: dict[str, int] = {name: i for i, name in enumerate(KNOWN_TASKS)}
 

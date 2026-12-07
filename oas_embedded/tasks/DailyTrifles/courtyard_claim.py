@@ -48,9 +48,13 @@ def courtyard_claim_popup(image):
         if len(positions) == 3:
             return 'soul_choice', positions[0]
     # Check the foreground card first: the collection receipt is behind it.
-    if (matches('courtyard_sign_total.png',(450,475,150,70))
-            and matches('courtyard_sign_explain.png',(835,425,130,105))
-            and matches('courtyard_sign_close.png',(825,65,100,90))):
+    # The close X (0.97 live) is the decisive anchor; the cumulative-reward row
+    # varies with the sign count (measured 0.89 on 第2062签), so accept the card
+    # when the close X matches together with either the explain or total row.
+    # Both secondary anchors score <0.4 on the bare receipt, so no false positive.
+    if matches('courtyard_sign_close.png',(825,65,100,90)) and (
+            matches('courtyard_sign_explain.png',(835,425,130,105))
+            or matches('courtyard_sign_total.png',(450,475,150,70))):
         return 'sign', (871,108)
     # The title identifies the receipt regardless of reward rows or scrolling.
     if matches('courtyard_claim_success.png',(275,10,235,85)):
@@ -63,6 +67,7 @@ def close_courtyard_claim_popups(task, on_success=None):
     deadline=monotonic()+task.device.performance.timeout(12)
     hard_deadline=monotonic()+task.device.performance.timeout(360)
     previous=None;stable=0;clicked=set();handled=False
+    receipt_replays=0
     invitation=getattr(task.device, '_accepted_invitation_generation', 0)
     frame=getattr(task.device, 'image_frame_id', None)
     for _ in range(32):
@@ -93,11 +98,18 @@ def close_courtyard_claim_popups(task, on_success=None):
                 task.device.confirm_control_progress(['COURTYARD_SIGN_CLOSE','COURTYARD_RECEIPT_CLOSE','COURTYARD_SOUL_SELECT'])
             return handled
         if kind in clicked:
-            # Allow the animation to settle, but never replay a close input.
-            continue
+            # The fortune card can pop above an already-closed receipt, which then
+            # re-appears once the card is closed (observed live 2026-12-06 08:00).
+            # Allow exactly one more receipt close after a sign close; never more.
+            if kind == 'receipt' and 'sign' in clicked and receipt_replays == 0:
+                receipt_replays = 1
+                clicked.discard('receipt')
+            else:
+                # Allow the animation to settle, but never replay a close input.
+                continue
         if kind == 'soul_choice' and on_success is None:
             raise TaskRecoveryFailed('Courtyard soul choice requires an active claim')
-        if kind == 'receipt' and on_success is not None:
+        if kind == 'receipt' and on_success is not None and receipt_replays == 0:
             on_success()
         control='COURTYARD_SOUL_SELECT' if kind=='soul_choice' else 'COURTYARD_'+kind.upper()+'_CLOSE'
         if task.device.click(*current[1],control_name=control) is False:

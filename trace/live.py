@@ -40,6 +40,24 @@ CONF = 0.7
 SETTLE_NEED = 3          # consecutive identical non-null page reads
 SETTLE_SLEEP_S = 0.35    # pause between settle polls
 SETTLE_MAX_POLLS = 14    # ~5s upper bound per transition
+# Static menu pages measured with <6% identification flapping over 48h of live runs
+# (vs 28-66% on battle/reward/prepare pages) only need 2 consecutive identical reads.
+# Saves one ~1.1s poll per transition on the most frequent pages. Override via
+# TOMOE_SETTLE_FAST_NEED (set to 3 to disable).
+SETTLE_FAST_PAGES = frozenset({
+    "page_main", "page_exploration", "page_kekkai_toppa", "page_realm_raid",
+    "page_area_boss", "page_town", "page_guild_realm", "page_guild_realm_growth",
+    "page_wanted", "page_activity", "page_demon_encounter", "page_draft_duel",
+})
+
+
+def settle_need_for(page) -> int:
+    if page in SETTLE_FAST_PAGES:
+        try:
+            return max(1, min(SETTLE_NEED, int(os.environ.get("TOMOE_SETTLE_FAST_NEED", "2"))))
+        except ValueError:
+            return 2
+    return SETTLE_NEED
 TRANSITION_NULL_WAITS = 6  # extra null-page waits that are not abstain
 # After OAS click-verify blocks a label (or RuleImage not appear), ban that
 # label for a few steps so the model/backoff can try battle/filter instead.
@@ -215,6 +233,12 @@ class LiveRunner:
             _ckpt, _e2e_mode = resolve_e2e_checkpoint(self.task)
             if _ckpt is not None:
                 self._e2e_runtime = E2EPolicyRuntime(_ckpt, self.task)
+                if self._e2e_recorder is not None:
+                    self._e2e_recorder.on_external_action = (
+                        lambda k, x1, y1, x2, y2, ch, _rt=self._e2e_runtime: _rt.observe_external_action(
+                            k, x1, y1, x2, y2, changed=ch
+                        )
+                    )
                 self._emit(
                     type="e2e_policy_ready",
                     task=self.task,
@@ -222,6 +246,15 @@ class LiveRunner:
                     mode=_e2e_mode,
                     device=str(self._e2e_runtime.device),
                 )
+            elif self._e2e_recorder is not None:
+                # Not promoted yet: run the small model silently in shadow mode so every
+                # executed step yields an on-policy accuracy sample (never executed).
+                from e2e_policy.shadow import ShadowEvaluator, resolve_shadow_checkpoint, shadow_enabled
+
+                _sh_ckpt = resolve_shadow_checkpoint(self.task) if shadow_enabled() else None
+                if _sh_ckpt is not None:
+                    self._e2e_recorder.shadow = ShadowEvaluator(_sh_ckpt, self.task)
+                    self._emit(type="e2e_shadow_ready", task=self.task, checkpoint=str(_sh_ckpt))
         except Exception:
             pass
         # Pets: default courtyard I_PET_HOUSE may miss active skin; bind first
@@ -2432,7 +2465,7 @@ class LiveRunner:
             actionable = self._kekkai_probe_appear(
                 "I_TRACE_ENABLE", "I_TRACE_DISABLE", "I_GOTO_1", "I_GOTO_2",
                 "I_GOTO_3", "I_GOTO_4", "I_WQC_FIRE", "I_WQSE_FIRE",
-                "I_WQSE_SPECIAL_FIRE")
+                "I_WQSE_SPECIAL_FIRE", "I_WQ_INVITE_ENSURE", "I_WQ_INVITE_CANCEL")
             # Require a couple of idle board polls so TRACE/GOTO can settle
             # before declaring already_done (avoid instant stop after seal).
             if page == "page_wanted" and not actionable:
@@ -4813,6 +4846,59 @@ class LiveRunner:
         return True
 
 
+    def _game_left_foreground(self) -> bool:
+        """True when Onmyoji is confirmed NOT in foreground (crash / kicked to launcher).
+
+        Only called on unidentified frames; rate-limited adb probe (>= 8s apart) and
+        requires two consecutive non-foreground readings to avoid false alarms
+        during loading screens. Disabled with TOMOE_GAME_GUARD=0 or when no serial.
+        """
+        if os.environ.get("TOMOE_GAME_GUARD", "1").strip().lower() in ("0", "false", "no", "off"):
+            return False
+        if self.state_provider is not None:
+            return False
+        now = time.monotonic()
+        if now - float(getattr(self, "_game_guard_last", 0.0) or 0.0) < 8.0:
+            return False
+        self._game_guard_last = now
+        serial = getattr(getattr(self.runner, "device", None), "serial", None)
+        if not serial:
+            return False
+        try:
+            from server.emulator_manager import inspect_game_state
+
+            st = inspect_game_state(str(serial))
+        except Exception:
+            return False
+        state = str(st.get("game_state") or "")
+        self.stats["game_guard_checks"] = int(self.stats.get("game_guard_checks", 0) or 0) + 1
+        if state in ("foreground", "not_installed", ""):
+            self._game_guard_misses = 0
+            return False
+        self._game_guard_misses = int(getattr(self, "_game_guard_misses", 0) or 0) + 1
+        self._emit(type="game_guard", event="not_foreground", game_state=state,
+                   misses=self._game_guard_misses, serial=str(serial))
+        if self._game_guard_misses < 2:
+            self._game_guard_last = now - 5.0  # re-probe ~3s later for confirmation
+            return False
+        self.stats["game_exited_state"] = state
+        return True
+
+    def _relaunch_game_after_exit(self) -> None:
+        """Bring the game back so the next scheduled task starts cleanly."""
+        if os.environ.get("TOMOE_AUTO_LAUNCH_GAME", "1").strip().lower() in ("0", "false", "no"):
+            return
+        try:
+            from server.emulator_manager import ensure_ready
+
+            ens = ensure_ready(self.config_name, launch_emulator=False, launch_game=True, wait_game_s=40.0)
+            first = (ens.get("results") or [{}])[0] if isinstance(ens, dict) else {}
+            self.stats["game_relaunched"] = bool(ens.get("ok"))
+            self._emit(type="game_guard", event="relaunch", ok=bool(ens.get("ok")),
+                       game_state=first.get("game_state"), error=ens.get("error"))
+        except Exception as exc:
+            self._emit(type="game_guard", event="relaunch", ok=False, error=f"{type(exc).__name__}: {exc}"[:200])
+
     def _settle_page(self, i: int, settled_hint=None):
         """After a click / on null page: poll until N consecutive non-null
         identical page ids (or budget exhausted). Counts as transition_settles,
@@ -4831,11 +4917,12 @@ class LiveRunner:
                     pass
             _settled = settled_hint if poll == 0 else True
             page = self._identify_page(settled=_settled)
+            need = settle_need_for(page)
             self._emit(type="settle", i=i, poll=poll, page=page,
-                       stable=stable, need=SETTLE_NEED)
+                       stable=stable, need=need)
             if page is not None and page == last:
                 stable += 1
-                if stable >= SETTLE_NEED:
+                if stable >= need:
                     self.stats["transition_settles"] += 1
                     return page
             else:
@@ -5369,6 +5456,7 @@ class LiveRunner:
         stuck = 0
         last_key = None
         reason = "completed"
+        _e2e_consec_fallbacks = 0
         # transition_waits budget is tracked in self.stats
 
         try:
@@ -5377,8 +5465,14 @@ class LiveRunner:
                     reason = "stopped"
                     break
                 self.runner.screenshot()
-                frame = self._frame_signature(
-                    getattr(self.runner.device, "image", None))
+                _cur_img = getattr(self.runner.device, "image", None)
+                _e2e_rec_flush = getattr(self, "_e2e_recorder", None)
+                if _e2e_rec_flush is not None and _cur_img is not None:
+                    try:
+                        _e2e_rec_flush.finish_action(_cur_img)
+                    except Exception:
+                        pass
+                frame = self._frame_signature(_cur_img)
                 if action_pending and frame is not None:
                     changed = self._frames_differ(prev_frame, frame)
                     if changed is not None:
@@ -5427,14 +5521,22 @@ class LiveRunner:
                                     tag="E2E_WAIT", latency_ms=round(_e2e_ms, 1),
                                 )
                                 execute_pixel_action(self.runner.device, _sa, task=self.task)
+                                action_pending = True
                                 continue
-                            _ok = execute_pixel_action(self.runner.device, _sa, task=self.task)
+                            _ok = execute_pixel_action(
+                                self.runner.device,
+                                _sa,
+                                task=self.task,
+                                jitter_px=5.0,
+                                forbidden_rects=_e2e_rt.safety.forbidden_rects,
+                            )
                             if _ok:
                                 _lbl = (
                                     f"e2e:{_sa.kind}({_sa.x1},{_sa.y1})"
                                     if _sa.kind == "click"
                                     else f"e2e:{_sa.kind}({_sa.x1},{_sa.y1}->{_sa.x2},{_sa.y2})"
                                 )
+                                _e2e_consec_fallbacks = 0
                                 self.stats["actions"] = self.stats.get("actions", 0) + 1
                                 self.stats["e2e_primary_actions"] = self.stats.get("e2e_primary_actions", 0) + 1
                                 self._emit(
@@ -5444,15 +5546,36 @@ class LiveRunner:
                                     action=_sa.as_dict(),
                                     latency_ms=round(_e2e_ms, 1),
                                 )
+                                # Give emulator time to render popups/page transitions before next screenshot
+                                try:
+                                    _post_wait = max(0.25, min(2.0, float(os.environ.get("TOMOE_E2E_POST_CLICK_WAIT", "0.9"))))
+                                except Exception:
+                                    _post_wait = 0.9
+                                time.sleep(_post_wait)
                                 action_pending = True
                                 episode_step += 1
                                 continue
+                            # Physical execution returned False -> undo committed CfC state before DAgger fallback
+                            _e2e_rt.rollback_last_step()
                         # Low confidence / safety-blocked -> fall back for 1 DAgger corrective step
+                        _e2e_consec_fallbacks += 1
                         self.stats["e2e_fallbacks"] = self.stats.get("e2e_fallbacks", 0) + 1
                         self._emit(
                             type="e2e_fallback", i=i, reason=_e2e_verdict.reason,
                             action=_e2e_act.as_dict(), latency_ms=round(_e2e_ms, 1),
                         )
+                        if (
+                            self.stats["e2e_fallbacks"] >= 3
+                            or _e2e_consec_fallbacks >= 2
+                            or str(_e2e_verdict.reason or "").startswith(("oscillation_loop", "consecutive_unchanged_loop"))
+                        ):
+                            # Circuit-breaker: yield remainder of this run cleanly to OAS teacher
+                            self._e2e_runtime = None
+                            self._emit(
+                                type="e2e_yield_to_oas", i=i,
+                                reason=_e2e_verdict.reason,
+                                fallbacks=self.stats["e2e_fallbacks"],
+                            )
                         _e2e_rec = getattr(self, "_e2e_recorder", None)
                         if _e2e_rec is not None:
                             _e2e_rec.set_context(source="dagger_fallback", dagger_correction=True)
@@ -5468,6 +5591,22 @@ class LiveRunner:
                     page = self._identify_page(settled=_settled)
                     if pending or page is None:
                         page = self._settle_page(i, settled_hint=_settled)
+                    # Game crashed / kicked to launcher: stop clicking immediately (never
+                    # tap the Android home screen) and relaunch for the next task.
+                    if page is None and self._game_left_foreground():
+                        self._emit(type="action", i=i, page=None, label=None, conf=0.0,
+                                   source="stop", tag="GAME_EXITED")
+                        self._relaunch_game_after_exit()
+                        try:
+                            from datetime import datetime as _dt, timedelta as _td
+                            self.stats["next_run_seconds"] = 180
+                            self.stats["recommended_next_run"] = (
+                                _dt.now().astimezone() + _td(seconds=180)).isoformat(timespec="seconds")
+                            self.stats["next_run_source"] = "backoff_game_exited_3m"
+                        except Exception:
+                            pass
+                        reason = "game_exited"
+                        break
                 else:
                     page = self._identify_page(settled=_settled)
                 if page != last_page:
@@ -6671,12 +6810,18 @@ class LiveRunner:
                 _last_rgb = getattr(_last_img, "image", None) if _last_img is not None else None
                 _r_str = str(reason or "")
                 _clean_done = (
-                    _r_str not in ("stopped", "interrupted", "exception", "budget_exhausted", "abstain", "")
+                    _r_str not in ("stopped", "interrupted", "exception", "budget_exhausted", "abstain", "game_exited", "")
                     and not _r_str.endswith(("_failed", "_error", "_timeout"))
                 )
                 if _clean_done and _last_rgb is not None and reason != "e2e_done":
                     _e2e_rec.record_done(_last_rgb, reason=str(reason or "done"))
                 _e2e_rec.close(reason=str(reason or ""), completed=_clean_done, last_image=_last_rgb)
+                _sh = getattr(_e2e_rec, "shadow", None)
+                if _sh is not None:
+                    _sh_sum = _sh.summary()
+                    self.stats["e2e_shadow_steps"] = _sh_sum.get("steps")
+                    self.stats["e2e_shadow_hit60"] = _sh_sum.get("hit60")
+                    self._emit(type="e2e_shadow_summary", **_sh_sum)
             except Exception:
                 pass
         self.stats["reason"] = reason

@@ -55,6 +55,32 @@ CFC_TOMOE1_DISTILLED_FILE = MODEL_DIR / "cfc_tomoe1_distilled.json"
 
 # 结界蹭卡 / 挂卡：默认 6 小时寄养周期、收益档位理论上限与换算系数（100 勾玉 ≈ 180 体力，与 OAS 一致）
 KEKKAI_UTILIZE_CYCLE_SECONDS = 6 * 3600
+
+# 空跑退避规则：(任务, 终态原因) -> (退避秒数, 来源标签)。
+# 只在本轮确实“什么都没做成”时生效，避免按固定短间隔反复空跑占用模拟器。
+IDLE_BACKOFF_RULES: dict[tuple[str, str], tuple[int, str]] = {
+    ("Delegation", "nothing_to_do"): (8 * 3600, "backoff_delegation_idle_8h"),
+    ("RealmRaid", "account_blocked"): (3 * 3600, "backoff_realm_raid_no_ticket_3h"),
+    ("RealmRaid", "ticket_insufficient"): (3 * 3600, "backoff_realm_raid_no_ticket_3h"),
+    ("RyouToppa", "no_attackable_targets"): (2 * 3600, "backoff_ryou_no_target_2h"),
+    ("RyouToppa", "ryou_no_attackable_targets"): (2 * 3600, "backoff_ryou_no_target_2h"),
+}
+
+
+def idle_backoff_for(task: str, reason: Optional[str], stats: Optional[dict] = None) -> Optional[tuple[int, str]]:
+    """若本轮属于可退避的空跑，返回 (退避秒数, 来源标签)；否则返回 None。
+
+    寮突破只有在本轮 0 场战斗时才退避；个人突破只有未结算任何战斗时才退避。
+    """
+    rule = IDLE_BACKOFF_RULES.get((str(task or ""), str(reason or "")))
+    if rule is None:
+        return None
+    st = stats if isinstance(stats, dict) else {}
+    if task == "RyouToppa" and int(st.get("ryou_battles_fought") or 0) > 0:
+        return None
+    if task == "RealmRaid" and st.get("battle_settlement_observed") is True:
+        return None
+    return rule
 KEKKAI_AP_TO_JADE_DIVISOR = 1.8
 KEKKAI_CARD_TIER_CEILINGS: dict[str, tuple[str, int, int]] = {
     "taiko4": ("太鼓", 4, 59),
@@ -468,6 +494,13 @@ class HybridTeacherPolicy:
         self._wq_executed_routes: set[tuple[str, str, int]] = set()
         self._wq_skipped_names: set[str] = set()
         self._wq_list_scrolls: int = 0
+        self._wq_invited_slots: set[int] = set()
+        self._wq_invite_active_slot: Optional[int] = None
+        self._wq_invite_modal_picks: int = 0
+        self._wq_invite_modal_steps: int = 0
+        self._wq_invite_tried_diff_svr: bool = False
+        self._wq_invite_clicked_boxes: set[tuple[int, int]] = set()
+        self._wq_invite_total_opens: int = 0
         # 每周购买（WeeklyPurchase）按用户 OAS 配置确定性闭环状态：
         # 严格只执行用户启用的商店模块，绝不误入未启用的珍旅居/千物宝库，也绝不把「进界面看一眼」伪报为完成。
         self._wp_lifecycle_complete: bool = False
@@ -4042,11 +4075,26 @@ class HybridTeacherPolicy:
                             source="foster_default_6h",
                         )
                     elif reason in ("utilize_failed", "no_cards", "enter_failed"):
+                        # 坑位被他人抢先占用（进入好友结界未落地）时竞争窗口很短，5 分钟后重试；其余失败仍 10 分钟。
+                        grabbed = int(stats.get("ku_enter_not_landed") or 0) > 0 or bool(self._ku_failed_choices)
                         self._record_kekkai_next_run(
                             task="KekkaiUtilize",
-                            remaining_seconds=600,
-                            source="foster_retry_10m",
+                            remaining_seconds=300 if grabbed else 600,
+                            source="foster_retry_5m_slot_taken" if grabbed else "foster_retry_10m",
                         )
+            # 空跑退避：委派无事可做 / 个人突破无券 / 寮突破无可攻击目标时，
+            # 不再按固定短间隔反复空跑，而是写入较长的 recommended_next_run 供调度器采纳。
+            if not stats.get("recommended_next_run"):
+                bstats = dict(stats)
+                bstats["ryou_battles_fought"] = int(getattr(self, "_rt_battles_fought", 0) or 0)
+                bstats["battle_settlement_observed"] = bool(getattr(self, "_generic_battle_saw_settlement", False))
+                backoff = idle_backoff_for(self.task, reason, bstats)
+                if backoff is not None:
+                    self._record_kekkai_next_run(
+                        task=self.task,
+                        remaining_seconds=backoff[0],
+                        source=backoff[1],
+                    )
             if self.task == "SoulsTidy":
                 en_greed = self._oas_cfg_bool("simple_tidy", "enable_greed", default=True) is not False
                 en_maneki = self._oas_cfg_bool("simple_tidy", "enable_maneki", default=True) is not False
@@ -5824,6 +5872,8 @@ class HybridTeacherPolicy:
         norm_texts: list[str] = []
         trace_items: list[tuple[str, tuple[int, int, int, int]]] = []
         claim_boxes: list[tuple[int, int, int, int]] = []
+        invite_boxes: list[tuple[int, tuple[int, int, int, int]]] = []
+        invite_slots_seen: set[int] = set()
         dead_claims: set[tuple[int, int, int, int]] = getattr(self, "_wq_dead_claim_boxes", set())
 
         for item in results:
@@ -5844,6 +5894,22 @@ class HybridTeacherPolicy:
             if txt in ("领取", "可领取") and 110 <= ax <= 1160 and 200 <= ay <= 580:
                 if abs_box not in dead_claims:
                     claim_boxes.append(abs_box)
+            if ("邀请好友" in txt or (txt == "邀请" and 330 <= ay <= 460)) and 100 <= ax <= 1150 and 320 <= ay <= 470:
+                slot_idx = max(0, min(3, (ax - 90) // 265))
+                if slot_idx not in invite_slots_seen:
+                    invite_slots_seen.add(slot_idx)
+                    # 点在卡片红条「+」圆按钮或「邀请好友」条上（兼容 2026 新版位置）
+                    btn_x = max(105, ax - 52)
+                    btn_y = max(320, ay - 4)
+                    invite_boxes.append((slot_idx, (btn_x, btn_y, 48, max(36, ah + 8))))
+
+        for idx_i, tpl_name in enumerate(("I_WQ_INVITE_1", "I_WQ_INVITE_2", "I_WQ_INVITE_3")):
+            if idx_i not in invite_slots_seen and self._rule_appears(tpl_name):
+                rule_obj = getattr(runner, tpl_name, None)
+                rf = getattr(rule_obj, "roi_front", None)
+                if rf is not None and len(rf) >= 4:
+                    invite_slots_seen.add(idx_i)
+                    invite_boxes.append((idx_i, (int(rf[0]), int(rf[1]), int(rf[2]), int(rf[3]))))
 
         trace_state = "none"
         trace_box: Optional[tuple[int, int, int, int]] = None
@@ -5877,6 +5943,7 @@ class HybridTeacherPolicy:
                 "trace_state": "none",
                 "trace_box": None,
                 "claim_boxes": [],
+                "invite_boxes": [],
                 "unfinished": [],
                 "friend_pending": [],
                 "mystery": {},
@@ -5939,6 +6006,7 @@ class HybridTeacherPolicy:
             "trace_state": trace_state,
             "trace_box": trace_box,
             "claim_boxes": claim_boxes,
+            "invite_boxes": invite_boxes,
             "unfinished": list(unfinished),
             "friend_pending": list(friend_pending),
             "mystery": mystery,
@@ -5953,6 +6021,121 @@ class HybridTeacherPolicy:
             return False
         info = self._wq_analyze_panel(runner)
         return bool(info.get("is_panel"))
+
+    def _wq_get_invite_config(self, runner) -> tuple[bool, str]:
+        """读取悬赏协作邀请配置，返回 (是否允许自动邀请, 指定好友昵称)。"""
+        coop_type = "Any"
+        vip_name = ""
+        try:
+            cfg = None
+            if runner is not None and hasattr(runner, "get_config") and callable(runner.get_config):
+                cfg = runner.get_config()
+            elif runner is not None:
+                wq_cfg = getattr(getattr(runner, "config", None), "wanted_quests", None)
+                cfg = getattr(wq_cfg, "wanted_quests_config", None)
+            if cfg is not None:
+                raw_ct = getattr(cfg, "cooperation_type", "Any")
+                coop_type = str(getattr(raw_ct, "value", raw_ct) or "Any")
+                vip_name = str(getattr(cfg, "invite_friend_name", "") or "").strip()
+        except Exception:
+            pass
+        if coop_type.strip().lower() == "noinvite":
+            return False, vip_name
+        return True, vip_name
+
+    def _wq_analyze_invite_modal(self, runner) -> dict:
+        """识别悬赏协作邀请好友弹窗（兼容 OAS 旧模板与新版 OCR 界面）。"""
+        tpl_ensure = self._rule_appears("I_WQ_INVITE_ENSURE")
+        tpl_cancel = self._rule_appears("I_WQ_INVITE_CANCEL")
+        tpl_selected = self._rule_appears("I_WQ_INVITE_SELECTED")
+        if not tpl_ensure and not tpl_cancel and self._wq_invite_active_slot is None:
+            return {
+                "is_open": False,
+                "tpl_ensure": False,
+                "tpl_cancel": False,
+                "selected": False,
+                "ensure_box": None,
+                "cancel_box": None,
+                "diff_svr_box": None,
+                "friend_items": [],
+            }
+
+        results = self._wq_panel_ocr_results(runner)
+        roi_x, roi_y = 90, 40
+        ensure_box = None
+        cancel_box = None
+        diff_svr_box = None
+        has_modal_header = False
+        raw_items: list[tuple[str, tuple[int, int, int, int]]] = []
+        for item in results:
+            txt = self._wq_norm_text(getattr(item, "ocr_text", ""))
+            box = getattr(item, "box", None)
+            if not txt or box is None:
+                continue
+            rx, ry, rw, rh = self._wq_box_xywh(box)
+            if rw <= 0 or rh <= 0:
+                continue
+            abs_box = (rx + roi_x, ry + roi_y, rw, rh)
+            ax, ay, aw, ah = abs_box
+            raw_items.append((txt, abs_box))
+            if ay >= 470 and txt in ("确定", "确认", "邀请", "发送邀请", "确定邀请"):
+                ensure_box = abs_box
+            elif ay >= 470 and txt == "取消":
+                cancel_box = abs_box
+            elif ay <= 200 and any(k in txt for k in ("跨区", "跨服")):
+                diff_svr_box = abs_box
+                has_modal_header = True
+            elif ay <= 200 and any(k in txt for k in ("好友", "本服", "寮友", "选择", "邀请")):
+                has_modal_header = True
+
+        is_open = bool(
+            tpl_ensure
+            or tpl_cancel
+            or (ensure_box is not None and (cancel_box is not None or has_modal_header))
+        )
+        if not is_open:
+            return {
+                "is_open": False,
+                "tpl_ensure": tpl_ensure,
+                "tpl_cancel": tpl_cancel,
+                "selected": tpl_selected,
+                "ensure_box": ensure_box,
+                "cancel_box": cancel_box,
+                "diff_svr_box": diff_svr_box,
+                "friend_items": [],
+            }
+
+        y_bottom = (ensure_box[1] - 18) if ensure_box is not None else 515
+        skip_words = (
+            "好友", "跨区", "跨服", "本服", "寮友", "最近", "确定", "确认", "取消",
+            "邀请", "协作", "选择", "在线", "离线", "小时前", "分钟前", "天前",
+            "刚刚", "悬赏封印", "一键追踪", "取消追踪", "下次刷新", "搜索", "输入",
+            "亲友", "羁绊", "Lv", "LV", "lv",
+        )
+        friend_items: list[tuple[str, tuple[int, int, int, int]]] = []
+        for txt, b in raw_items:
+            ax, ay, aw, ah = b
+            if not (155 <= ay <= y_bottom and 160 <= ax <= 1020):
+                continue
+            if any(sw in txt for sw in skip_words):
+                continue
+            if re.fullmatch(r"[\d/.,:%+\-]+", txt):
+                continue
+            # 过滤左侧或卡片中残余的等级/进度
+            if "击败" in txt or "碎片" in txt:
+                continue
+            friend_items.append((txt, b))
+        friend_items.sort(key=lambda kv: (kv[1][1] // 45, kv[1][0]))
+        return {
+            "is_open": True,
+            "tpl_ensure": tpl_ensure,
+            "tpl_cancel": tpl_cancel,
+            "selected": tpl_selected,
+            "ensure_box": ensure_box,
+            "cancel_box": cancel_box,
+            "diff_svr_box": diff_svr_box,
+            "friend_items": friend_items,
+        }
 
     def _wq_sidebar_find_quest(self, runner) -> Optional[tuple[int, int, tuple[int, int, int, int]]]:
         """在探索大地图左侧追踪栏查找第一个未完成悬赏（cur < tot），返回 (cur, tot, click_box)。"""
@@ -8135,6 +8318,84 @@ class HybridTeacherPolicy:
                         return _act(f"click:{b}")
                 return _act(self._wq_ensure_click_rule(runner, "C_WQ_TRACE_ONE_CLOSE", (170, 30, 400, 100)))
 
+            # 5.5) 悬赏协作邀请好友弹窗（支持指定好友与默认最多 5 人批量邀请）
+            inv_modal = self._wq_analyze_invite_modal(runner)
+            if inv_modal["is_open"]:
+                self._wq_invite_modal_steps += 1
+                invite_enabled, vip_name = self._wq_get_invite_config(runner)
+
+                def _click_invite_ensure():
+                    if self._wq_invite_active_slot is not None:
+                        self._wq_invited_slots.add(self._wq_invite_active_slot)
+                    self._wq_invite_active_slot = None
+                    self._wq_invite_modal_steps = 0
+                    if inv_modal["tpl_ensure"]:
+                        return _act("click:I_WQ_INVITE_ENSURE")
+                    if inv_modal["ensure_box"] is not None:
+                        return _act(self._wq_ensure_click_rule(runner, "C_WQ_INVITE_ENSURE", inv_modal["ensure_box"]))
+                    return _act(self._wq_ensure_click_rule(runner, "C_WQ_INVITE_ENSURE", (500, 540, 132, 60)))
+
+                def _click_invite_cancel():
+                    if self._wq_invite_active_slot is not None:
+                        self._wq_invited_slots.add(self._wq_invite_active_slot)
+                    self._wq_invite_active_slot = None
+                    self._wq_invite_modal_steps = 0
+                    if inv_modal["tpl_cancel"]:
+                        return _act("click:I_WQ_INVITE_CANCEL")
+                    if inv_modal["cancel_box"] is not None:
+                        return _act(self._wq_ensure_click_rule(runner, "C_WQ_INVITE_CANCEL", inv_modal["cancel_box"]))
+                    for b in ("I_UI_BACK_RED", "UI_UI_BACK_RED"):
+                        if self._rule_appears(b):
+                            return _act(f"click:{b}")
+                    return _act(self._wq_ensure_click_rule(runner, "C_WQ_INVITE_CANCEL", (230, 540, 132, 60)))
+
+                if not invite_enabled or self._wq_invite_modal_steps > 10:
+                    return _click_invite_cancel()
+
+                if vip_name:
+                    if inv_modal["selected"] or (self._wq_invite_modal_picks > 0 and last_changed is not False):
+                        self._emit(type="wanted_invite_confirm", mode="vip", friend=vip_name)
+                        return _click_invite_ensure()
+                    matched_box = None
+                    for fname, fbox in inv_modal["friend_items"]:
+                        if vip_name in fname or fname in vip_name:
+                            matched_box = fbox
+                            break
+                    if matched_box is not None:
+                        self._wq_invite_modal_picks += 1
+                        return _act(self._wq_ensure_click_rule(runner, "C_WQ_INVITE_FRIEND", matched_box))
+                    if not self._wq_invite_tried_diff_svr:
+                        self._wq_invite_tried_diff_svr = True
+                        if self._rule_appears("I_WQ_INVITE_DIFF_SVR"):
+                            return _act("click:I_WQ_INVITE_DIFF_SVR")
+                        if inv_modal["diff_svr_box"] is not None:
+                            return _act(self._wq_ensure_click_rule(runner, "C_WQ_INVITE_DIFF_SVR", inv_modal["diff_svr_box"]))
+                    self._emit(type="wanted_invite_cancel", mode="vip_not_found", friend=vip_name)
+                    return _click_invite_cancel()
+
+                # 默认批量邀请（对应 OAS invite_five：最多勾选 5 位好友后点确定）
+                if self._wq_invite_modal_picks < 5:
+                    next_box = None
+                    for _fname, fbox in inv_modal["friend_items"]:
+                        key_xy = (fbox[0] // 40, fbox[1] // 40)
+                        if key_xy not in self._wq_invite_clicked_boxes:
+                            self._wq_invite_clicked_boxes.add(key_xy)
+                            next_box = fbox
+                            break
+                    if next_box is not None:
+                        self._wq_invite_modal_picks += 1
+                        return _act(self._wq_ensure_click_rule(runner, "C_WQ_INVITE_FRIEND", next_box))
+                    if inv_modal["tpl_ensure"] and not inv_modal["friend_items"]:
+                        f_attr = f"I_WQ_FRIEND_{self._wq_invite_modal_picks + 1}"
+                        if hasattr(runner, f_attr):
+                            self._wq_invite_modal_picks += 1
+                            return _act(f"click:{f_attr}")
+                if inv_modal["selected"] or self._wq_invite_modal_picks > 0:
+                    self._emit(type="wanted_invite_confirm", mode="batch", picks=self._wq_invite_modal_picks)
+                    return _click_invite_ensure()
+                self._emit(type="wanted_invite_cancel", mode="no_friend")
+                return _click_invite_cancel()
+
             # 6) 悬赏封印主面板（page_wanted）
             if page == "page_wanted" or self._wq_is_panel_open(runner):
                 if last_changed is False and self._wq_last_claim_box is not None:
@@ -8144,6 +8405,11 @@ class HybridTeacherPolicy:
                         self._wq_dead_claim_boxes = dead
                     dead.add(self._wq_last_claim_box)
                     self._wq_last_claim_box = None
+                if self._wq_invite_active_slot is not None and last_changed is False:
+                    # 点击该卡位「+ 邀请好友」未弹出邀请框，记入已尝试集合避免死循环
+                    self._wq_invited_slots.add(self._wq_invite_active_slot)
+                    self._wq_invite_active_slot = None
+                    self._wq_invite_modal_steps = 0
                 info = self._wq_analyze_panel(runner)
                 self._emit(
                     type="wanted_panel_checked",
@@ -8151,6 +8417,7 @@ class HybridTeacherPolicy:
                     trace_state=info["trace_state"],
                     unfinished_count=len(info["unfinished"]),
                     unfinished=info["unfinished"][:6],
+                    invite_count=len(info.get("invite_boxes") or []),
                     mystery_count=len(info["mystery"]),
                     verified_complete=info["verified_complete"],
                     has_ocr=info["has_ocr"],
@@ -8164,6 +8431,27 @@ class HybridTeacherPolicy:
                     self._wq_panel_claim_clicks += 1
                     self._wq_last_claim_box = cbox
                     return _act(self._wq_ensure_click_rule(runner, "C_WQ_CLAIM", cbox))
+
+                # 6a.5 存在未邀请的协作悬赏卡片（如「+ 邀请好友」），先邀请好友再追踪/离开
+                invite_enabled, _vip = self._wq_get_invite_config(runner)
+                if invite_enabled and self._wq_invite_total_opens < 6:
+                    pending_invites = [
+                        (s_idx, ibox)
+                        for s_idx, ibox in (info.get("invite_boxes") or [])
+                        if s_idx not in self._wq_invited_slots
+                    ]
+                    if pending_invites and (
+                        info["trace_state"] != "enable" or self._wq_phase == "verify_panel"
+                    ):
+                        s_idx, ibox = pending_invites[0]
+                        self._wq_invite_active_slot = s_idx
+                        self._wq_invite_modal_picks = 0
+                        self._wq_invite_modal_steps = 0
+                        self._wq_invite_tried_diff_svr = False
+                        self._wq_invite_clicked_boxes = set()
+                        self._wq_invite_total_opens += 1
+                        self._emit(type="wanted_invite_open", slot=s_idx, box=list(ibox))
+                        return _act(self._wq_ensure_click_rule(runner, "C_WQ_INVITE_OPEN", ibox))
 
                 # 6b. OCR 确认面板无未完成悬赏（双帧确认防过渡帧误判）
                 if info["verified_complete"]:

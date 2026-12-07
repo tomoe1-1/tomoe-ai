@@ -143,13 +143,67 @@ class TestE2EPolicyCore(unittest.TestCase):
         self.assertFalse(v_loop.allowed)
         self.assertIn("same_spot_loop", v_loop.reason)
 
+        # Global consecutive-unchanged circuit breaker across DIFFERENT coordinates
+        guard2 = SafetyGuard(min_conf=0.5, min_spatial_conf=0.1, max_same_spot_unchanged=5, max_consecutive_unchanged=3)
+        for pt in [(200, 200), (400, 300), (600, 400)]:
+            a = PixelAction("click", pt[0], pt[1], conf=0.9, action_conf=0.95, spatial_conf=0.8)
+            self.assertTrue(guard2.check(a).allowed)
+            guard2.observe_outcome(a, False)
+        v_consec = guard2.check(PixelAction("click", 800, 500, conf=0.9, action_conf=0.95, spatial_conf=0.8))
+        self.assertFalse(v_consec.allowed)
+        self.assertIn("consecutive_unchanged_loop", v_consec.reason)
+
+        # Oscillation / waterfall ping-pong detector (A->B->A->C->A->D->A), reset by wait
+        guard3 = SafetyGuard(min_conf=0.5, min_spatial_conf=0.1, max_oscillation_repeats=3, oscillation_window=8)
+        seq = [(623, 221), (660, 380), (624, 220), (661, 502), (622, 223), (659, 653)]
+        for x, y in seq:
+            a = PixelAction("click", x, y, conf=0.9, action_conf=0.95, spatial_conf=0.8)
+            self.assertTrue(guard3.check(a).allowed)
+            guard3.observe_outcome(a, True)
+        v_osc = guard3.check(PixelAction("click", 625, 222, conf=0.9, action_conf=0.95, spatial_conf=0.8))
+        self.assertFalse(v_osc.allowed)
+        self.assertIn("oscillation_loop", v_osc.reason)
+        # Wait clears oscillation window (e.g. entering battle between raid cards)
+        guard3.observe_outcome(PixelAction("wait", conf=0.9, action_conf=0.95), True)
+        self.assertTrue(guard3.check(PixelAction("click", 625, 222, conf=0.9, action_conf=0.95, spatial_conf=0.8)).allowed)
+
+    def test_promotion_gate_requires_live_shadow_when_enabled(self):
+        vm = {"episodes": 6, "live_episodes": 6, "steps": 120, "spatial_steps": 90, "action_acc": 0.96, "coord_hit_60px": 0.91}
+        ok_off, _ = check_promotion_gate(vm, require_live_shadow=False)
+        self.assertTrue(ok_off)
+        ok_bad, reasons = check_promotion_gate(
+            vm,
+            require_live_shadow=True,
+            shadow_metrics={"spatial_steps": 100, "changed_true_hit60": 0.71},
+        )
+        self.assertFalse(ok_bad)
+        self.assertTrue(any("live_shadow_hit60" in r for r in reasons))
+        ok_good, reasons2 = check_promotion_gate(
+            vm,
+            require_live_shadow=True,
+            shadow_metrics={"spatial_steps": 80, "changed_true_hit60": 0.88},
+        )
+        self.assertTrue(ok_good, reasons2)
+
     def test_augmentation_shifts_coordinates_consistently(self):
-        img = np.zeros((360, 640, 3), dtype=np.uint8)
-        _, nx1, ny1, nx2, ny2 = augment_episode_frame(img, 640, 360, 320, 180, 0.02, -0.02, 1.0, 1.0)
+        from e2e_policy.dataset import prepare_batch_images, preprocess_rgb
+
+        rng = np.random.default_rng(7)
+        img = rng.integers(0, 256, size=(INPUT_H, INPUT_W, 3), dtype=np.uint8)
+        aug_img, nx1, ny1, nx2, ny2 = augment_episode_frame(img, 640, 360, 320, 180, 0.02, -0.02, 1.05, 0.95)
         self.assertAlmostEqual(nx1, 640 + 0.02 * SCREEN_W, places=2)
         self.assertAlmostEqual(ny1, 360 - 0.02 * SCREEN_H, places=2)
         self.assertAlmostEqual(nx2, 320 + 0.02 * SCREEN_W, places=2)
         self.assertAlmostEqual(ny2, 180 - 0.02 * SCREEN_H, places=2)
+
+        # Verify on-device uint8 path matches CPU augment + preprocess closely (within uint8 rounding)
+        ref = preprocess_rgb(aug_img)
+        batch_u8 = {
+            "images": torch.from_numpy(img).unsqueeze(0).unsqueeze(0),  # (1, 1, H, W, 3)
+            "aug_params": torch.tensor([[0.02, -0.02, 1.05, 0.95]], dtype=torch.float32),
+        }
+        got = prepare_batch_images(batch_u8)[0, 0].numpy()
+        self.assertLess(float(np.abs(got - ref).max()), 0.03)
 
     def test_recorder_policy_filter_and_pending_change_detection(self):
         with patch.dict("os.environ", {"TOMOE_E2E_RECORD_TASKS": ""}, clear=False):
@@ -304,6 +358,212 @@ class TestE2EPolicyCore(unittest.TestCase):
             w_old = float(ds[0]["sample_weight"][0].item())
             w_new = float(ds[1]["sample_weight"][0].item())
             self.assertAlmostEqual(w_new / w_old, 4.0, places=3)
+
+    def test_action_weights_handles_absent_classes(self):
+        from e2e_policy.train import _compute_action_weights
+
+        # Simulate realistic live distribution: click dominates, swipe/done rare, drag/back/wait absent
+        steps = (
+            [{"kind": "click", "changed": True}] * 100
+            + [{"kind": "swipe", "changed": True}] * 5
+            + [{"kind": "done", "changed": True}] * 5
+        )
+        eps = [{"episode_id": "RyouToppa/r1", "task": "RyouToppa", "steps": steps}]
+        w = _compute_action_weights(eps, torch.device("cpu"))
+        w_click = float(w[ACTION_TO_IDX["click"]].item())
+        w_swipe = float(w[ACTION_TO_IDX["swipe"]].item())
+        w_done = float(w[ACTION_TO_IDX["done"]].item())
+        self.assertGreater(w_swipe / w_click, 2.5)
+        self.assertGreater(w_done / w_click, 2.5)
+        self.assertAlmostEqual(float(w[ACTION_TO_IDX["drag"]].item()), 1.0, places=4)
+
+    def test_split_episodes_deterministic_and_live_only_val(self):
+        base_eps = [
+            {"episode_id": f"RyouToppa/bootstrap_ep{i}", "task": "RyouToppa", "steps": [{"source": "bootstrap_aligned_hist"}]}
+            for i in range(6)
+        ] + [
+            {"episode_id": f"RyouToppa/live_{i:02d}", "task": "RyouToppa", "steps": [{"source": "runtime"}]}
+            for i in range(8)
+        ]
+        tr1, va1 = split_episodes(base_eps, val_ratio=0.25, seed=42, live_only_val=True)
+        # All bootstrap episodes stay strictly in train once >=2 live episodes exist
+        self.assertTrue(all("bootstrap" not in e["episode_id"] for e in va1))
+        self.assertEqual(len([e for e in tr1 if "bootstrap" in e["episode_id"]]), 6)
+
+        # Adding new live episodes never flips existing train/val assignments
+        extended = base_eps + [
+            {"episode_id": f"RyouToppa/live_new_{i}", "task": "RyouToppa", "steps": [{"source": "runtime"}]}
+            for i in range(4)
+        ]
+        tr2, va2 = split_episodes(extended, val_ratio=0.25, seed=42, live_only_val=True)
+        va1_ids = {e["episode_id"] for e in va1}
+        tr1_ids = {e["episode_id"] for e in tr1}
+        self.assertTrue(va1_ids.issubset({e["episode_id"] for e in va2}))
+        self.assertTrue(tr1_ids.issubset({e["episode_id"] for e in tr2}))
+
+    def test_dataset_unchanged_masking_and_chunk_prefix_history(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            img = np.full((360, 640, 3), 50, dtype=np.uint8)
+            fp = root / "f.jpg"
+            save_frame_jpeg(img, fp)
+            steps = [
+                {"task": "KekkaiUtilize", "kind": "click", "x1": 300, "y1": 200, "changed": False, "ts": 1000.0, "frame_path": str(fp), "source": "runtime"},
+                {"task": "KekkaiUtilize", "kind": "click", "x1": 310, "y1": 210, "changed": False, "ts": 1001.0, "frame_path": str(fp), "source": "runtime"},
+                {"task": "KekkaiUtilize", "kind": "click", "x1": 900, "y1": 500, "changed": True, "ts": 1002.0, "frame_path": str(fp), "source": "runtime"},
+                {"task": "KekkaiUtilize", "kind": "done", "x1": 0, "y1": 0, "changed": True, "ts": 1003.0, "frame_path": str(fp), "source": "runtime"},
+            ]
+            eps = [{"episode_id": "KekkaiUtilize/ep1", "task": "KekkaiUtilize", "steps": steps}]
+            ds = E2ESequenceDataset(eps, seq_len=2, augment=False, mask_unchanged_loss=True)
+            self.assertEqual(len(ds), 2)
+            c0, c1 = ds[0], ds[1]
+            # Unchanged spatial clicks get weight 0.0, but feed changed_false=1.0 & same_streak into next step
+            self.assertEqual(float(c0["sample_weight"][0].item()), 0.0)
+            self.assertEqual(float(c0["sample_weight"][1].item()), 0.0)
+            self.assertEqual(float(c0["step_scalars"][1, 5].item()), 1.0)  # changed_false
+            self.assertGreater(float(c0["step_scalars"][1, 10].item()), 0.0)  # same_streak = 1/5
+            # Second chunk inherits exact causal history across chunk boundary (2 consecutive unchanged clicks)
+            self.assertEqual(int(c1["prev_actions"][0].item()), ACTION_TO_IDX["click"])
+            self.assertAlmostEqual(float(c1["step_scalars"][0, 0].item()), 310.0 / SCREEN_W, places=3)
+            self.assertEqual(float(c1["step_scalars"][0, 5].item()), 1.0)
+            self.assertAlmostEqual(float(c1["step_scalars"][0, 10].item()), 2.0 / 5.0, places=3)
+            self.assertGreater(float(c1["sample_weight"][0].item()), 0.0)
+
+    def test_recorder_localized_block_change_detection(self):
+        from e2e_policy.recorder import frames_changed
+
+        base = np.full((360, 640, 3), 20, dtype=np.uint8)
+        self.assertFalse(frames_changed(base, base.copy()))
+        # Localized 40x40 highlight (~0.7% of pixels -> global MAE < 1.5, local block MAE >> 6.0)
+        hl = base.copy()
+        hl[100:140, 200:240] = 240
+        self.assertTrue(frames_changed(base, hl))
+
+    def test_runtime_control_check_jitter_rollback_and_external_sync(self):
+        from e2e_policy.train import train_e2e_policy
+
+        # 1. execute_pixel_action passes control_check=False & respects forbidden_rects under jitter
+        calls = []
+        dev_with_cc = types.SimpleNamespace(
+            click=lambda x, y, control_name="", control_check=True: calls.append((x, y, control_name, control_check)) or True,
+            press_escape=lambda: (_ for _ in ()).throw(RuntimeError("adb glitch")),
+        )
+        forb = ((318, 200, 340, 230),)
+        for _ in range(25):
+            ok = execute_pixel_action(
+                dev_with_cc,
+                PixelAction("click", 315, 210),
+                task="KekkaiUtilize",
+                jitter_px=5.0,
+                forbidden_rects=forb,
+            )
+            self.assertTrue(ok)
+            jx, jy, _, cc = calls[-1]
+            self.assertFalse(cc)
+            self.assertLessEqual(abs(jx - 315), 5)
+            self.assertLessEqual(abs(jy - 210), 5)
+            self.assertFalse(318 <= jx <= 340 and 200 <= jy <= 230)
+        # press_escape exception returns False cleanly
+        self.assertFalse(execute_pixel_action(dev_with_cc, PixelAction("back"), task="KekkaiUtilize"))
+
+        # 2. Hidden state rollback on safety reject / execution fail & DAgger external action sync
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            _make_synthetic_episodes(root / "trajs", task="DraftDuel", n_eps=3, steps_per_ep=6)
+            rep = train_e2e_policy(
+                tasks=["DraftDuel"],
+                trajectory_root=root / "trajs",
+                output_dir=root / "models" / "DraftDuel",
+                model_key="DraftDuel",
+                epochs=1,
+                batch_size=2,
+                seq_len=6,
+                pretrained_backbone=False,
+                device_str="cpu",
+                registry_path=root / "models" / "registry.json",
+                min_val_episodes=1,
+                min_val_steps=1,
+            )
+            ckpt = Path(rep["checkpoint"])
+            frame = np.full((360, 640, 3), 30, dtype=np.uint8)
+
+            # High min_conf rejects prediction -> _h and _step_idx remain untouched
+            rt_strict = E2EPolicyRuntime(ckpt, "DraftDuel", device_str="cpu", min_conf=1.01)
+            _, verdict, _ = rt_strict.predict(frame)
+            self.assertFalse(verdict.allowed)
+            self.assertIsNone(rt_strict._h)
+            self.assertEqual(rt_strict._step_idx, 0)
+
+            # Allowed prediction followed by rollback_last_step restores exact prior state
+            rt = E2EPolicyRuntime(ckpt, "DraftDuel", device_str="cpu", min_conf=0.0, min_spatial_conf=0.0)
+            _, v_ok, _ = rt.predict(frame)
+            self.assertTrue(v_ok.allowed)
+            self.assertEqual(rt._step_idx, 1)
+            self.assertIsNotNone(rt._h)
+            rt.rollback_last_step()
+            self.assertEqual(rt._step_idx, 0)
+            self.assertIsNone(rt._h)
+
+            # External teacher action sync updates prev_action & same_streak causally
+            rt.observe_external_action("click", 400, 300, changed=None)
+            self.assertEqual(rt._prev_action_idx, ACTION_TO_IDX["click"])
+            self.assertEqual(rt._same_streak, 0)
+            rt.observe_external_action("click", 400, 300, changed=False)
+            self.assertEqual(rt._same_streak, 1)
+            rt.observe_outcome(True)
+            self.assertEqual(rt._same_streak, 0)
+
+    def test_warm_start_compatible_num_tasks_and_keep_best(self):
+        from e2e_policy import KNOWN_TASKS
+        from e2e_policy.model import load_compatible_state_dict
+        from e2e_policy.train import train_e2e_policy
+
+        # Verify 36-task checkpoint adapts cleanly to current KNOWN_TASKS (>=42)
+        old_m = E2EVisualCfCPolicy(num_tasks=36, pretrained_backbone=False)
+        new_m = E2EVisualCfCPolicy(num_tasks=len(KNOWN_TASKS), pretrained_backbone=False)
+        load_compatible_state_dict(new_m, old_m.state_dict())
+        self.assertTrue(torch.allclose(new_m.task_emb.weight[:36], old_m.task_emb.weight))
+
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            _make_synthetic_episodes(root / "trajs", task="DraftDuel", n_eps=4, steps_per_ep=6)
+            multi_dir = root / "models" / "multi"
+            spec_dir = root / "models" / "DraftDuel"
+            r_multi = train_e2e_policy(
+                tasks=None,
+                trajectory_root=root / "trajs",
+                output_dir=multi_dir,
+                model_key="multi",
+                epochs=1,
+                batch_size=2,
+                seq_len=6,
+                pretrained_backbone=False,
+                device_str="cpu",
+                registry_path=root / "models" / "registry.json",
+                min_val_episodes=1,
+                min_val_steps=1,
+            )
+            self.assertTrue(r_multi["ok"])
+            r_spec = train_e2e_policy(
+                tasks=["DraftDuel"],
+                trajectory_root=root / "trajs",
+                output_dir=spec_dir,
+                model_key="DraftDuel",
+                epochs=1,
+                batch_size=2,
+                seq_len=6,
+                pretrained_backbone=False,
+                device_str="cpu",
+                registry_path=root / "models" / "registry.json",
+                min_val_episodes=1,
+                min_val_steps=1,
+                init_from=Path(r_multi["checkpoint"]),
+                keep_best_existing=True,
+            )
+            self.assertTrue(r_spec["ok"])
+            self.assertTrue((spec_dir / "candidate.pt").is_file())
+            self.assertTrue((spec_dir / "checkpoint.pt").is_file())
+            self.assertTrue(bool(r_spec.get("ckpt_id")))
 
 
 if __name__ == "__main__":

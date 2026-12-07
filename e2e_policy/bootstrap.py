@@ -238,7 +238,11 @@ def bootstrap_aligned_screenshots(
         cand_logs.extend(sorted(oas_log_dir.glob("2026-10-*.txt")))
     ds_root = WORKSPACE / "datasets"
     if ds_root.exists():
-        for snap in sorted(ds_root.glob("snap-2026-10-*")):
+        snap_dirs = sorted(ds_root.glob("snap-2026-10-*"))
+        # Deduplicated lossless archive of all historical snapshot logs (see snap-archive-dedup/manifest.json)
+        if (ds_root / "snap-archive-dedup").is_dir():
+            snap_dirs.append(ds_root / "snap-archive-dedup")
+        for snap in snap_dirs:
             ld = snap / "logs"
             if ld.exists():
                 cand_logs.extend(sorted(ld.glob("2026-10-2*.txt")))

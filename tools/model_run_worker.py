@@ -477,9 +477,13 @@ def main():
                                 pass
                         res = orig_run(*r_pos, **r_kw)
                         if teacher is not None and isinstance(res, dict) and teacher.teacher_calls > 0:
-                            distill = teacher.finalize_episode(res)
-                            res = deepcopy(res)
-                            res['teacher_distill'] = distill
+                            try:
+                                distill = teacher.finalize_episode(res)
+                                res = deepcopy(res)
+                                res['teacher_distill'] = distill
+                            except Exception as exc:
+                                res = deepcopy(res)
+                                res['teacher_distill_error'] = f'{type(exc).__name__}: {exc}'
                         return res
                     inst.run = wrapped_run
                 return inst

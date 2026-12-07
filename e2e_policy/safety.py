@@ -58,26 +58,43 @@ class SafetyGuard:
     min_drag_distance_px: float = 28.0
     same_spot_radius_px: float = 36.0
     max_same_spot_unchanged: int = 3
+    max_consecutive_unchanged: int = 4
+    oscillation_window: int = 8
+    oscillation_radius_px: float = 45.0
+    max_oscillation_repeats: int = 3
     max_consecutive_waits: int = 20
     # Optional forbidden pixel rects (x1, y1, x2, y2) per task/global
     forbidden_rects: tuple[tuple[int, int, int, int], ...] = ()
 
     _unchanged_streak: int = field(default=0, init=False)
+    _any_unchanged_streak: int = field(default=0, init=False)
+    _recent_spatial: list[tuple[str, int, int]] = field(default_factory=list, init=False)
     _last_point: Optional[tuple[str, int, int]] = field(default=None, init=False)
     _wait_streak: int = field(default=0, init=False)
 
     def reset(self) -> None:
         self._unchanged_streak = 0
+        self._any_unchanged_streak = 0
+        self._recent_spatial.clear()
         self._last_point = None
         self._wait_streak = 0
 
     def observe_outcome(self, action: PixelAction, changed: Optional[bool]) -> None:
         if action.kind == "wait":
             self._wait_streak += 1
+            self._any_unchanged_streak = 0
+            self._recent_spatial.clear()
+            return
+        if action.kind == "done":
+            self._recent_spatial.clear()
             return
         self._wait_streak = 0
         if action.kind in ("click", "drag", "swipe"):
+            self._recent_spatial.append((action.kind, int(action.x1), int(action.y1)))
+            if len(self._recent_spatial) > self.oscillation_window:
+                del self._recent_spatial[:-self.oscillation_window]
             if changed is False:
+                self._any_unchanged_streak += 1
                 if (
                     self._last_point is not None
                     and self._last_point[0] == action.kind
@@ -90,6 +107,7 @@ class SafetyGuard:
                 self._last_point = (action.kind, action.x1, action.y1)
             elif changed is True:
                 self._unchanged_streak = 0
+                self._any_unchanged_streak = 0
                 self._last_point = (action.kind, action.x1, action.y1)
 
     def _in_forbidden(self, x: int, y: int) -> bool:
@@ -159,6 +177,24 @@ class SafetyGuard:
                 False,
                 f"same_spot_loop:({x1},{y1})x{self._unchanged_streak}",
             )
+
+        if self._any_unchanged_streak >= self.max_consecutive_unchanged:
+            return SafetyVerdict(
+                False,
+                f"consecutive_unchanged_loop:x{self._any_unchanged_streak}",
+            )
+
+        if self._recent_spatial:
+            recent_hits = sum(
+                1
+                for rk, rx, ry in self._recent_spatial
+                if rk == action.kind and math.hypot(x1 - rx, y1 - ry) <= self.oscillation_radius_px
+            )
+            if recent_hits >= self.max_oscillation_repeats:
+                return SafetyVerdict(
+                    False,
+                    f"oscillation_loop:({x1},{y1})x{recent_hits}",
+                )
 
         sanitized = PixelAction(
             kind=action.kind,

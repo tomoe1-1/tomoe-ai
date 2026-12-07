@@ -384,6 +384,23 @@ def decode_spatial_point(
     return px, py, local_mass
 
 
+def load_compatible_state_dict(model: E2EVisualCfCPolicy, state_dict: dict[str, torch.Tensor]) -> None:
+    """Load *state_dict* into *model*, cleanly adapting `task_emb.weight` if KNOWN_TASKS grew."""
+    own = model.state_dict()
+    adapted: dict[str, torch.Tensor] = {}
+    for k, v in state_dict.items():
+        if k not in own:
+            continue
+        if v.shape == own[k].shape:
+            adapted[k] = v
+        elif k == "task_emb.weight" and v.ndim == 2 and own[k].ndim == 2 and v.shape[1] == own[k].shape[1]:
+            merged = own[k].clone()
+            n_copy = min(v.shape[0], merged.shape[0])
+            merged[:n_copy] = v[:n_copy].to(merged.device, dtype=merged.dtype)
+            adapted[k] = merged
+    model.load_state_dict(adapted, strict=True)
+
+
 def encode_gaussian_target(
     px: torch.Tensor,          # (...) in [0, SCREEN_W)
     py: torch.Tensor,          # (...) in [0, SCREEN_H)

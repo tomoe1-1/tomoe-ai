@@ -56,13 +56,28 @@ def _frame_thumb(rgb: Optional[np.ndarray]) -> Optional[np.ndarray]:
     return cv2.resize(rgb, (64, 36), interpolation=cv2.INTER_AREA).astype(np.float32)
 
 
-def frames_changed(before: Optional[np.ndarray], after: Optional[np.ndarray], mae_thresh: float = 2.5) -> Optional[bool]:
-    t1 = _frame_thumb(before)
-    t2 = _frame_thumb(after)
-    if t1 is None or t2 is None:
+def _thumbs_differ(
+    t1: Optional[np.ndarray],
+    t2: Optional[np.ndarray],
+    mae_thresh: float = 2.5,
+    block_mae_thresh: float = 6.0,
+) -> Optional[bool]:
+    """Detect both global page transitions and localized UI highlights (e.g. select_card)."""
+    if t1 is None or t2 is None or t1.shape != t2.shape:
         return None
-    mae = float(np.mean(np.abs(t1 - t2)))
-    return mae >= mae_thresh
+    diff = np.abs(t1 - t2)
+    if float(np.mean(diff)) >= mae_thresh:
+        return True
+    # 4x4 spatial block check catches localized card selection borders / popups
+    h, w = diff.shape[0], diff.shape[1]
+    bh, bw = max(1, h // 4), max(1, w // 4)
+    trimmed = diff[: bh * 4, : bw * 4]
+    blocks = trimmed.reshape(4, bh, 4, bw, -1).mean(axis=(1, 3, 4))
+    return float(np.max(blocks)) >= block_mae_thresh
+
+
+def frames_changed(before: Optional[np.ndarray], after: Optional[np.ndarray], mae_thresh: float = 2.5) -> Optional[bool]:
+    return _thumbs_differ(_frame_thumb(before), _frame_thumb(after), mae_thresh=mae_thresh)
 
 
 def save_frame_jpeg(rgb: np.ndarray, path: Path) -> bool:
@@ -110,6 +125,9 @@ class TrajectoryRecorder:
         self._current_source = "runtime"
         self._closed = False
         self._step_counts: dict[str, int] = {}
+        self._last_written_changed: Optional[bool] = None
+        self.shadow = None  # Optional[e2e_policy.shadow.ShadowEvaluator]
+        self.on_external_action = None  # Optional callback(kind, x1, y1, x2, y2, changed) for DAgger sync
 
     def set_context(self, *, source: Optional[str] = None, dagger_correction: Optional[bool] = None) -> None:
         with self._lock:
@@ -126,8 +144,9 @@ class TrajectoryRecorder:
             rec["changed"] = bool(explicit_changed)
         elif after_rgb is not None and self._pending_thumb is not None:
             t_after = _frame_thumb(after_rgb)
-            if t_after is not None:
-                rec["changed"] = float(np.mean(np.abs(self._pending_thumb - t_after))) >= 2.5
+            diff_flag = _thumbs_differ(self._pending_thumb, t_after)
+            if diff_flag is not None:
+                rec["changed"] = diff_flag
         self._write_record_locked(rec)
         self._pending_record = None
         self._pending_thumb = None
@@ -138,6 +157,7 @@ class TrajectoryRecorder:
             fh.write(json.dumps(rec, ensure_ascii=False) + "\n")
         kind = str(rec.get("kind") or "unknown")
         self._step_counts[kind] = self._step_counts.get(kind, 0) + 1
+        self._last_written_changed = rec.get("changed")
 
     def begin_action(
         self,
@@ -196,6 +216,30 @@ class TrajectoryRecorder:
             # Consume one-shot dagger flag
             self._dagger_flag = False
 
+            # Live shadow comparison: small model predicts on the same pre-action frame (never executed).
+            if self.shadow is not None:
+                try:
+                    sres = self.shadow.evaluate(
+                        image_rgb,
+                        kind=str(kind),
+                        x1=ix1, y1=iy1, x2=ix2, y2=iy2,
+                        dt_s=dt_s,
+                        last_changed=self._last_written_changed,
+                    )
+                    if sres:
+                        rec.update(sres)
+                except Exception:
+                    pass
+
+            # Notify E2E runtime when OAS teacher executes a fallback action (keeps CfC prev_action synced)
+            if self.on_external_action is not None and rec["source"] != "e2e_primary":
+                try:
+                    self.on_external_action(
+                        str(kind), ix1, iy1, ix2, iy2, self._last_written_changed
+                    )
+                except Exception:
+                    pass
+
             if kind in ("wait", "done") or immediate_changed is not None:
                 self._write_record_locked(rec)
             else:
@@ -240,5 +284,10 @@ class TrajectoryRecorder:
                 "reason": str(reason or ""),
                 "completed": completed,
             }
+            if self.shadow is not None:
+                try:
+                    meta["shadow"] = self.shadow.summary()
+                except Exception:
+                    pass
             self.ep_dir.mkdir(parents=True, exist_ok=True)
             self.meta_file.write_text(json.dumps(meta, ensure_ascii=False, indent=2), encoding="utf-8")

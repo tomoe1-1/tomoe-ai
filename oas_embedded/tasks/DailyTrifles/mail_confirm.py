@@ -25,7 +25,7 @@ def preview_state(image):
         actual = gray[y:y+height, x:x+width]
         score = float(cv2.matchTemplate(actual, template, cv2.TM_CCOEFF_NORMED)[0, 0])
         error = float(np.abs(actual.astype(np.int16)-template.astype(np.int16)).mean())
-        matches.append(np.isfinite(score) and score >= .92 and error <= 20)
+        matches.append(np.isfinite(score) and score >= .85 and error <= 22)
     if len(matches) == 4 and all(matches):
         return 'full'
     if len(matches) == 4 and (matches[0] or (matches[1] and matches[2])):
@@ -41,7 +41,7 @@ def _mail_background_visible(image):
     actual = cv2.cvtColor(image[y:y+height,x:x+width], cv2.COLOR_RGB2GRAY)
     score = float(cv2.matchTemplate(actual, template, cv2.TM_CCOEFF_NORMED)[0,0])
     error = float(np.abs(actual.astype(np.int16)-template.astype(np.int16)).mean())
-    return np.isfinite(score) and score >= .92 and error <= 20
+    return np.isfinite(score) and score >= .85 and error <= 22
 
 
 def confirmation_kind(task):
@@ -103,16 +103,26 @@ def confirm_mail_once(task):
 
     seen = {getattr(device, 'image_frame_id', None)}
     source_deadline = monotonic() + device.performance.timeout(12)
-    for _ in range(2):
+    stable = 0
+    frame = None
+    image = None
+    while stable < 2:
+        if monotonic() >= source_deadline:
+            raise TaskRecoveryFailed('Mail confirmation source observation timed out')
         task.screenshot()
         frame, image = device.image_frame_id, device.image
         owned()
-        if (frame is None or frame in seen or confirmation_kind(task) != kind
-                or device.image_frame_id != frame or device.image is not image):
+        if frame is None or frame in seen or device.image_frame_id != frame or device.image is not image:
             raise TaskRecoveryFailed('Mail confirmation needs two fresh stable preview frames')
-        if monotonic() >= source_deadline:
-            raise TaskRecoveryFailed('Mail confirmation source observation timed out')
         seen.add(frame)
+        cur_kind = confirmation_kind(task)
+        if cur_kind == kind:
+            stable += 1
+        elif cur_kind in ('full', 'legacy'):
+            kind = cur_kind
+            stable = 1
+        else:
+            raise TaskRecoveryFailed('Mail confirmation needs two fresh stable preview frames')
         owned()
     observed = monotonic()
     token = object()

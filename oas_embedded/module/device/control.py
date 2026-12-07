@@ -181,11 +181,11 @@ class Control(Minitouch, Adb, Scrcpy, Window):
         logger.info(f'{self._format_action_duration(elapsed)}Click {point2str(x, y)} @ {control_name}')
         if control_check:
             after_click(self, x, y, control_name, before, exploration_retry=True)
-        if _e2e_rec is not None:
-            try:
-                _e2e_rec.finish_action(getattr(self, 'image', None))
-            except Exception:
-                pass
+            if _e2e_rec is not None:
+                try:
+                    _e2e_rec.finish_action(getattr(self, 'image', None))
+                except Exception:
+                    pass
         rest = session.after_click() if session is not None else None
         if rest is not None and getattr(self, '_time_critical_clicks', False):
             # Chess rounds have live deadlines; random burst rests (up to

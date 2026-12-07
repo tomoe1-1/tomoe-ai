@@ -11,8 +11,17 @@ import torch
 from torch.utils.data import DataLoader
 
 from . import ACTION_TYPES, GRID_H, GRID_W, IDX_TO_ACTION, INPUT_H, INPUT_W, SCREEN_H, SCREEN_W
-from .dataset import E2ESequenceDataset
+from .dataset import E2ESequenceDataset, is_live_episode, prepare_batch_images
 from .model import E2EVisualCfCPolicy, STEP_SCALAR_DIM, compute_e2e_loss, decode_spatial_point
+
+
+def composite_val_score(val_m: dict) -> float:
+    """Balanced selection score combining action accuracy, rare-class recall, and 60px hit."""
+    act = float(val_m.get("action_acc") or 0.0)
+    macro_act = float(val_m.get("macro_action_acc") if val_m.get("macro_action_acc") is not None else act)
+    hit60 = float(val_m.get("coord_hit_60px") or 0.0)
+    loss = float(val_m.get("loss") or 0.0)
+    return 0.30 * act + 0.15 * macro_act + 0.55 * hit60 - 0.015 * loss
 
 
 @torch.no_grad()
@@ -22,26 +31,43 @@ def evaluate_model(
     device: torch.device,
     seq_len: int = 8,
     batch_size: int = 8,
+    *,
+    dataloader: Optional[DataLoader] = None,
+    shared_frame_cache: Optional[dict] = None,
 ) -> dict:
     """Evaluate action accuracy and pixel-coordinate accuracy on held-out episodes."""
     if not episodes:
         return {
             "episodes": 0,
+            "live_episodes": 0,
             "steps": 0,
             "loss": 0.0,
             "action_acc": 0.0,
+            "macro_action_acc": 0.0,
             "spatial_steps": 0,
             "coord_hit_40px": 0.0,
             "coord_hit_60px": 0.0,
             "mean_px_err": 0.0,
+            "median_px_err": 0.0,
             "end_steps": 0,
             "end_hit_60px": 0.0,
+            "mean_end_px_err": 0.0,
             "per_action": {},
         }
 
     model.eval()
-    ds = E2ESequenceDataset(episodes, seq_len=seq_len, augment=False, recency_half_life_days=0.0)
-    dl = DataLoader(ds, batch_size=batch_size, shuffle=False, num_workers=0)
+    if dataloader is not None:
+        dl = dataloader
+    else:
+        ds = E2ESequenceDataset(
+            episodes,
+            seq_len=seq_len,
+            augment=False,
+            recency_half_life_days=0.0,
+            shared_frame_cache=shared_frame_cache,
+            raw_uint8=True,
+        )
+        dl = DataLoader(ds, batch_size=batch_size, shuffle=False, num_workers=0, pin_memory=(device.type == "cuda"))
 
     total_loss = 0.0
     n_batches = 0
@@ -60,16 +86,19 @@ def evaluate_model(
     per_action_tot: dict[str, int] = {}
     per_action_ok: dict[str, int] = {}
 
+    use_amp = device.type == "cuda"
     for batch in dl:
         batch_dev = {k: v.to(device, non_blocking=True) for k, v in batch.items()}
-        out = model.forward_sequence(
-            images=batch_dev["images"],
-            task_ids=batch_dev["task_ids"],
-            prev_actions=batch_dev["prev_actions"],
-            step_scalars=batch_dev["step_scalars"],
-            dts=batch_dev["dts"],
-        )
-        loss, _ = compute_e2e_loss(out, batch_dev)
+        imgs_t = prepare_batch_images(batch_dev)
+        with torch.amp.autocast(device_type=device.type, dtype=torch.bfloat16, enabled=use_amp):
+            out = model.forward_sequence(
+                images=imgs_t,
+                task_ids=batch_dev["task_ids"],
+                prev_actions=batch_dev["prev_actions"],
+                step_scalars=batch_dev["step_scalars"],
+                dts=batch_dev["dts"],
+            )
+            loss, _ = compute_e2e_loss(out, batch_dev)
         total_loss += float(loss.item())
         n_batches += 1
 
@@ -77,14 +106,15 @@ def evaluate_model(
         pred_acts = out["action_logits"].argmax(dim=-1).cpu()
         tgt_acts = batch["action_ids"]
         valid = batch["valid_mask"]
-        s_logits = out["start_logits"].cpu()
-        s_off = out["start_offset"].cpu()
-        e_logits = out["end_logits"].cpu()
-        e_off = out["end_offset"].cpu()
+        sample_w = batch["sample_weight"]
+        s_logits = out["start_logits"].float().cpu()
+        s_off = out["start_offset"].float().cpu()
+        e_logits = out["end_logits"].float().cpu()
+        e_off = out["end_offset"].float().cpu()
 
         for b in range(B):
             for t in range(T):
-                if valid[b, t].item() < 0.5:
+                if valid[b, t].item() < 0.5 or sample_w[b, t].item() <= 0.0:
                     continue
                 total_steps += 1
                 ta = int(tgt_acts[b, t].item())
@@ -124,12 +154,20 @@ def evaluate_model(
         }
         for k in sorted(per_action_tot)
     }
+    macro_action_acc = (
+        round(sum(v["acc"] for v in per_action.values()) / len(per_action), 4)
+        if per_action
+        else 0.0
+    )
+    live_ep_count = sum(1 for e in episodes if is_live_episode(e))
 
     return {
         "episodes": len(episodes),
+        "live_episodes": live_ep_count,
         "steps": total_steps,
         "loss": round(total_loss / max(1, n_batches), 4),
         "action_acc": round(correct_actions / max(1, total_steps), 4),
+        "macro_action_acc": macro_action_acc,
         "spatial_steps": spatial_steps,
         "coord_hit_40px": round(hit_40 / max(1, spatial_steps), 4) if spatial_steps else 0.0,
         "coord_hit_60px": round(hit_60 / max(1, spatial_steps), 4) if spatial_steps else 0.0,
@@ -192,19 +230,37 @@ def benchmark_inference(
 def check_promotion_gate(
     val_metrics: dict,
     *,
-    min_val_episodes: int = 3,
-    min_val_steps: int = 30,
-    min_action_acc: float = 0.85,
-    min_coord_hit_60px: float = 0.80,
+    min_val_episodes: int = 5,
+    min_val_steps: int = 60,
+    min_action_acc: float = 0.90,
+    min_coord_hit_60px: float = 0.88,
+    require_live_val: bool = True,
+    shadow_metrics: Optional[dict] = None,
+    require_live_shadow: bool = False,
+    min_shadow_steps: int = 60,
+    min_shadow_hit60: float = 0.85,
 ) -> tuple[bool, list[str]]:
-    """Only promote a checkpoint to E2E-primary when held-out accuracy is proven."""
+    """Only promote a checkpoint to E2E-primary when offline AND on-policy shadow accuracy are proven."""
     reasons: list[str] = []
     if val_metrics.get("episodes", 0) < min_val_episodes:
         reasons.append(f"val_episodes={val_metrics.get('episodes', 0)}<{min_val_episodes}")
+    if require_live_val and "live_episodes" in val_metrics and val_metrics.get("live_episodes", 0) < min_val_episodes:
+        reasons.append(f"live_val_episodes={val_metrics.get('live_episodes', 0)}<{min_val_episodes}")
     if val_metrics.get("steps", 0) < min_val_steps:
         reasons.append(f"val_steps={val_metrics.get('steps', 0)}<{min_val_steps}")
     if val_metrics.get("action_acc", 0.0) < min_action_acc:
         reasons.append(f"action_acc={val_metrics.get('action_acc', 0.0):.3f}<{min_action_acc}")
     if val_metrics.get("spatial_steps", 0) > 0 and val_metrics.get("coord_hit_60px", 0.0) < min_coord_hit_60px:
         reasons.append(f"coord_hit_60px={val_metrics.get('coord_hit_60px', 0.0):.3f}<{min_coord_hit_60px}")
+    if require_live_shadow:
+        sh = shadow_metrics or {}
+        sh_steps = int(sh.get("spatial_steps") or 0)
+        sh_hit = sh.get("changed_true_hit60")
+        if sh_hit is None:
+            sh_hit = sh.get("hit60")
+        sh_hit_f = float(sh_hit or 0.0)
+        if sh_steps < min_shadow_steps:
+            reasons.append(f"live_shadow_steps={sh_steps}<{min_shadow_steps}")
+        if sh_hit_f < min_shadow_hit60:
+            reasons.append(f"live_shadow_hit60={sh_hit_f:.3f}<{min_shadow_hit60}")
     return (len(reasons) == 0), reasons

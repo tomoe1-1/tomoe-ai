@@ -39,6 +39,8 @@ FLYWHEEL_TRIGGER_FILE = MODEL_ROOT / "TRIGGER"
 FLYWHEEL_STOP_FILE = MODEL_ROOT / "STOP"
 
 DEFAULT_INTERVAL_S = 1800  # 30 minutes
+PIPELINE_VERSION = "v2-liveval-fixedweights-warmstart"
+MULTI_MIN_NEW_LIVE_STEPS = 20
 
 
 def _iso(ts: Optional[float]) -> Optional[str]:
@@ -74,33 +76,48 @@ def _log(msg: str, log_file: Path = FLYWHEEL_LOG_FILE) -> None:
 
 
 def scan_trajectory_inventory(root: Path = TRAJECTORY_ROOT) -> dict:
-    """Summarize all recorded episodes & compute a deterministic data fingerprint."""
-    episodes = discover_episodes([root], tasks=None, include_unchanged=False)
+    """Summarize all recorded episodes & compute global + per-task data fingerprints."""
+    episodes = discover_episodes([root], tasks=None, include_unchanged=True)
     by_task: dict[str, dict] = {}
     sig_parts: list[str] = []
+    task_sigs: dict[str, list[str]] = {}
     total_steps = 0
     live_steps = 0
 
     for ep in episodes:
         t = ep["task"]
-        n = len(ep["steps"])
-        total_steps += n
+        raw_n = len(ep["steps"])
+        eff_n = sum(
+            1 for s in ep["steps"]
+            if not (s.get("kind") in ("click", "drag", "swipe") and s.get("changed") is False)
+        )
+        if eff_n == 0:
+            continue
+        total_steps += eff_n
         is_live = not ep["episode_id"].split("/", 1)[-1].startswith(("bootstrap", "vlm_"))
         if is_live:
-            live_steps += n
+            live_steps += eff_n
         info = by_task.setdefault(t, {"episodes": 0, "steps": 0, "live_episodes": 0, "live_steps": 0})
         info["episodes"] += 1
-        info["steps"] += n
+        info["steps"] += eff_n
         if is_live:
             info["live_episodes"] += 1
-            info["live_steps"] += n
-        sig_parts.append(f"{ep['episode_id']}:{n}")
+            info["live_steps"] += eff_n
+        token = f"{ep['episode_id']}:{raw_n}:{eff_n}"
+        sig_parts.append(token)
+        task_sigs.setdefault(t, []).append(token)
 
     sig_parts.sort()
-    fingerprint = hashlib.sha1("|".join(sig_parts).encode("utf-8")).hexdigest()[:16]
+    fingerprint = hashlib.sha1((PIPELINE_VERSION + "|" + "|".join(sig_parts)).encode("utf-8")).hexdigest()[:16]
+    task_fingerprints = {
+        t: hashlib.sha1((PIPELINE_VERSION + "|" + "|".join(sorted(parts))).encode("utf-8")).hexdigest()[:16]
+        for t, parts in task_sigs.items()
+    }
     return {
         "fingerprint": fingerprint,
-        "total_episodes": len(episodes),
+        "pipeline_version": PIPELINE_VERSION,
+        "task_fingerprints": task_fingerprints,
+        "total_episodes": sum(v["episodes"] for v in by_task.values()),
         "total_steps": total_steps,
         "live_steps": live_steps,
         "tasks_count": len(by_task),
@@ -269,8 +286,10 @@ class E2EFlywheel:
             )
             return {"skipped": True, "reason": "no_trajectories"}
 
-        # If data hasn't changed since last trained cycle and model already exists, skip GPU work
-        if not force and last_fp == inv["fingerprint"] and has_registry_multi:
+        version_changed = self._state_data.get("pipeline_version") != PIPELINE_VERSION
+
+        # If data & pipeline version haven't changed since last trained cycle and model exists, skip GPU work
+        if not force and not version_changed and last_fp == inv["fingerprint"] and has_registry_multi:
             now = time.time()
             _log(f"cycle skip: no new trajectory data ({inv['total_steps']} steps, fp={inv['fingerprint']})", self.log_file)
             self._write_status(
@@ -286,38 +305,84 @@ class E2EFlywheel:
             )
             return {"skipped": True, "reason": "no_new_data"}
 
-        self._cycles += 1
-        cycle_no = self._cycles
-        _log(
-            f"cycle {cycle_no}: start E2E Visual+CfC training | eps={inv['total_episodes']} "
-            f"steps={inv['total_steps']} (live={inv['live_steps']}) fp={inv['fingerprint']}",
-            self.log_file,
-        )
+        # Build incremental job list:
+        # 1) Retrain unified `multi` when forced, missing, pipeline upgraded, or >=20 new live steps arrived.
+        # 2) Retrain only specialists whose own task fingerprint changed (and meet strict live-sample gates
+        #    so tiny/bootstrap-only tasks never create overfit poison checkpoints).
+        prev_task_fps = dict(self._state_data.get("task_fingerprints") or {})
+        prev_multi_live = int(self._state_data.get("last_multi_live_steps") or 0)
 
-        # Build job list: unified multi-task model + priority task specialists (>=2 eps, >=20 steps)
-        # plus top high-volume tasks (like RyouToppa) that are close to crossing the 80% gate.
-        jobs: list[tuple[str, Optional[list[str]]]] = [("multi", None)]
-        scheduled: set[str] = set()
+        jobs: list[tuple[str, Optional[list[str]]]] = []
+        need_multi = (
+            force
+            or not has_registry_multi
+            or version_changed
+            or (inv["live_steps"] - prev_multi_live) >= MULTI_MIN_NEW_LIVE_STEPS
+        )
+        if need_multi:
+            jobs.append(("multi", None))
+
+        eligible_specialists: list[str] = []
         for pt in PRIORITY_TASKS:
             tinfo = inv["by_task"].get(pt)
-            if tinfo and tinfo["episodes"] >= 2 and tinfo["steps"] >= 20:
-                jobs.append((pt, [pt]))
-                scheduled.add(pt)
-        extra_candidates = sorted(
+            if tinfo and tinfo["live_episodes"] >= 3 and tinfo["live_steps"] >= 20:
+                eligible_specialists.append(pt)
+        other_specialists = sorted(
             (
                 (t, info)
                 for t, info in inv["by_task"].items()
-                if t not in scheduled
+                if t not in eligible_specialists
                 and not t.startswith("_")
                 and t != "Chess"
-                and info["episodes"] >= 4
-                and info["steps"] >= 50
+                and info["live_episodes"] >= 6
+                and info["live_steps"] >= 80
             ),
-            key=lambda kv: -kv[1]["steps"],
+            key=lambda kv: -kv[1]["live_steps"],
         )
-        for t, _ in extra_candidates[:2]:
-            jobs.append((t, [t]))
-            scheduled.add(t)
+        for t, _ in other_specialists:
+            eligible_specialists.append(t)
+
+        task_fps = inv.get("task_fingerprints") or {}
+        for t in eligible_specialists:
+            ckpt_exists = (self.model_root / t / "checkpoint.pt").is_file()
+            if force or version_changed or not ckpt_exists or prev_task_fps.get(t) != task_fps.get(t):
+                jobs.append((t, [t]))
+
+        if not jobs:
+            now = time.time()
+            _log(
+                f"cycle skip: delta live steps below threshold ({inv['live_steps'] - prev_multi_live} < {MULTI_MIN_NEW_LIVE_STEPS})",
+                self.log_file,
+            )
+            self._write_status(
+                state="waiting",
+                phase="waiting",
+                phase_label="等待下一轮",
+                progress=0.0,
+                finished_ts=now,
+                next_cycle_ts=now + self.interval_s,
+                last_event="skip",
+                snapshot=snap_label,
+                inventory=inv,
+            )
+            return {"skipped": True, "reason": "delta_below_threshold"}
+
+        self._cycles += 1
+        cycle_no = self._cycles
+        _log(
+            f"cycle {cycle_no}: start E2E Visual+CfC incremental training jobs={[k for k, _ in jobs]} | "
+            f"eps={inv['total_episodes']} steps={inv['total_steps']} (live={inv['live_steps']}) fp={inv['fingerprint']}",
+            self.log_file,
+        )
+
+        # Share decoded 512x288 uint8 RGB cache across all jobs in this cycle + prepare live replay pool
+        shared_frame_cache: dict = {}
+        all_episodes = discover_episodes([self.trajectory_root], tasks=None, include_unchanged=True)
+        try:
+            from .shadow import aggregate_shadow
+            shadow_agg = aggregate_shadow(root=self.trajectory_root, since_hours=72.0)
+        except Exception:
+            shadow_agg = {"tasks": {}, "overall": {}}
 
         results: dict[str, dict] = {}
         try:
@@ -327,6 +392,10 @@ class E2EFlywheel:
                     break
                 base_p = 0.08 + 0.80 * (j_idx / max(1, total_jobs))
                 span_p = 0.80 / max(1, total_jobs)
+                is_specialist = m_key != "multi"
+                multi_ckpt = self.model_root / "multi" / "checkpoint.pt"
+                init_from = multi_ckpt if (is_specialist and multi_ckpt.is_file()) else None
+                job_epochs = min(self.epochs, 15) if init_from is not None else self.epochs
 
                 def _on_ep(ep_i: int, ep_tot: int, row: dict, _k=m_key, _bp=base_p, _sp=span_p) -> None:
                     frac = ep_i / max(1, ep_tot)
@@ -348,7 +417,7 @@ class E2EFlywheel:
                 self._write_status(
                     state="running",
                     phase="train",
-                    phase_label=f"训练 {m_key} (0/{self.epochs})",
+                    phase_label=f"训练 {m_key} (0/{job_epochs})",
                     progress=round(base_p, 3),
                     cycle=cycle_no,
                     snapshot=snap_label,
@@ -357,27 +426,51 @@ class E2EFlywheel:
                 import torch
                 from .train import train_e2e_policy
 
+                sh_metrics = (
+                    (shadow_agg.get("tasks") or {}).get(m_key)
+                    if m_key != "multi"
+                    else shadow_agg.get("overall")
+                )
                 rep = train_e2e_policy(
                     tasks=t_list,
                     trajectory_root=self.trajectory_root,
                     output_dir=self.model_root / m_key,
                     model_key=m_key,
-                    epochs=self.epochs,
+                    epochs=job_epochs,
                     batch_size=self.batch_size,
                     seq_len=self.seq_len,
                     device_str=self.device_str,
                     registry_path=self.registry_path,
+                    init_from=init_from,
+                    replay_episodes=all_episodes if init_from is not None else None,
+                    replay_ratio=0.2 if init_from is not None else 0.0,
+                    shared_frame_cache=shared_frame_cache,
+                    shadow_metrics=sh_metrics,
+                    require_live_shadow=True,
+                    keep_best_existing=(not version_changed),
                     on_epoch=_on_ep,
                 )
                 results[m_key] = rep
+                if m_key != "multi" and m_key in task_fps:
+                    prev_task_fps[m_key] = task_fps[m_key]
                 gc.collect()
                 if torch.cuda.is_available():
                     torch.cuda.empty_cache()
 
+            shared_frame_cache.clear()
+            gc.collect()
+
             elapsed = round(time.time() - t0, 1)
             multi_rep = results.get("multi") or {}
-            mv = multi_rep.get("best_val") or {}
-            bench = multi_rep.get("benchmark") or {}
+            if multi_rep:
+                mv = multi_rep.get("best_val") or {}
+                bench = multi_rep.get("benchmark") or {}
+            else:
+                # Incremental specialist-only cycle: pull latest multi metrics from registry
+                reg_now = _load_json(self.registry_path, {}) or {}
+                m_entry = (reg_now.get("models") or {}).get("multi") or {}
+                mv = m_entry.get("val_metrics") or {}
+                bench = m_entry.get("benchmark") or {}
             any_promoted = any(bool(r.get("promoted")) for r in results.values())
             decision = "promote" if any_promoted else "keep_current"
 
@@ -404,8 +497,11 @@ class E2EFlywheel:
                 "jobs": {
                     k: {
                         "action_acc": (v.get("best_val") or {}).get("action_acc"),
+                        "macro_action_acc": (v.get("best_val") or {}).get("macro_action_acc"),
                         "coord_hit_60px": (v.get("best_val") or {}).get("coord_hit_60px"),
                         "median_px_err": (v.get("best_val") or {}).get("median_px_err"),
+                        "replaced_existing": bool(v.get("replaced_existing", True)),
+                        "warm_started": bool(v.get("warm_started", False)),
                         "promoted": bool(v.get("promoted")),
                         "gate_reasons": v.get("gate_reasons") or [],
                     }
@@ -417,6 +513,10 @@ class E2EFlywheel:
                 fh.write(json.dumps(hist_row, ensure_ascii=False) + "\n")
 
             self._state_data["last_fingerprint"] = inv["fingerprint"]
+            self._state_data["pipeline_version"] = PIPELINE_VERSION
+            self._state_data["task_fingerprints"] = prev_task_fps
+            if "multi" in results:
+                self._state_data["last_multi_live_steps"] = inv["live_steps"]
             self._state_data["last_seconds"] = elapsed
             self._state_data["last_result"] = hist_row
             self._save_state()

@@ -141,14 +141,29 @@ def _seed_append_only_expert_log(expert_path: Path, datasets_root: Path) -> None
             meta = json.loads(mf.read_text(encoding="utf-8"))
         except Exception:
             continue
-        for item in (meta.get("files") or []):
+        if not isinstance(meta, dict):
+            continue
+        raw_files = meta.get("files") or []
+        if isinstance(raw_files, dict):
+            items = [
+                {"name": str(k), **(v if isinstance(v, dict) else {})}
+                for k, v in raw_files.items()
+            ]
+        elif isinstance(raw_files, list):
+            items = [x for x in raw_files if isinstance(x, dict)]
+        else:
+            items = []
+        for item in items:
             if item.get("name") == expert_path.name:
                 cand = mf.parent / "logs" / expert_path.name
                 if cand.is_file():
                     raw = cand.read_bytes()
-                    if len(raw) == item.get("size") and _sha256(raw) == item.get("sha256"):
-                        if len(raw) > len(best_bytes):
-                            best_bytes = raw
+                    exp_size = item.get("size")
+                    exp_sha = item.get("sha256")
+                    size_ok = (exp_size is None) or (len(raw) == exp_size)
+                    sha_ok = (not exp_sha) or (_sha256(raw) == exp_sha)
+                    if size_ok and sha_ok and len(raw) > len(best_bytes):
+                        best_bytes = raw
     expert_path.parent.mkdir(parents=True, exist_ok=True)
     if best_bytes:
         expert_path.write_bytes(best_bytes)

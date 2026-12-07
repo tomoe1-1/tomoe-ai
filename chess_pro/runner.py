@@ -30,7 +30,7 @@ if hasattr(sys.stdout, "reconfigure"):
 from chess_pro import AUTO_LINEUP, MATCH_TIME_LIMIT_S
 from chess_pro.brain import BOSS_ROUNDS, ChessBrain
 from chess_pro.catalog import (
-    PLAYBOOKS, UNIT_BY_ROMAJI, choose_opening_playbook, extract_bond_from_badge, get_playbook, preferred_slot_for_unit,
+    PLAYBOOKS, SOUL_BY_ROMAJI, UNIT_BY_ROMAJI, choose_opening_playbook, extract_bond_from_badge, get_playbook, preferred_slot_for_unit, score_grigri,
 )
 from chess_pro.device import ALLOWED_INSTANCE, ALLOWED_SERIAL, StopRequested, Tomoe1Device
 from chess_pro.postmortem import record_postmortem
@@ -221,6 +221,7 @@ class LiveChessRunner:
         self._round_state_no: int = -1
         self._round_touched_slots: set[int] = set()
         self._round_swaps_done: int = 0
+        self._round_repos_done: int = 0
         self._round_recalls_done: int = 0
         self._round_board_pop_full: bool = False
         self._round_bench_recoveries: int = 0
@@ -228,6 +229,7 @@ class LiveChessRunner:
         self._round_stripped_slots: set[int] = set()
         self._round_stripped_donors: set[int] = set()
         self._round_verified_slots: set[int] = set()
+        self._unverified_auto_slots: set[int] = set()
         self._slot_soul_bounces: Counter[int] = Counter()
         self._saved_specifics_shot: bool = False
         self._saved_hyakki_shot: bool = False
@@ -635,6 +637,15 @@ class LiveChessRunner:
             chosen=chosen.name,
             options=[{"idx": o.index, "name": o.name, "raw": o.raw_ocr, "ref": o.refresh_left} for o in options],
         )
+        def _best_grigri_pick(opts):
+            return max(
+                opts,
+                key=lambda o: (
+                    1 if _valid_grigri_name(o.name) else 0,
+                    score_grigri(o.name, getattr(o, "quality", None), brain.playbook, brain.round_no, brain.realm),
+                ),
+            )
+
         if action == "refresh":
             self.device.tap(*chosen.refresh_xy, after_s=0.65)
             rgb2 = self.device.screenshot()
@@ -649,7 +660,9 @@ class LiveChessRunner:
                         if self.vision.is_grigri_visible(rgb3):
                             options3 = self.vision.scan_grigri(rgb3)
                             if options3:
-                                _, chosen3 = brain.choose_grigri_action(options3)
+                                # ALWAYS pick the highest-scored valid option after 2nd refresh — NEVER tap the
+                                # worst/blank card returned by choose_grigri_action('refresh') (fixes ebc0eb R10 43s loop!)
+                                chosen3 = _best_grigri_pick(options3)
                                 self.device.tap(*chosen3.click_xy, after_s=1.15)
                                 brain.record_grigri_picked(chosen3.name)
                                 brain.stats["grigri_picks"] += 1
@@ -658,19 +671,21 @@ class LiveChessRunner:
                                     after_refreshes=2, options=[o.name for o in options3],
                                 )
                                 return
-                    self.device.tap(*chosen2.click_xy, after_s=1.15)
-                    brain.record_grigri_picked(chosen2.name)
+                    pick2 = _best_grigri_pick(options2) if act2 == "refresh" else chosen2
+                    self.device.tap(*pick2.click_xy, after_s=1.15)
+                    brain.record_grigri_picked(pick2.name)
                     brain.stats["grigri_picks"] += 1
                     self._log_event(
-                        game_id, "grigri_picked", round=brain.round_no, picked=chosen2.name,
+                        game_id, "grigri_picked", round=brain.round_no, picked=pick2.name,
                         after_refreshes=1, options=[o.name for o in options2],
                     )
                     return
-        self.device.tap(*chosen.click_xy, after_s=1.15)
-        brain.record_grigri_picked(chosen.name)
+        pick0 = _best_grigri_pick(options) if action == "refresh" else chosen
+        self.device.tap(*pick0.click_xy, after_s=1.15)
+        brain.record_grigri_picked(pick0.name)
         brain.stats["grigri_picks"] += 1
         self._log_event(
-            game_id, "grigri_picked", round=brain.round_no, picked=chosen.name,
+            game_id, "grigri_picked", round=brain.round_no, picked=pick0.name,
             after_refreshes=0, options=[o.name for o in options],
         )
 
@@ -814,6 +829,7 @@ class LiveChessRunner:
             star = obs.board_stars.get(slot, 1)
             is_worker = not brain.is_lineup_unit(rom)
             brain.record_deploy(rom, slot, is_worker=is_worker, star=star, allow_duplicate=True)
+            self._unverified_auto_slots.add(slot)
             self._log_event(
                 game_id, "auto_deploy_tracked", round=brain.round_no, unit=rom, star=star, slot=slot
             )
@@ -841,7 +857,11 @@ class LiveChessRunner:
             self._handle_discover_popup(game_id, brain, rgb)
             rgb = self.device.screenshot()
 
-        obs = self.vision.observe(rgb, read_hp=True, read_board=allow_deploy, read_bonds=read_bonds)
+        # In Step C (not pre_shop and allow_deploy), Step A ALREADY read HP/alive/streak seconds ago at the
+        # start of this exact same prep round (cannot change during prep!), so skip redundant HP OCR to save prep time!
+        obs = self.vision.observe(
+            rgb, read_hp=(pre_shop or not allow_deploy), read_board=allow_deploy, read_bonds=read_bonds
+        )
         # Wait cleanly while units finish cloud-spawning or boss intro camera settles (e.g. R15 逢魔 / R17 符咒 / R20)
         if allow_deploy and obs.mode == "备":
             r_cur = obs.round_no or brain.round_no
@@ -883,6 +903,7 @@ class LiveChessRunner:
             self._round_state_no = brain.round_no
             self._round_touched_slots = set()
             self._round_swaps_done = 0
+            self._round_repos_done = 0
             self._round_recalls_done = 0
             self._round_board_pop_full = False
             self._round_bench_recoveries = 0
@@ -922,8 +943,9 @@ class LiveChessRunner:
             is_boss_tilted = brain.round_no in BOSS_ROUNDS and not obs.board_stars
 
             # 2a. Recall AT MOST 1 untracked 1* unit per round ONLY when a 3* or 2* core waits in hand!
+            #     Deferred to Step C (not pre_shop) so Step B immediately gets maximum prep time to level & roll!
             failed_recalls: set[int] = set()
-            while self._round_recalls_done < 1 and not is_boss_tilted:
+            while not pre_shop and self._round_recalls_done < 1 and not is_boss_tilted:
                 unknown_slots = sorted(
                     s
                     for s, st in obs.board_stars.items()
@@ -947,8 +969,11 @@ class LiveChessRunner:
                 if not (unknown_slots and waiting_strong and len(obs.board_stars) >= brain.level):
                     break
                 recall_slot = unknown_slots[-1]
-                # Pre-recall specifics ground-truth verify: NEVER blindly pull an equipped carry or primary core
-                # (e.g. 0060ad R25 pulling 2* 姑获鸟 with 2 souls off slot 10 -> dropping 平安京 5->4)!
+                if len(hand_cards) >= 8:
+                    break
+                # Pre-recall specifics ground-truth verify: NEVER blindly pull an unverified unit at R14+
+                # (fixes d8ab9a R23 alive=3 blindly yanking slot 3 without specifics confirmation!).
+                verified_safe_recall = False
                 if recall_slot not in self._round_verified_slots:
                     self._round_verified_slots.add(recall_slot)
                     rx, ry = SET_POSITIONS[recall_slot]
@@ -977,10 +1002,14 @@ class LiveChessRunner:
                             if (brain.is_lineup_unit(u_rom_r) and not is_dup_r) or len(rem_r_names) > 0:
                                 failed_recalls.add(recall_slot)
                                 continue
+                            verified_safe_recall = True
+                if brain.round_no >= 14 and not verified_safe_recall:
+                    failed_recalls.add(recall_slot)
+                    continue
                 before_n = len(hand_cards)
                 self.device.press_and_drag(SET_POSITIONS[recall_slot], (640, 625), hold_s=0.18, drag_s=0.30, after_s=0.15)
                 rgb = self.device.screenshot()
-                hand_after = self.vision.scan_hand(rgb, scan_badges=False)
+                hand_after = self.vision.scan_hand(rgb, scan_badges=True)
                 stars_after = self.vision.read_board_stars(rgb)
                 if len(hand_after) > before_n or recall_slot not in stars_after:
                     occupied.discard(recall_slot)
@@ -1018,6 +1047,7 @@ class LiveChessRunner:
                         occupied = set(obs.board_stars.keys()) | set(brain.board.keys())
             bounced_slots: set[int] = set()
             consecutive_bounces = 0
+            hand_scanned_with_badges = True
             max_dep_ops = 0 if self._round_board_pop_full else (1 if is_boss_tilted else 6)
             for _ in range(max_dep_ops):
                 deploys = brain.plan_deployments(
@@ -1036,7 +1066,7 @@ class LiveChessRunner:
                 # Use OAS-proven slower drag (0.22s hold + 0.46s drag) for reliable card pickup!
                 self.device.press_and_drag(card.xy, SET_POSITIONS[slot], hold_s=0.22, drag_s=0.46, after_s=0.18)
                 rgb_after = self.device.screenshot()
-                hand_after = self.vision.scan_hand(rgb_after, scan_badges=False)
+                hand_after = self.vision.scan_hand(rgb_after, scan_badges=True)
                 after_cnt = sum(1 for c in hand_after if c.kind == "shikigami" and c.name == card.name)
                 shiki_after = [c for c in hand_after if c.kind == "shikigami"]
                 after_total = len(shiki_after)
@@ -1055,7 +1085,7 @@ class LiveChessRunner:
                         retry_src = (min(1250, card.xy[0] + 6), max(595, card.xy[1] - 10))
                         self.device.press_and_drag(retry_src, (tx_r, max(120, ty_r - 6)), hold_s=0.25, drag_s=0.50, after_s=0.20)
                         rgb_after = self.device.screenshot()
-                        hand_after = self.vision.scan_hand(rgb_after, scan_badges=False)
+                        hand_after = self.vision.scan_hand(rgb_after, scan_badges=True)
                         after_cnt = sum(1 for c in hand_after if c.kind == "shikigami" and c.name == card.name)
                         shiki_after = [c for c in hand_after if c.kind == "shikigami"]
                         after_total = len(shiki_after)
@@ -1065,9 +1095,13 @@ class LiveChessRunner:
                     self._round_touched_slots.add(slot)
                     if after_total < before_total:
                         # TRUE deploy into an empty board slot! Sync post-deploy hand FIRST so record_deploy never double-counts!
+                        # Pass allow_duplicate=True so deploying a duplicate filler to fill free pop (e.g. fb7f14 R20 yuki_douji)
+                        # NEVER deletes the existing equipped 2* copy on another slot from brain.board!
                         hand_cards = hand_after
                         brain.sync_hand(hand_cards)
-                        brain.record_deploy(card.name, slot, is_worker=is_worker, star=card.star)
+                        brain.record_deploy(card.name, slot, is_worker=is_worker, star=card.star, allow_duplicate=True)
+                        self._unverified_auto_slots.discard(slot)
+                        obs.board_stars[slot] = card.star
                         occupied.add(slot)
                         brain.stats["deploys"] += 1
                         self._log_event(
@@ -1102,7 +1136,9 @@ class LiveChessRunner:
                         else:
                             hand_cards = hand_after
                             brain.sync_hand(hand_cards)
-                            brain.record_deploy(card.name, slot, is_worker=is_worker, star=card.star)
+                            brain.record_deploy(card.name, slot, is_worker=is_worker, star=card.star, allow_duplicate=True)
+                            self._unverified_auto_slots.discard(slot)
+                            obs.board_stars[slot] = card.star
                             occupied.add(slot)
                             brain.stats["deploys"] += 1
                             self._log_event(
@@ -1126,47 +1162,115 @@ class LiveChessRunner:
                     brain.sync_hand(hand_cards)
                     break
 
-            # Pre-swap bench unblock: when bench is 8/8 full AND holds an equippable soul/emblem
-            # (e.g. 464fec R25 [魍魉之匣] blocking 5-cost 月读/言灵/2* 白藏主!), equip 1 soul/emblem FIRST
-            # to drop bench 8/8 -> 7/8 so clean 2-step recall->deploy succeeds 100%!
-            if not is_boss_tilted and len(hand_cards) >= 8:
-                rgb_unb = self.device.screenshot()
-                hand_unb = self.vision.scan_hand(rgb_unb, scan_badges=True)
-                if any(c.kind in ("soul", "emblem") for c in hand_unb):
-                    brain.sync_hand(hand_unb)
-                    eq_unb = brain.plan_soul_equips(
-                        hand_unb,
-                        observed_stars=obs.board_stars,
-                        excluded_slots={k: (v | self._round_full_equip_slots) for k, v in self._round_bounced_equips.items()},
+            # Pre-swap / pre-strip bench unblock (Step C only): whenever bench is tight (>=7 cards) and a swap or
+            # soul-strip is pending, loop up to 3 times to drop bench strictly below 8 (selling off-lineup junk FIRST
+            # before equipping emblems/souls so carry souls wait for the swapped-in carry, and fixing 9->8 stalls!).
+            if not pre_shop and not is_boss_tilted and len(hand_cards) >= 7:
+                if not hand_scanned_with_badges:
+                    rgb_unb = self.device.screenshot()
+                    hand_cards = self.vision.scan_hand(rgb_unb, scan_badges=True)
+                    brain.sync_hand(hand_cards)
+                    hand_scanned_with_badges = True
+                for _unb_try in range(3):
+                    if len(hand_cards) < 7:
+                        break
+                    pending_swap = brain.plan_worker_swap(
+                        hand_cards, observed_stars=obs.board_stars, touched_slots=self._round_touched_slots
                     )
-                    eq_unb = [(ec, es) for ec, es in eq_unb if ec.kind in ("soul", "emblem")]
-                    if eq_unb:
-                        ec0, es0 = eq_unb[0]
-                        tx0, ty0 = SET_POSITIONS[es0]
-                        self.device.press_and_drag(
-                            ec0.xy, (tx0, ty0 - 5 if es0 % 2 == 1 else ty0), hold_s=0.22, drag_s=0.44, after_s=0.26
+                    need_swap_space = bool(pending_swap is not None and not pending_swap[2])
+                    need_strip_space = bool(brain.plan_soul_strips(observed_stars=obs.board_stars))
+                    if not (need_swap_space or need_strip_space):
+                        break
+                    swap_target_name = pending_swap[1].name if pending_swap is not None else ""
+                    made_progress = False
+                    # 1. Sell expendable OFF-LINEUP junk first (even at 7 cards -> frees clean slot for recall/strip
+                    #    without prematurely dumping carry souls onto workers we're about to swap out!).
+                    junk_sells = [
+                        c for c in brain.plan_bench_sells(hand_cards, urgent=True)
+                        if c.kind == "shikigami" and c.name and c.name != swap_target_name
+                        and not brain.is_lineup_unit(c.name)
+                    ]
+                    if junk_sells:
+                        sold_ok, hand_after_u, rgb_u = self._safe_sell_hand_card(game_id, brain, junk_sells[0])
+                        if sold_ok:
+                            brain.record_sell(junk_sells[0].name, star=junk_sells[0].star)
+                            brain.stats["sells"] += 1
+                            self._log_event(game_id, "sell", round=brain.round_no, unit=junk_sells[0].name)
+                            made_progress = True
+                        if rgb_u is not None:
+                            hand_cards = hand_after_u
+                            brain.sync_hand(hand_cards)
+                            g_u = self.vision.read_gold(rgb_u)
+                            if g_u is not None and brain.gold <= g_u <= brain.gold + 15:
+                                brain.gold = g_u
+                        if made_progress:
+                            continue
+                    # 2. On TRUE 8/8+ hard bench full: equip 1 emblem first (or 1 soul), or sell 1 strict overflow card!
+                    if len(hand_cards) >= 8 and any(c.kind in ("soul", "emblem") for c in hand_cards):
+                        eq_unb = brain.plan_soul_equips(
+                            hand_cards,
+                            observed_stars=obs.board_stars,
+                            excluded_slots={k: (v | self._round_full_equip_slots) for k, v in self._round_bounced_equips.items()},
                         )
-                        rgb_unb2 = self.device.screenshot()
-                        hand_cards = self.vision.scan_hand(rgb_unb2, scan_badges=True)
-                        brain.sync_hand(hand_cards)
-                        if len(hand_cards) < len(hand_unb):
-                            brain.record_soul_equipped(es0, ec0.name, is_emblem=(ec0.kind == "emblem"))
-                            brain.stats["equips"] += 1
-                            self._log_event(
-                                game_id, "equip", round=brain.round_no, kind=ec0.kind, item=ec0.name, slot=es0
+                        eq_emblems = [(ec, es) for ec, es in eq_unb if ec.kind == "emblem"]
+                        eq_items = eq_emblems or [(ec, es) for ec, es in eq_unb if ec.kind == "soul"]
+                        if eq_items:
+                            ec0, es0 = eq_items[0]
+                            tx0, ty0 = SET_POSITIONS[es0]
+                            before_len_u = len(hand_cards)
+                            self.device.press_and_drag(
+                                ec0.xy, (tx0, ty0 - 5 if es0 % 2 == 1 else ty0), hold_s=0.22, drag_s=0.44, after_s=0.26
                             )
+                            rgb_unb2 = self.device.screenshot()
+                            hand_cards = self.vision.scan_hand(rgb_unb2, scan_badges=True)
+                            brain.sync_hand(hand_cards)
+                            if len(hand_cards) < before_len_u:
+                                brain.record_soul_equipped(es0, ec0.name, is_emblem=(ec0.kind == "emblem"))
+                                brain.stats["equips"] += 1
+                                self._log_event(
+                                    game_id, "equip", round=brain.round_no, kind=ec0.kind, item=ec0.name, slot=es0
+                                )
+                                made_progress = True
+                            else:
+                                self._round_bounced_equips.setdefault(ec0.name, set()).add(es0)
+                                if ec0.kind == "soul":
+                                    self._round_full_equip_slots.add(es0)
+                            if made_progress:
+                                continue
+                    if len(hand_cards) >= 8 and need_swap_space:
+                        unb_sells = [
+                            c for c in brain.plan_bench_sells(hand_cards, urgent=True)
+                            if c.kind == "shikigami" and c.name and c.name != swap_target_name
+                        ]
+                        if unb_sells:
+                            sold_ok, hand_after_u, rgb_u = self._safe_sell_hand_card(game_id, brain, unb_sells[0])
+                            if sold_ok:
+                                brain.record_sell(unb_sells[0].name, star=unb_sells[0].star)
+                                brain.stats["sells"] += 1
+                                self._log_event(game_id, "sell", round=brain.round_no, unit=unb_sells[0].name)
+                                made_progress = True
+                            if rgb_u is not None:
+                                hand_cards = hand_after_u
+                                brain.sync_hand(hand_cards)
+                                g_u = self.vision.read_gold(rgb_u)
+                                if g_u is not None and brain.gold <= g_u <= brain.gold + 15:
+                                    brain.gold = g_u
+                    if not made_progress:
+                        break
 
-            # 2c. Controlled, VERIFIED swaps (MAX 2 attempts per prep round; skip on tilted boss camera!)
-            # Uses verified 2-step recall->deploy whenever bench has < 8 cards (frees pop slot first so full-board swaps
-            # NEVER bounce with '已达上阵上限'!), and falls back to direct 1-drag swap only when bench is 8/8 full!
-            for _swap_try in range(0 if is_boss_tilted else 2):
+            # 2c. Controlled, VERIFIED swaps (Step C only, MAX 2 actual swaps per prep round; skip on tilted boss camera!)
+            # Allow up to 6 loop iterations (with <=3 specifics re-verifies) so worker_swap_reverified NEVER consumes
+            # the 2-swap budget and leaves 6th primary bond stuck on bench (fixes 2995a3 R25 蝉冰雪女!).
+            reverify_sw_tries = 0
+            for _swap_try in range(0 if (pre_shop or is_boss_tilted) else 6):
                 if self._round_swaps_done >= 2:
                     break
-                # Reserve >=16s of prep for Step B when holding >=30g (prevents 74cbf7 R19 burning prep before rolling 67g!)
-                if pre_shop and brain.gold >= 30:
-                    _, mode_sw, rem_sw = self.vision.read_round_mode_time(self.device.screenshot())
-                    if (mode_sw is not None and mode_sw != "备") or (rem_sw is not None and rem_sw <= 16):
-                        break
+                # Stop immediately if combat already began (swaps ALWAYS bounce during combat '战'!).
+                _, mode_sw_chk, rem_sw_chk = self.vision.read_round_mode_time(self.device.screenshot())
+                if mode_sw_chk is not None and mode_sw_chk != "备":
+                    break
+                if rem_sw_chk is not None and rem_sw_chk < 4:
+                    break
                 # Refresh ground-truth left-sidebar bonds if an earlier deploy/auto_deploy cleared observed_bonds,
                 # so plan_worker_swap ALWAYS knows when 6/6 primary bond is active and never shatters it!
                 if not brain.observed_bonds:
@@ -1194,16 +1298,27 @@ class LiveChessRunner:
                     continue
 
                 # Pre-recall specifics ground-truth verify (R13+): prevents stale brain.board from ever recalling
-                # our own 4/5-cost primary carry (e.g. 7ae7bd R20 recalling 禅冰雪女 with 强体纹章+蚌精 off slot 5)!
+                # our own 4/5-cost primary carry, while skipping known low-cost workers/duplicates to save 1.5s/swap!
+                rom_cnt_sw = Counter(bu.romaji for bu in brain.board.values())
+                old_u_def = UNIT_BY_ROMAJI.get(old_unit.romaji) if old_unit is not None else None
+                skip_verify_known_low = bool(
+                    old_unit is not None
+                    and old_u_def is not None
+                    and old_u_def.cost <= 2
+                    and (old_unit.is_worker or rom_cnt_sw[old_unit.romaji] > 1)
+                )
                 if (
                     brain.round_no >= 13
                     and not is_boss_tilted
                     and old_slot not in self._round_verified_slots
                     and not should_sell_old
+                    and not skip_verify_known_low
+                    and reverify_sw_tries < 3
                 ):
-                    _, mode_v, rem_v = self.vision.read_round_mode_time(self.device.screenshot())
-                    if (mode_v is None or mode_v == "备") and (rem_v is None or rem_v >= 9):
+                    if rem_sw_chk is None or rem_sw_chk >= 7:
+                        reverify_sw_tries += 1
                         self._round_verified_slots.add(old_slot)
+                        self._unverified_auto_slots.discard(old_slot)
                         vx, vy = SET_POSITIONS[old_slot]
                         self.device.tap(vx, max(120, vy - 15), after_s=0.26)
                         rgb_v = self.device.screenshot()
@@ -1219,12 +1334,16 @@ class LiveChessRunner:
                                     brain.board[old_slot].is_worker = not brain.is_lineup_unit(u_rom_v)
                                     brain.board[old_slot].souls = list(rem_v_names)
                                 else:
+                                    u_v = UNIT_BY_ROMAJI.get(u_rom_v)
+                                    # If we own <= 3 total copies of a 4/5-cost (impossible to have 2 on board!),
+                                    # purge any stale phantom duplicate on another slot (fixes 0d707d R22/R23 雪御前!).
+                                    allow_dup_v = not (u_v is not None and u_v.cost >= 4 and brain.copies_owned(u_rom_v) <= 3)
                                     brain.record_deploy(
                                         u_rom_v,
                                         old_slot,
                                         is_worker=not brain.is_lineup_unit(u_rom_v),
                                         star=obs.board_stars.get(old_slot, 1),
-                                        allow_duplicate=True,
+                                        allow_duplicate=allow_dup_v,
                                     )
                                     brain.board[old_slot].souls = list(rem_v_names)
                                 if u_rom_v != prev_rom:
@@ -1235,7 +1354,7 @@ class LiveChessRunner:
                                     continue
 
                 if not should_sell_old and len(hand_cards) >= 8:
-                    # Bench is 8/8 full -> try direct 1-drag atomic swap onto unit center (tx, ty - 16)!
+                    # Bench is 8/8 full -> try direct 1-drag atomic swap onto exact grid center (tx, ty)!
                     matching = [c for c in hand_cards if c.kind == "shikigami" and c.name == new_card.name]
                     if not matching:
                         break
@@ -1245,7 +1364,7 @@ class LiveChessRunner:
                     # Use proven OAS deploy_swapped_full drag speed (0.46s) onto exact grid center (tx, ty)!
                     self.device.press_and_drag(fresh_card.xy, (tx, ty), hold_s=0.22, drag_s=0.46, after_s=0.24)
                     rgb_after = self.device.screenshot()
-                    hand_after = self.vision.scan_hand(rgb_after, scan_badges=False)
+                    hand_after = self.vision.scan_hand(rgb_after, scan_badges=True)
                     after_cnt = sum(1 for c in hand_after if c.kind == "shikigami" and c.name == fresh_card.name)
                     self._round_touched_slots.add(old_slot)
                     if after_cnt < before_cnt:
@@ -1253,6 +1372,8 @@ class LiveChessRunner:
                         brain.sync_hand(hand_cards)
                         brain.record_recall(old_slot)
                         brain.record_deploy(fresh_card.name, old_slot, is_worker=False, star=fresh_card.star)
+                        self._unverified_auto_slots.discard(old_slot)
+                        obs.board_stars[old_slot] = fresh_card.star
                         occupied.add(old_slot)
                         self._round_swaps_done += 1
                         brain.stats["worker_swaps"] += 1
@@ -1276,7 +1397,7 @@ class LiveChessRunner:
 
                 # Verified 2-step recall (to bench if keeping, or to EXPERIENCE_XY if confirmed off-lineup worker) -> deploy!
                 # Grab unit torso (oy-18) FIRST then feet (oy); if 2-step recall still bounces, fall back ONCE
-                # to direct atomic 1-drag swap so stubborn front-row units (slot 1) never block 5-cost swaps!
+                # to direct atomic 1-drag swap onto exact grid center (ox, oy)!
                 before_hand_n = len(hand_cards)
                 before_gold = brain.gold
                 drop_dst = EXPERIENCE_XY if should_sell_old else (640, 645)
@@ -1288,7 +1409,7 @@ class LiveChessRunner:
                     self.device.press_and_drag(rec_src, drop_dst, hold_s=0.22, drag_s=0.46, after_s=0.18)
                     rgb = self.device.screenshot()
                     stars_after_rec = self.vision.read_board_stars(rgb)
-                    hand_after_rec = self.vision.scan_hand(rgb, scan_badges=False)
+                    hand_after_rec = self.vision.scan_hand(rgb, scan_badges=True)
                     gold_after_rec = self.vision.read_gold(rgb)
                     if gold_after_rec is not None:
                         if should_sell_old:
@@ -1306,15 +1427,15 @@ class LiveChessRunner:
                 self._round_touched_slots.add(old_slot)
                 hand_cards = hand_after_rec
                 if not recalled_ok:
-                    # Atomic 1-drag direct swap fallback before giving up on this slot!
+                    # Atomic 1-drag direct swap fallback onto exact grid center (ox, oy) before giving up on this slot!
                     matching_fb = [c for c in hand_cards if c.kind == "shikigami" and c.name == new_card.name]
                     direct_ok = False
                     if matching_fb:
                         fb_card = max(matching_fb, key=lambda c: c.star)
                         fb_before = len(matching_fb)
-                        self.device.press_and_drag(fb_card.xy, (ox, max(120, oy - 16)), hold_s=0.22, drag_s=0.44, after_s=0.18)
+                        self.device.press_and_drag(fb_card.xy, (ox, oy), hold_s=0.22, drag_s=0.46, after_s=0.20)
                         rgb_fb = self.device.screenshot()
-                        hand_fb = self.vision.scan_hand(rgb_fb, scan_badges=False)
+                        hand_fb = self.vision.scan_hand(rgb_fb, scan_badges=True)
                         fb_after = sum(1 for c in hand_fb if c.kind == "shikigami" and c.name == fb_card.name)
                         if fb_after < fb_before:
                             direct_ok = True
@@ -1322,6 +1443,8 @@ class LiveChessRunner:
                             brain.sync_hand(hand_cards)
                             brain.record_recall(old_slot)
                             brain.record_deploy(fb_card.name, old_slot, is_worker=False, star=fb_card.star)
+                            self._unverified_auto_slots.discard(old_slot)
+                            obs.board_stars[old_slot] = fb_card.star
                             occupied.add(old_slot)
                             self._round_swaps_done += 1
                             brain.stats["worker_swaps"] += 1
@@ -1356,7 +1479,7 @@ class LiveChessRunner:
                 before_cnt = len(matching)
                 self.device.press_and_drag(fresh_card.xy, SET_POSITIONS[target_slot], hold_s=0.20, drag_s=0.34, after_s=0.16)
                 rgb_after = self.device.screenshot()
-                hand_after = self.vision.scan_hand(rgb_after, scan_badges=False)
+                hand_after = self.vision.scan_hand(rgb_after, scan_badges=True)
                 after_cnt = sum(1 for c in hand_after if c.kind == "shikigami" and c.name == fresh_card.name)
                 deployed_slot = target_slot
                 if after_cnt >= before_cnt and target_slot != old_slot:
@@ -1365,13 +1488,15 @@ class LiveChessRunner:
                         fresh2 = max(matching2, key=lambda c: c.star)
                         self.device.press_and_drag(fresh2.xy, SET_POSITIONS[old_slot], hold_s=0.20, drag_s=0.34, after_s=0.16)
                         rgb_after = self.device.screenshot()
-                        hand_after = self.vision.scan_hand(rgb_after, scan_badges=False)
+                        hand_after = self.vision.scan_hand(rgb_after, scan_badges=True)
                         after_cnt = sum(1 for c in hand_after if c.kind == "shikigami" and c.name == fresh_card.name)
                         deployed_slot = old_slot
                 hand_cards = hand_after
                 brain.sync_hand(hand_cards)
                 if after_cnt < before_cnt:
                     brain.record_deploy(fresh_card.name, deployed_slot, is_worker=False, star=fresh_card.star)
+                    self._unverified_auto_slots.discard(deployed_slot)
+                    obs.board_stars[deployed_slot] = fresh_card.star
                     occupied.add(deployed_slot)
                     self._round_touched_slots.add(deployed_slot)
                     self._round_swaps_done += 1
@@ -1387,13 +1512,110 @@ class LiveChessRunner:
                         slot=deployed_slot,
                     )
 
-            # 2d. Prep-phase Soul Strip ('➖' unequip): reclaim souls off 1-cost/worker fillers (e.g. 管狐/河童/山童)
-            #     so Step 3 immediately transfers them onto 3/4/5-cost cores & 3* carries!
-            #     Runs in BOTH Step A (pre_shop, max 1 donor when rem >= 16s) AND Step C (max 2 donors when rem >= 7s)!
-            strip_max_hand = 6 if pre_shop else 7
-            strip_min_rem = 16 if pre_shop else 7
-            strip_cap = 1 if pre_shop else 2
-            if not is_boss_tilted and len(hand_cards) <= strip_max_hand:
+            # 2c-row. Verified Front/Back Row Repositioning (Step C only, MAX 2 moves per prep round):
+            # Fixes front/back inversions left by atomic 1-drag worker swaps or game auto-deploys (e.g., 雪御前/封阳君/
+            # 蝉冰雪女/鲸汐千姬/雪童子 stranded on odd front-row slots, or 梦山白藏主/雪女/花鸟卷 stranded on even back-row slots!).
+            if not pre_shop and not is_boss_tilted and self._round_repos_done < 2 and len(obs.board_stars) >= 2:
+                rgb_rp0 = self.device.screenshot()
+                _, mode_rp, rem_rp = self.vision.read_round_mode_time(rgb_rp0)
+                if (mode_rp is None or mode_rp == "备") and (rem_rp is None or rem_rp >= 5):
+                    stars_live_rp = self.vision.read_board_stars(rgb_rp0)
+                    if len(stars_live_rp) >= 2:
+                        obs.board_stars = stars_live_rp
+                        occupied = set(obs.board_stars.keys()) | set(brain.board.keys())
+                    repo_moves = brain.plan_row_reposition(
+                        observed_stars=obs.board_stars,
+                        unverified_slots=self._unverified_auto_slots,
+                        max_moves=max(0, 2 - self._round_repos_done),
+                    )
+                    rgb_prev_rp = rgb_rp0
+                    for src_sl, dst_sl, is_swap_rp in repo_moves:
+                        if self._round_repos_done >= 2:
+                            break
+                        _, mode_rp2, rem_rp2 = self.vision.read_round_mode_time(rgb_prev_rp)
+                        if (mode_rp2 is not None and mode_rp2 != "备") or (rem_rp2 is not None and rem_rp2 < 4):
+                            break
+                        sx, sy = SET_POSITIONS[src_sl]
+                        dx, dy = SET_POSITIONS[dst_sl]
+                        src_bu = brain.board.get(src_sl)
+                        src_rom = src_bu.romaji if src_bu else None
+                        self.device.press_and_drag(
+                            (sx, max(120, sy - 16)), (dx, dy), hold_s=0.22, drag_s=0.44, after_s=0.20
+                        )
+                        rgb_after_rp = self.device.screenshot()
+                        stars_after_rp = self.vision.read_board_stars(rgb_after_rp)
+                        if not is_swap_rp:
+                            moved_ok = (dst_sl in stars_after_rp) and (src_sl not in stars_after_rp)
+                        else:
+                            h_rp, w_rp = rgb_prev_rp.shape[:2]
+                            def _patch_diff(px: int, py: int) -> float:
+                                x0, x1 = max(0, px - 26), min(w_rp, px + 26)
+                                y0, y1 = max(0, py - 46), min(h_rp, py + 6)
+                                if x1 <= x0 or y1 <= y0:
+                                    return 0.0
+                                return float(np.mean(np.abs(
+                                    rgb_after_rp[y0:y1, x0:x1].astype(np.float32)
+                                    - rgb_prev_rp[y0:y1, x0:x1].astype(np.float32)
+                                )))
+                            moved_ok = (
+                                (src_sl in stars_after_rp)
+                                and (dst_sl in stars_after_rp)
+                                and max(_patch_diff(sx, sy), _patch_diff(dx, dy)) >= 8.0
+                            )
+                        rgb_prev_rp = rgb_after_rp
+                        if moved_ok:
+                            brain.apply_row_reposition(src_sl, dst_sl, is_swap_rp)
+                            if len(stars_after_rp) >= 2:
+                                obs.board_stars = stars_after_rp
+                            elif not is_swap_rp:
+                                st_mv = obs.board_stars.pop(src_sl, src_bu.star if src_bu else 1)
+                                obs.board_stars[dst_sl] = st_mv
+                            occupied = set(obs.board_stars.keys()) | set(brain.board.keys())
+                            self._round_touched_slots.add(src_sl)
+                            self._round_touched_slots.add(dst_sl)
+                            for _s_set in (self._round_verified_slots, self._round_stripped_slots, self._round_full_equip_slots):
+                                has_s, has_d = (src_sl in _s_set), (dst_sl in _s_set)
+                                _s_set.discard(src_sl)
+                                _s_set.discard(dst_sl)
+                                if has_s:
+                                    _s_set.add(dst_sl)
+                                if is_swap_rp and has_d:
+                                    _s_set.add(src_sl)
+                            b_s = self._slot_soul_bounces.pop(src_sl, 0)
+                            b_d = self._slot_soul_bounces.pop(dst_sl, 0)
+                            if b_s:
+                                self._slot_soul_bounces[dst_sl] = b_s
+                            if is_swap_rp and b_d:
+                                self._slot_soul_bounces[src_sl] = b_d
+                            self._round_repos_done += 1
+                            self._log_event(
+                                game_id,
+                                "row_repositioned",
+                                round=brain.round_no,
+                                unit=src_rom,
+                                src=src_sl,
+                                dst=dst_sl,
+                                is_swap=is_swap_rp,
+                            )
+                        else:
+                            self._log_event(
+                                game_id,
+                                "row_reposition_bounced",
+                                round=brain.round_no,
+                                unit=src_rom,
+                                src=src_sl,
+                                dst=dst_sl,
+                                is_swap=is_swap_rp,
+                            )
+                            break
+
+            # 2d. Prep-phase Soul Strip ('➖' unequip, Step C only): reclaim souls off 1-cost/worker/P2 fillers
+            #     (and mismatched attack souls off 2-cost P1 tanks like 狂骨 on 雪女!) so Step 3 transfers them
+            #     onto 4/5-cost carries & 3* cores (equip works even after combat starts, so strip_min_rem=3!).
+            strip_max_hand = 7
+            strip_min_rem = 3
+            strip_cap = 2
+            if not pre_shop and not is_boss_tilted and len(hand_cards) <= strip_max_hand:
                 strip_slots = [
                     sl for sl in brain.plan_soul_strips(observed_stars=obs.board_stars)
                     if sl not in self._round_stripped_slots
@@ -1439,12 +1661,14 @@ class LiveChessRunner:
                                 brain.board[sl].romaji = unit_rom_sp
                                 brain.board[sl].is_worker = not brain.is_lineup_unit(unit_rom_sp)
                         else:
+                            u_sp = UNIT_BY_ROMAJI.get(unit_rom_sp)
+                            allow_dup_sp = not (u_sp is not None and u_sp.cost >= 4 and brain.copies_owned(unit_rom_sp) <= 3)
                             brain.record_deploy(
                                 unit_rom_sp,
                                 sl,
                                 is_worker=not brain.is_lineup_unit(unit_rom_sp),
                                 star=obs.board_stars.get(sl, 1),
-                                allow_duplicate=True,
+                                allow_duplicate=allow_dup_sp,
                             )
                     sp_u = UNIT_BY_ROMAJI.get(unit_rom_sp) if unit_rom_sp else None
                     sp_plan = brain.playbook.unit_map.get(unit_rom_sp) if unit_rom_sp else None
@@ -1457,8 +1681,29 @@ class LiveChessRunner:
                         unit=(unit_rom_sp or (brain.board[sl].romaji if sl in brain.board else None)),
                         items=[{"kind": it["kind"], "name": it["name"], "minus_xy": list(it["minus_xy"])} for it in sp_items],
                     )
-                    # Only strip non-emblem souls off verified low-value donors (never strip a carry or bond emblem!)
-                    strip_targets = [] if is_protected_carry else [it for it in sp_items if it["kind"] == "soul"]
+                    # Only strip non-emblem souls off verified low-value donors (never strip a carry or bond emblem!).
+                    # For a 2-cost P1 tank/support (e.g. 雪女 holding 狂骨+蚌精), strip ONLY mismatched attack souls first
+                    # so good tank souls stay on our frontline unless a 4/5-cost P1 carry still sits at 0 souls!
+                    if is_protected_carry:
+                        strip_targets = []
+                    else:
+                        all_souls_sp = [it for it in sp_items if it["kind"] == "soul"]
+                        is_p1_cost2_tank = bool(
+                            sp_plan is not None
+                            and sp_plan.priority == 1
+                            and sp_u is not None
+                            and sp_u.cost == 2
+                            and sp_u.role in ("front_tank", "fire_support", "shield_support")
+                        )
+                        if is_p1_cost2_tank:
+                            atk_souls_sp = [
+                                it for it in all_souls_sp
+                                if SOUL_BY_ROMAJI.get(it["name"]) is not None
+                                and SOUL_BY_ROMAJI[it["name"]].category == "attack"
+                            ]
+                            strip_targets = atk_souls_sp if atk_souls_sp else all_souls_sp
+                        else:
+                            strip_targets = all_souls_sp
                     stripped_any = False
                     for it in reversed(strip_targets):
                         mx, my = it["minus_xy"]
@@ -1487,30 +1732,32 @@ class LiveChessRunner:
                         self._round_stripped_donors.add(sl)
 
             # 3. VERIFIED Equip ALL souls, emblems & protect cards!
-            # CRITICAL: Re-scan hand with scan_badges=True before Step 3 because Step 2a/2b/2c
-            # used scan_badges=False (which would otherwise hide emblems like 冥府纹章 from Step 3!).
-            rgb_pre_eq = self.device.screenshot()
-            hand_cards = self.vision.scan_hand(rgb_pre_eq, scan_badges=True)
-            brain.sync_hand(hand_cards)
-            if not obs.board_stars:
-                obs.board_stars = self.vision.read_board_stars(rgb_pre_eq)
+            # In Step A (pre_shop=True): ONLY equip up to 2 souls/emblems when bench is tight (>=7 cards) to free
+            # bench space for Step B without selling; otherwise defer ALL equips to Step C (saves 4-8s in Step A)!
+            run_step3 = (not pre_shop) or (len(hand_cards) >= 7)
+            rgb_after = rgb
+            if run_step3:
+                rgb_pre_eq = self.device.screenshot()
+                rgb_after = rgb_pre_eq
+                hand_cards = self.vision.scan_hand(rgb_pre_eq, scan_badges=True)
+                brain.sync_hand(hand_cards)
+                if not obs.board_stars:
+                    obs.board_stars = self.vision.read_board_stars(rgb_pre_eq)
 
-            # Step A (pre_shop=True) caps equip ops & enforces a prep-timer reserve when holding >=16g
-            # so Step B NEVER runs out of time and dies with unspent gold (Step C finishes remaining equips!).
-            max_eq_ops = 6 if (pre_shop and brain.gold >= 16) else 16
+            max_eq_ops = 0 if not run_step3 else (min(2, max(0, len(hand_cards) - 6)) if pre_shop else 16)
             boss_bounces = 0
             for eq_idx in range(max_eq_ops):
+                if pre_shop and len(hand_cards) <= 6:
+                    break
                 has_primary_emblem_now = any(
                     c.kind == "emblem" and extract_bond_from_badge(c.name) == brain.playbook.primary_bond
                     for c in hand_cards
                 )
-                if pre_shop and brain.gold >= 16 and eq_idx >= 1:
+                if pre_shop:
                     _, mode_eq, rem_eq = self.vision.read_round_mode_time(rgb_pre_eq if eq_idx == 0 else rgb_after)
                     if mode_eq is not None and mode_eq != "备":
                         break
-                    # Never abort a primary-bond emblem after 1 bounce (e.g. 8 平安京 emblem!) unless <8s left!
-                    min_rem_eq = 8 if has_primary_emblem_now else (10 if eq_idx < 3 else 14)
-                    if rem_eq is not None and rem_eq <= min_rem_eq:
+                    if rem_eq is not None and rem_eq <= 14:
                         break
                 merged_excl = {k: (v | self._round_full_equip_slots) for k, v in self._round_bounced_equips.items()}
                 # Exclude known 2/2 full slots (and same-round stripped low-cost donors for souls!)
@@ -1522,6 +1769,8 @@ class LiveChessRunner:
                 equips = brain.plan_soul_equips(
                     hand_cards, observed_stars=obs.board_stars, excluded_slots=merged_excl
                 )
+                if pre_shop:
+                    equips = [(c, s) for c, s in equips if c.kind != "protect"]
                 if not equips:
                     break
                 card, slot = equips[0]
@@ -1546,6 +1795,53 @@ class LiveChessRunner:
                 # Apply verified OAS SOUL_ODD_SET_Y_OFFSET (-5px for front-row odd slots) + OAS-grade 0.44s drag
                 # Settled after_s=0.28s prevents false bounces AND lets hand finish re-centering before Step 4!
                 tx, ty = SET_POSITIONS[slot]
+                # PRE-EQUIP IDENTITY VERIFY (fixes 9a39c0 equipping 破势+狂骨 onto 薰 misguessed as 蟹姬!):
+                # Before dropping ANY attack soul onto an unverified auto-deployed or untracked slot during prep,
+                # tap specifics once (0.26s) to verify true unit identity so supports/tanks NEVER receive 破势/狂骨!
+                sdef_eq = SOUL_BY_ROMAJI.get(card.name) if card.kind == "soul" else None
+                if (
+                    sdef_eq is not None
+                    and sdef_eq.category == "attack"
+                    and allow_deploy
+                    and not is_boss_tilted
+                    and slot not in self._round_verified_slots
+                    and (slot in self._unverified_auto_slots or slot not in brain.board)
+                ):
+                    _, mode_ev, rem_ev = self.vision.read_round_mode_time(self.device.screenshot())
+                    if (mode_ev is None or mode_ev == "备") and (rem_ev is None or rem_ev >= 4):
+                        self._round_verified_slots.add(slot)
+                        self._unverified_auto_slots.discard(slot)
+                        self.device.tap(tx, max(120, ty - 15), after_s=0.26)
+                        rgb_ev = self.device.screenshot()
+                        rgb_after = rgb_ev
+                        if self.vision.is_specifics_open(rgb_ev):
+                            u_rom_ev, sp_items_ev = self.vision.read_specifics_souls(rgb_ev)
+                            self.device.tap(*CLOSE_SPECIFICS_XY, after_s=0.14)
+                            rem_ev_names = [it["name"] for it in sp_items_ev]
+                            brain.slot_souls[slot] = rem_ev_names
+                            prev_ev = brain.board[slot].romaji if slot in brain.board else None
+                            if u_rom_ev:
+                                if slot in brain.board:
+                                    brain.board[slot].romaji = u_rom_ev
+                                    brain.board[slot].is_worker = not brain.is_lineup_unit(u_rom_ev)
+                                    brain.board[slot].souls = list(rem_ev_names)
+                                else:
+                                    u_ev_d = UNIT_BY_ROMAJI.get(u_rom_ev)
+                                    allow_dup_ev = not (u_ev_d is not None and u_ev_d.cost >= 4 and brain.copies_owned(u_rom_ev) <= 3)
+                                    brain.record_deploy(
+                                        u_rom_ev,
+                                        slot,
+                                        is_worker=not brain.is_lineup_unit(u_rom_ev),
+                                        star=obs.board_stars.get(slot, 1),
+                                        allow_duplicate=allow_dup_ev,
+                                    )
+                                    brain.board[slot].souls = list(rem_ev_names)
+                                if u_rom_ev != prev_ev:
+                                    self._log_event(
+                                        game_id, "equip_target_reverified", round=brain.round_no,
+                                        slot=slot, stale=prev_ev, actual=u_rom_ev, soul=card.name,
+                                    )
+                                    continue
                 drop_xy = (tx, ty - 5 if slot % 2 == 1 else ty)
                 self.device.press_and_drag(card.xy, drop_xy, hold_s=0.22, drag_s=0.44, after_s=0.28)
                 rgb_after = self.device.screenshot()
@@ -1623,12 +1919,20 @@ class LiveChessRunner:
                 brain.sync_hand(hand_cards)
 
         # 4. Bench cleanup (4-layer verified upward-arc sell; NEVER drags souls, emblems, or sliding hand cards!)
-        # In pre_shop with >=24g and plenty of bench space (<6 cards), defer non-urgent sells to Step C so
-        # Step B immediately gets full prep time to roll & level (prevents 74cbf7 R19 67g roll slipping into combat)!
+        # In pre_shop (Step A): ONLY sell at most 2 expendable cards when bench is tight (>=7 cards) to drop <=6
+        # so Step B opens the shop immediately with 18-23s left; full cleanup runs in Step C after rolling!
         failed_sells: Counter[str] = Counter()
-        skip_pre_shop_sells = bool(pre_shop and brain.gold >= 24 and len(hand_cards) < 6)
-        max_sell_ops = 0 if skip_pre_shop_sells else (10 if len(hand_cards) >= 10 else 6)
+        if pre_shop:
+            max_sell_ops = (4 if len(hand_cards) >= 9 else 2) if len(hand_cards) >= 7 else 0
+        else:
+            max_sell_ops = 10 if len(hand_cards) >= 10 else 6
         for _ in range(max_sell_ops):
+            if pre_shop and len(hand_cards) <= 6:
+                break
+            if pre_shop:
+                _, mode_sl, rem_sl = self.vision.read_round_mode_time(self.device.screenshot())
+                if (mode_sl is not None and mode_sl != "备") or (rem_sl is not None and rem_sl <= 13):
+                    break
             sells = [c for c in brain.plan_bench_sells(hand_cards, urgent=len(hand_cards) >= 7) if failed_sells[c.name] < 2]
             if not sells:
                 break
@@ -1647,8 +1951,8 @@ class LiveChessRunner:
                 if g_now is not None and brain.gold <= g_now <= brain.gold + 15:
                     brain.gold = g_now
 
-        # 5. 卡利息卖卡: if gold is 1-3 short of 10g interest tier (e.g. 19/29/39/49), sell expendable bench card!
-        for _ in range(2):
+        # 5. 卡利息卖卡 (Step C only — uses ACTUAL final post-shop gold instead of selling before Step B!)
+        for _ in range(0 if pre_shop else 2):
             int_sells = [c for c in brain.plan_interest_sells(hand_cards) if failed_sells[c.name] < 2]
             if not int_sells:
                 break
@@ -1938,9 +2242,18 @@ class LiveChessRunner:
                 # Auto-recover up to TWICE per prep round if enough time remains: equip/deploy/sell to free space!
                 if phase_mode == "备" and self._round_bench_recoveries < 2 and (rem is None or rem >= 8):
                     self._round_bench_recoveries += 1
-                    cleaned_hand = self._do_board_management(game_id, brain, allow_deploy=True, read_bonds=False)
+                    cleaned_hand = self._do_board_management(game_id, brain, allow_deploy=True, read_bonds=False, pre_shop=True)
                     hand_size_est = len(cleaned_hand)
                     if len(cleaned_hand) < 8 and self.ensure_shop_state(want_open=True):
+                        last_attempted_buys = set()
+                        continue
+                    # Even if bench stayed 8/8 (all protected pairs/cores), reopen shop when merge-rolling
+                    # so hand_size_est=8 filters non-merges while Step B finishes rolling for 2*/3* upgrades!
+                    if (
+                        (brain.hp <= 36 or brain.round_no >= 17 or brain.gold >= 30)
+                        and brain.near_upgrade_units()
+                        and self.ensure_shop_state(want_open=True)
+                    ):
                         last_attempted_buys = set()
                         continue
                 break
@@ -2126,23 +2439,45 @@ class LiveChessRunner:
             # STEP 4: Free/Paid Refresh (ONLY AFTER leveling up and buying everything wanted in current shop!)
             econ = brain.decide_economy_action(free_refresh=free_ref)
             if econ in ("free_refresh", "refresh"):
+                # Reserve real prep time for Step C (deploy/swap newly rolled 2*/5-cost carries & strip/equip souls!):
+                # Normally stop R12+ rolls at rem<=10 (gives 100% swap & strip success!), EXCEPT during critical-HP
+                # big rolldowns (hp<=26, gold>=24 -> rem<=6, fixes 8f5e17 dying with 54g!) or huge R17+ Lv8 banks (rem<=8)!
+                if phase_mode == "备" and rem is not None:
+                    if brain.round_no >= 12:
+                        if brain.hp <= 26 and brain.gold >= 24:
+                            stop_roll_rem = 6
+                        elif brain.level >= 8 and brain.round_no >= 17 and brain.gold >= 34:
+                            stop_roll_rem = 8
+                        else:
+                            stop_roll_rem = 10
+                    else:
+                        stop_roll_rem = 7 if econ == "refresh" else 6
+                    if rem <= stop_roll_rem:
+                        break
                 # NEVER pay 2g to roll past core cards when estimated hand is full (>= 8)!
                 # First try clearing/deploying/equipping bench space during prep; if still >= 8, stop rolling!
                 if econ == "refresh" and hand_size_est >= 8:
+                    recovered_closed = False
                     if phase_mode == "备" and self._round_bench_recoveries < 2 and (rem is None or rem >= 8):
                         self._round_bench_recoveries += 1
-                        cleaned_hand = self._do_board_management(game_id, brain, allow_deploy=True, read_bonds=False)
+                        cleaned_hand = self._do_board_management(game_id, brain, allow_deploy=True, read_bonds=False, pre_shop=True)
+                        recovered_closed = True
                         hand_size_est = len(cleaned_hand)
                         if len(cleaned_hand) < 8 and self.ensure_shop_state(want_open=True):
                             continue
-                    # Even at 8/8 full bench, during desperate endgame/survival (hp <= 22 or R >= 24) with
-                    # 1-away merges waiting, KEEP ROLLING for instant 2*/3* merges (merges shrink bench instead of overflowing)!
+                    # Even at 8/8 full bench, whenever 1-away merges (2*/3*) are waiting in mid/late game or survival,
+                    # KEEP ROLLING because buying the merging card succeeds at 8/8 and SHRINKS bench by 1-2 slots!
+                    # (Fixes acc83d freezing 39g/48g at R22-R23 HP=26 with 8/9 花鸟卷 + 2/3 妖刀姬 + 2/3 青行灯!)
                     can_merge_roll = bool(
-                        (brain.hp <= 22 or brain.round_no >= 24)
+                        (brain.hp <= 36 or brain.round_no >= 17 or brain.gold >= 30)
                         and brain.near_upgrade_units()
                     )
                     if not can_merge_roll:
                         self._log_event(game_id, "shop_bench_full_no_roll", round=brain.round_no, gold=brain.gold)
+                        break
+                    # CRITICAL: _do_board_management closed the shop! Reopen BEFORE tapping REFRESH_XY
+                    # (fixes da81fa R19-21 41g/39g/27g, 5f1a78 R22 19g & 5004af R22-23 23g/9g silent prep aborts!).
+                    if recovered_closed and not self.ensure_shop_state(want_open=True):
                         break
                 # Wait 0.65s after refresh tap so all 5 shop cards 100% finish flip animation before scanning!
                 self._log_event(
@@ -2224,7 +2559,7 @@ class LiveChessRunner:
                 excl = set(load_ledger().get("lineups_won_first", []))
         else:
             excl = set(load_ledger().get("lineups_won_first", []))
-        recent_cnts = load_recent_lineup_counts(window=12) if self.target_top2 else None
+        recent_cnts = load_recent_lineup_counts(window=12)
         brain.playbook = choose_opening_playbook(owned, affordable, exclude_lineups=excl, recent_counts=recent_cnts)
         lineup = brain.playbook.key
         self._log_event(game_id, "lineup_selected", lineup=lineup, round=brain.round_no,
@@ -2253,6 +2588,7 @@ class LiveChessRunner:
         self._round_state_no = -1
         self._round_touched_slots = set()
         self._round_swaps_done = 0
+        self._round_repos_done = 0
         self._round_recalls_done = 0
         self._round_board_pop_full = False
         self._round_bench_recoveries = 0
@@ -2260,6 +2596,7 @@ class LiveChessRunner:
         self._round_stripped_slots = set()
         self._round_stripped_donors = set()
         self._round_verified_slots = set()
+        self._unverified_auto_slots = set()
         self._slot_soul_bounces.clear()
         self._saved_specifics_shot = False
         self._saved_hyakki_shot = False
@@ -2494,18 +2831,18 @@ class LiveChessRunner:
                         # Skip heavy read_left_bonds & cap equip ops in Step A so Step B has maximum prep time to level/roll!
                         hand = self._do_board_management(game_id, brain, allow_deploy=True, read_bonds=False, pre_shop=True)
                         # Step B: Open shop -> buy + dynamic economy (level / refresh / ALL-IN)
+                        # Reserve >=7s at R12+ so Step C swaps/strips finish before combat '战' starts
+                        # (relax to 5s during critical-HP big rolldowns so we never die holding 50g!).
                         bought_or_rolled = self._do_shop_and_economy(
-                            game_id, brain, phase_mode="备", min_rem_s=4, hand_size_est=len(hand)
+                            game_id,
+                            brain,
+                            phase_mode="备",
+                            min_rem_s=(5 if (cur_r >= 12 and brain.hp <= 26 and brain.gold >= 24) else (7 if cur_r >= 12 else 4)),
+                            hand_size_est=len(hand),
                         )
-                        # Step C: Final deploy, worker swap, soul equip & bench cleanup before combat!
-                        if bought_or_rolled > 0 or len(brain.board) < brain.level:
-                            self._do_board_management(game_id, brain, allow_deploy=True, read_bonds=True)
-                        else:
-                            self.ensure_shop_state(want_open=False)
-                            rgb_fin = self.device.screenshot()
-                            lb = self.vision.read_left_bonds(rgb_fin)
-                            if lb:
-                                brain.update_observed_bonds(lb)
+                        # Step C: ALWAYS run final deploy, worker swap, soul strip/equip & interest sells before combat!
+                        # (Step A is now ultra-fast bench-prep only, so Step C executes swaps/equips on the final post-roll board.)
+                        self._do_board_management(game_id, brain, allow_deploy=True, read_bonds=True)
                         s = brain.board_strength_summary()
                         bonds_str = " ".join(
                             f"{b}={c}" for b, c in sorted(brain.active_bond_counts().items(), key=lambda x: -x[1])[:4]
@@ -2552,7 +2889,11 @@ class LiveChessRunner:
                     boxes = self.vision.ocr_boxes(rgb, (160, 350, 960, 360), min_score=0.65)
                     joined = "".join(t for t, _, _ in boxes)
                     in_courtyard = any(k in joined for k in ("探索", "召唤", "阴阳寮", "花合战", "式神录"))
-                    if not in_courtyard and any(
+                    if "进入游戏" in joined:
+                        print("[chess_pro] Title screen ('进入游戏') detected -> tapping to enter courtyard!")
+                        self.device.tap(640, 595, after_s=6.0)
+                        idle_unknowns = 0
+                    elif not in_courtyard and any(
                         k in joined
                         for k in (
                             "初心", "初段", "通艺", "卓绝", "名士", "大名士", "无双",
@@ -2561,6 +2902,33 @@ class LiveChessRunner:
                         )
                     ):
                         self.device.tap(640, 500, after_s=1.0)
+                    elif idle_unknowns >= 18 and idle_unknowns % 12 == 0:
+                        # Self-healing crash recovery strictly on tomoe1 (127.0.0.1:16384): if Onmyoji crashed back to
+                        # Android launcher, automatically relaunch it so training never stalls on desktop!
+                        try:
+                            import subprocess
+                            adb_exe = Path(r"D:\MuMuPlayer\nx_main\adb.exe")
+                            if adb_exe.is_file():
+                                chk = subprocess.run(
+                                    [str(adb_exe), "-s", ALLOWED_SERIAL, "shell", "dumpsys", "window"],
+                                    capture_output=True, text=True, timeout=8,
+                                )
+                                win_out = chk.stdout or ""
+                                fg_lines = [ln for ln in win_out.splitlines() if "mCurrentFocus" in ln or "mFocusedApp" in ln]
+                                if fg_lines and not any("onmyoji" in ln.lower() for ln in fg_lines):
+                                    print("[chess_pro] Onmyoji not in foreground on tomoe1 -> auto-relaunching client!")
+                                    subprocess.run(
+                                        [
+                                            str(adb_exe), "-s", ALLOWED_SERIAL, "shell", "monkey",
+                                            "-p", "com.netease.onmyoji.wyzymnqsd_cps",
+                                            "-c", "android.intent.category.LAUNCHER", "1",
+                                        ],
+                                        capture_output=True, text=True, timeout=10,
+                                    )
+                                    time.sleep(12.0)
+                                    idle_unknowns = 0
+                        except Exception:
+                            pass
             time.sleep(0.5)
 
         duration_s = round(time.monotonic() - t0, 1)
@@ -2670,6 +3038,11 @@ def main(argv: Optional[list[str]] = None) -> int:
         help="In --lineup auto mode, dynamically focus ONLY on lineups that have not yet achieved <= 2nd place",
     )
     parser.add_argument(
+        "--target-1st",
+        action="store_true",
+        help="Auto-exit once the selected lineup (or all 10 lineups in --lineup auto mode) achieves 1st place",
+    )
+    parser.add_argument(
         "--policy-mode",
         type=str,
         default="hybrid",
@@ -2731,7 +3104,24 @@ def main(argv: Optional[list[str]] = None) -> int:
 
             key = args.lineup or "arakawa"
             for i in range(args.games):
-                runner.play_single_game(key, use_recommended_badge=args.use_rec_badge, policy_mode=args.policy_mode)
+                rec = runner.play_single_game(key, use_recommended_badge=args.use_rec_badge, policy_mode=args.policy_mode)
+                if args.target_1st and rec.get("rank") == 1:
+                    if key != AUTO_LINEUP:
+                        print(f"[chess_pro] 1ST PLACE CLEARED for {key}! rank=1")
+                        break
+                    if len(load_ledger().get("lineups_won_first", [])) >= len(PLAYBOOKS):
+                        print("[chess_pro] ALL 10/10 LINEUPS ACHIEVED 1ST PLACE!")
+                        break
+                if args.target_top2 and rec.get("rank") in (1, 2):
+                    if key != AUTO_LINEUP:
+                        print(f"[chess_pro] TOP-2 CLEARED for {key}! rank={rec.get('rank')}")
+                        break
+                    if all(
+                        (load_ledger().get("by_lineup", {}).get(k, {}).get("best_rank") or 99) <= 2
+                        for k in PLAYBOOKS
+                    ):
+                        print("[chess_pro] ALL 10/10 LINEUPS ACHIEVED TOP-2!")
+                        break
                 if i + 1 < args.games:
                     time.sleep(2.0)
         return 0

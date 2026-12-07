@@ -657,8 +657,8 @@ class ChessVision:
         # or Slot 2 (x0 >= 1090) by its LEFT edge x0 — immune to translucent right-sidebar player names
         # (e.g. '木魅没熟的西生的') stretching x1 rightward and offsetting the red '➖' button!
         slot_anchors = (
-            ((1046, 418, 38, 36), (1064, 436), (1030, 495)),
-            ((1164, 418, 38, 36), (1182, 436), (1148, 495)),
+            ((1048, 429, 34, 28), (1064, 440), (1030, 495)),
+            ((1166, 429, 34, 28), (1182, 440), (1148, 495)),
         )
         boxes = self.ocr_boxes(rgb, (935, 478, 305, 62), min_score=0.45)
         items_by_slot: dict[int, dict] = {}

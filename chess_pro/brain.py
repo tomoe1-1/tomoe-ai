@@ -674,7 +674,8 @@ class ChessBrain:
             return 6
 
         if arch == "reroll7":
-            # Push 7 cleanly by R11-12, roll for 3* 2/3-cost cores (e.g. 以伞为剑 姑获鸟), then push 8->9!
+            # Push 7 cleanly by R11-12, slow-roll for 3* 2/3-cost cores (e.g. 以伞为剑 姑获鸟/花鸟卷) through R18,
+            # then immediately transition Lv8 -> Lv9 instead of getting stuck between Lv7 and Lv8 (fixes b43cc4)!
             n3 = sum(1 for u in self.board.values() if u.star >= 3)
             if r <= 4:
                 return 3
@@ -686,9 +687,9 @@ class ChessBrain:
                 return 6
             if r <= 14:
                 return 7
-            if n3 >= 2 or r >= 20:
+            if n3 >= 2 or (n3 >= 1 and r >= 21) or r >= 23:
                 return 9
-            if n3 >= 1 or r >= 15:
+            if n3 >= 1 or r >= 19 or (r >= 17 and self.hp <= 36):
                 return 8
             return 7
 
@@ -790,7 +791,10 @@ class ChessBrain:
                     and hp >= 42
                     and (
                         (s["n_2star"] >= 4 and s["primary_bond_count"] >= min(5, prim_target))
-                        or s["n_2star"] >= 5
+                        or (
+                            s["n_2star"] >= 5
+                            and (prim_target < 6 or self.playbook.key == "liudao" or s["primary_bond_count"] >= 4)
+                        )
                         or s["n_3star"] >= 1
                     )
                 )
@@ -921,9 +925,11 @@ class ChessBrain:
             and self.hp > 48
             and self.round_no <= 18
             and self.gold < self.max_interest_gold + 2
+            and rule_act != "level_up"
+            and not (rule_act == "refresh" and self.level >= 8 and self.gold_reserve() <= 30)
         ):
-            # Never override with 'stop' when holding excess zero-interest gold (>= 52g)
-            # or during R19+ Lv8/Lv9 stabilization!
+            # Never override rule_act=='level_up' (preserves anti-Lv3-trap & 1-click exact finish!),
+            # excess zero-interest gold (>= 52g), Lv8 transition rolldown (reserve <= 30g), or R19+ Lv8/Lv9!
             return "stop"
         return rule_act
 
@@ -946,10 +952,12 @@ class ChessBrain:
         # 1. Fast-8 / Fast-9 S4 spike: keep STRICT 50g through R16 when healthy (hp > 42);
         #    at R17+ allow clean exact Lv8 finish down to 30g (or 20g when low HP <= 38)!
         #    Never suicide Lv7->Lv8 at R16 with <=1x 2* leaving <16g to roll (87b655 R16 0x2* -> 5g!).
-        if self.effective_archetype() in ("fast8", "fast9") and lv == 7:
+        if (self.effective_archetype() in ("fast8", "fast9") or (self.effective_archetype() == "reroll7" and target_lv >= 8)) and lv == 7:
             min_lv8_roll = 16 if (r <= 16 and summary["n_2star"] <= 1) else 0
             if self.hp <= 38 and r >= 16 and g - gold_to_level >= max(16, min_lv8_roll):
                 return max(min_lv8_roll, min(reserve, 20))
+            if self.playbook.key == "hanshuang" and r >= 17 and g - gold_to_level >= 20:
+                return min(reserve, 20)
             if r >= 17 and g - gold_to_level >= 30:
                 return min(reserve, 30)
             if r >= 18:
@@ -981,8 +989,8 @@ class ChessBrain:
         if r >= 19 and lv < 8:
             return min(reserve, 30)
         # 4. Anti-Lv3-trap emergency tempo (R08-R09): ONLY when stuck at Lv3 at R08-R09 AND either
-        #    keeping >=40g (1 click to Lv4) or bleeding hard (hp<=68, keeping >=30g) — preserves 50g interest!
-        if 8 <= r <= 9 and lv == 3 and lv < target_lv and gold_to_level <= 8:
+        #    keeping >=40g or bleeding hard (hp<=68, keeping >=30g) — clicks<=3 covers 0/10 EXP on boss R09!
+        if 8 <= r <= 9 and lv == 3 and lv < target_lv and clicks_to_level <= 3:
             if g - gold_to_level >= 40:
                 return min(reserve, 40)
             if self.hp <= 68 and g - gold_to_level >= 30:
@@ -997,6 +1005,16 @@ class ChessBrain:
             and g - gold_to_level >= max(40, cap_gold - 10)
         ):
             return min(reserve, max(40, cap_gold - 10))
+        # 6. 1-click exact midgame level finish (R10-R16): never stop 1 click (3g) short of Lv6/Lv7 at 50-51g
+        #    and lose -12 HP playing 5v6 (fb7f14/8df9d2/784869 R11!); verified +5% Top-4 & +5% Focus Top-2!
+        if (
+            10 <= r <= 16
+            and clicks_to_level == 1
+            and lv < target_lv
+            and lv < self.playbook.final_level
+            and g - exp_cost >= 47
+        ):
+            return min(reserve, 47)
         return reserve
 
     def _decide_economy_rule(self, free_refresh: int = 0) -> str:
@@ -1274,7 +1292,7 @@ class ChessBrain:
             plan is not None
             and not plan.chase_3star
             and u is not None
-            and u.cost <= 2
+            and (u.cost <= 2 or plan.priority >= 2)
             and (confirmed_2star_on_board_now or (self.star_by_unit.get(rom, 0) >= 2 and not confirmed_1star_only_on_board))
             and copies < 7
         )
@@ -1351,8 +1369,8 @@ class ChessBrain:
                     )
                 )
             )
-            # At Lv8+ with a tight bench (>=6 cards), don't buy brand-new copies of 1-3 cost P2 fillers
-            # (e.g. shiki/miketsu/omoikane in liudao when bench is clogged holding 4/5-cost P1 carries!).
+            # At Lv8+, NEVER buy brand-new 1-3 cost P3 fillers (fixes 33ad04 R28 buying 2* umi_no_Chou at Lv9!),
+            # and with a tight bench (>=6 cards), also skip brand-new 1-3 cost P2 fillers (e.g. shiki/miketsu)!
             if (
                 not is_non_prim_p2_filler
                 and u is not None
@@ -1361,7 +1379,7 @@ class ChessBrain:
                 and copies == 0
                 and not crosses_major_syn
                 and self.level >= 8
-                and hand_n_now >= 6
+                and (hand_n_now >= 6 or plan.priority >= 3)
             ):
                 is_non_prim_p2_filler = True
             # Huge urgency when this missing primary-bond unit completes the 6-piece (or 5-piece 七角山) breakpoint!
@@ -1381,6 +1399,7 @@ class ChessBrain:
                 and (
                     self.playbook.primary_bond in u.bonds
                     or self.playbook.primary_bond == "六道"
+                    or self.playbook.key == "liudao"
                     or plan.chase_3star
                 )
                 and (self.level >= 8 or self.round_no >= 18 or copies >= 4)
@@ -1827,6 +1846,42 @@ class ChessBrain:
         if not needy_slots:
             return []
         obs = observed_stars or {}
+        has_needy_high_p1 = any(
+            ns in self.board
+            and UNIT_BY_ROMAJI.get(self.board[ns].romaji) is not None
+            and UNIT_BY_ROMAJI[self.board[ns].romaji].cost >= 4
+            and self.board[ns].romaji in self.playbook.unit_map
+            and self.playbook.unit_map[self.board[ns].romaji].priority == 1
+            for ns in needy_slots
+        )
+        has_needy_high_dps = any(
+            ns in self.board
+            and UNIT_BY_ROMAJI.get(self.board[ns].romaji) is not None
+            and UNIT_BY_ROMAJI[self.board[ns].romaji].cost >= 4
+            and UNIT_BY_ROMAJI[self.board[ns].romaji].role == "main_dps"
+            and self.board[ns].romaji in self.playbook.unit_map
+            and self.playbook.unit_map[self.board[ns].romaji].priority == 1
+            for ns in needy_slots
+        )
+        has_needy_dps = any(
+            ns in self.board
+            and UNIT_BY_ROMAJI.get(self.board[ns].romaji) is not None
+            and UNIT_BY_ROMAJI[self.board[ns].romaji].role in ("main_dps", "sub_dps", "front_bruiser")
+            and self.board[ns].romaji in self.playbook.unit_map
+            for ns in needy_slots
+        )
+        has_zero_soul_high_p1 = any(
+            ns in self.board
+            and UNIT_BY_ROMAJI.get(self.board[ns].romaji) is not None
+            and UNIT_BY_ROMAJI[self.board[ns].romaji].cost >= 4
+            and self.board[ns].romaji in self.playbook.unit_map
+            and self.playbook.unit_map[self.board[ns].romaji].priority == 1
+            and not any(
+                not s.startswith("__full_") and "纹章" not in s and "朱印" not in s
+                for s in self.slot_souls.get(ns, self.board[ns].souls)
+            )
+            for ns in needy_slots
+        )
         donors: list[tuple[int, int, int]] = []
         for sl, bu in self.board.items():
             if sl in needy_slots:
@@ -1840,15 +1895,39 @@ class ChessBrain:
             u = UNIT_BY_ROMAJI.get(bu.romaji)
             cost = u.cost if u else 1
             plan = self.playbook.unit_map.get(bu.romaji)
-            # Eligible low-value soul donors: off-lineup workers OR 1-cost non-chase fillers (e.g. 管狐/山童/河童/觉)
+            pref_donor = plan.preferred_souls if plan else (u.preferred_souls if u else ())
+            has_mismatched_attack = bool(
+                u is not None
+                and u.role in ("front_tank", "fire_support", "shield_support")
+                and (has_needy_high_dps or has_needy_dps)
+                and any(
+                    SOUL_BY_ROMAJI.get(s) is not None
+                    and SOUL_BY_ROMAJI[s].category == "attack"
+                    and s not in pref_donor
+                    for s in non_emblem_eq
+                )
+            )
+            # Eligible low-value soul donors: off-lineup workers, 1-cost fillers, 2-cost P2 fillers at Lv7+,
+            # 3-cost P2 non-chase fillers at Lv8+ for 4/5-cost P1 carries, ANY <=3-cost support/tank wearing
+            # a mismatched attack soul (e.g. 破势/狂骨 on 薰/雪女/鲸汐千姬!), OR 2-cost non-chase P1 when a 4/5-cost P1 has 0 souls!
             is_low_donor = (
                 bu.is_worker
                 or plan is None
                 or (cost <= 1 and not plan.chase_3star and bu.star <= 2)
                 or (cost <= 2 and plan.priority >= 2 and not plan.chase_3star and bu.star <= 2 and self.level >= 7)
+                or (cost <= 3 and plan.priority >= 2 and not plan.chase_3star and bu.star <= 2 and self.level >= 8 and has_needy_high_p1)
+                or (cost <= 3 and not plan.chase_3star and bu.star <= 2 and has_mismatched_attack)
+                or (
+                    cost <= 2
+                    and not plan.chase_3star
+                    and bu.star <= 2
+                    and self.level >= 8
+                    and has_zero_soul_high_p1
+                )
             )
             if is_low_donor:
-                donors.append((0 if (bu.is_worker or plan is None) else 1, cost, sl))
+                prio = 0 if (bu.is_worker or plan is None) else (1 if (cost <= 1 or has_mismatched_attack) else 2)
+                donors.append((prio, cost, sl))
         donors.sort()
         return [sl for _, _, sl in donors]
 
@@ -2158,12 +2237,34 @@ class ChessBrain:
             )
             if breaks_primary_tier and cstar < 3:
                 continue
+            # Never swap a unique primary-bond unit off the board for ANOTHER primary-bond unit while still < target_pb
+            # (fixes 33ad04 R25 swapping 雪御前 over 鲸汐千姬 -> keeping 寒霜 stuck at 5/6 instead of hitting 6/6!).
+            if (
+                needs_primary
+                and bu_primary
+                and best_is_primary
+                and not is_dup_on_board
+                and bu.romaji != best_card.name
+                and cstar < 3
+            ):
+                continue
 
             if bu.romaji == best_card.name and bu.star < cstar:
                 replaceable_exact.append((0, -net_syn_delta, 0.0, bu.star, row_pen, bu_cost, bu.slot, False))
             elif is_dup_on_board and bu.romaji != best_card.name:
-                # Duplicate copy on board contributes ZERO bonds -> Tier-0 swap out (keep on bench to merge!)
-                replaceable_exact.append((0, -net_syn_delta, 0.0, bu.star, row_pen, bu_cost, bu.slot, False))
+                # Duplicate copy on board contributes ZERO bonds -> Tier-0 swap out ONLY for the weaker/unequipped copy!
+                # NEVER recall a 2*+ or equipped 4/5-cost primary carry (fixes 0d707d R23 recalling 2* 雪御前+伤魂鸟
+                # off slot 10 because a stale auto_deploy_tracked phantom existed on slot 12!).
+                other_same = [o for o in self.board.values() if o.romaji == bu.romaji and o.slot != bu.slot]
+                max_other_star = max((o.star for o in other_same), default=0)
+                has_items_here = bool(bu.souls or self.slot_souls.get(bu.slot))
+                protect_high_dup = bool(
+                    bu_cost >= 4 and bu_primary and (bu.star >= 2 or has_items_here)
+                )
+                if bu.star <= max_other_star and not protect_high_dup:
+                    replaceable_exact.append(
+                        (0, -net_syn_delta, 10.0 if has_items_here else 0.0, bu.star, row_pen, bu_cost, bu.slot, False)
+                    )
             elif bu.is_worker or bplan is None:
                 # Off-lineup worker: swap out even at 2* if we gain primary-bond / 5-cost power without breaking a 4+ tier!
                 can_drop_worker = (
@@ -2173,9 +2274,9 @@ class ChessBrain:
                     or (cstar >= 2 and best_u is not None and best_u.cost >= 4 and out_loss < 95.0)
                 )
                 if can_drop_worker:
-                    # After R11, ALWAYS recall to bench first (never blind-sell directly from board!)
-                    # so RGB hand scan confirms true unit identity before selling!
-                    direct_sell_ok = self.round_no <= 11 and bu.star <= 2 and out_loss == 0.0
+                    # After R11 (or for any 2* unit!), ALWAYS recall to bench first (never blind-sell a 2* early tank
+                    # like 566e28 R03 2* 山童 / R07 2* 蟹姬!) so RGB hand scan confirms true unit identity before selling!
+                    direct_sell_ok = self.round_no <= 11 and bu.star == 1 and out_loss == 0.0
                     replaceable_exact.append((1, -net_syn_delta, out_loss, bu.star, row_pen, bu_cost, bu.slot, direct_sell_ok))
             elif cstar >= 3 and bu.star < 3:
                 replaceable_exact.append((2 if not bu_primary else 3, -net_syn_delta, out_loss, bu.star, row_pen, bu_cost, bu.slot, False))
@@ -2291,9 +2392,9 @@ class ChessBrain:
                         elif confirmed_2star_on_board and cost <= 2:
                             sells_lineup.append((1, cost, card))
                         elif len(hand_cards) >= 9:
-                            # Even on 9-card chest overflow, put 4/5-cost P1 carries & 2-copy pairs at the very last
-                            # tier (5/6) so 1-3 cost units & P2 fillers ALWAYS sell first (protects 464fec R23 寻香行!).
-                            ov_tier = 6 if is_high_cost_pair else (5 if (cost >= 4 and plan.priority == 1) else (4 if plan.priority == 1 else 2))
+                            # Even on 9-card chest overflow, put 5-cost lineup units, 4-cost P1 carries & 2-copy pairs at
+                            # the very last tiers (5/6) so 1-3 cost fillers sell first (protects 33ad04 R26 大岳丸!).
+                            ov_tier = 6 if is_high_cost_pair else (5 if (cost >= 5 or (cost >= 4 and plan.priority == 1)) else (4 if plan.priority == 1 else 2))
                             sells_lineup.append((ov_tier, cost, card))
                     else:
                         # Identify the top-2 active 3* chases by copy count -> protect them, only trim
@@ -2398,6 +2499,162 @@ class ChessBrain:
                 break
         return []
 
+    # --- Board Row Positioning (Front Odd / Back Even) -----------------------
+
+    def expected_row_for_unit(self, romaji: str) -> Optional[str]:
+        """Return 'front' (odd slots 1,3,5,7,9,11) or 'back' (even slots 2,4,6,8,10,12) for a unit."""
+        plan = self.playbook.unit_map.get(romaji)
+        if plan is not None:
+            return "front" if (plan.position % 2 == 1) else "back"
+        u = UNIT_BY_ROMAJI.get(romaji)
+        if u is None:
+            return None
+        if u.role in ("front_tank", "front_bruiser", "melee_dps"):
+            return "front"
+        if u.role in ("main_dps", "sub_dps", "fire_support", "shield_support"):
+            return "back"
+        return None
+
+    def plan_row_reposition(
+        self,
+        observed_stars: Optional[dict[int, int]] = None,
+        unverified_slots: Optional[set[int]] = None,
+        max_moves: int = 2,
+    ) -> list[tuple[int, int, bool]]:
+        """Plan up to `max_moves` board-to-board drags `(src, dst, is_swap)` to fix front/back row inversions
+        caused by atomic worker swaps or game auto-deploys (e.g., 雪御前/封阳君/蝉冰雪女/雪童子 on odd front slots,
+        or 梦山白藏主/雪女/花鸟卷 on even back slots). Prefers open-slot relocates (100% visually verifiable) first!
+        """
+        if not self.board or not observed_stars or len(observed_stars) < 2:
+            return []
+        unver = unverified_slots or set()
+        occ: set[int] = set(observed_stars.keys()) | set(self.board.keys())
+        virt_board: dict[int, BoardUnit] = dict(self.board)
+        moved_slots: set[int] = set()
+        moves: list[tuple[int, int, bool]] = []
+
+        for _ in range(max_moves):
+            misplaced: list[tuple[tuple, int, BoardUnit, str]] = []
+            for sl, bu in virt_board.items():
+                if sl in moved_slots or sl in unver or sl not in observed_stars:
+                    continue
+                desired = self.expected_row_for_unit(bu.romaji)
+                if desired is None:
+                    continue
+                is_front_now = (sl % 2 == 1)
+                if (desired == "front" and is_front_now) or (desired == "back" and not is_front_now):
+                    continue
+                u = UNIT_BY_ROMAJI.get(bu.romaji)
+                role = u.role if u else ""
+                cost = u.cost if u else 1
+                # Focus on lineup units (and high-value carries/tanks) — never waste prep time moving 1g filler workers
+                if bu.is_worker and cost <= 2 and role not in ("main_dps", "front_tank"):
+                    continue
+                is_carry_front = desired == "back" and role == "main_dps"
+                prio = (
+                    1 if not bu.is_worker else 0,
+                    1 if is_carry_front else 0,
+                    cost * 25 + bu.star * 20 + (30 if role == "main_dps" else 0) + len(bu.souls) * 10,
+                )
+                misplaced.append((prio, sl, bu, desired))
+
+            if not misplaced:
+                break
+            misplaced.sort(key=lambda x: x[0], reverse=True)
+
+            picked_move: Optional[tuple[int, int, bool]] = None
+            for _, src_sl, bu, desired in misplaced:
+                want_even = (desired == "back")
+                open_row = [s for s in range(1, 13) if s not in occ and ((s % 2 == 0) == want_even)]
+                if open_row:
+                    pref = preferred_slot_for_unit(bu.romaji, self.playbook, occ)
+                    if pref is not None and pref not in occ and ((pref % 2 == 0) == want_even):
+                        dst_sl = pref
+                    else:
+                        u = UNIT_BY_ROMAJI.get(bu.romaji)
+                        if want_even:
+                            order = (10, 12, 8, 6, 4, 2) if (u and u.role == "main_dps") else (6, 4, 8, 2, 10, 12)
+                        else:
+                            order = (1, 3, 7, 5, 9, 11)
+                        dst_sl = next((s for s in order if s in open_row), open_row[0])
+                    picked_move = (src_sl, dst_sl, False)
+                    occ.discard(src_sl)
+                    occ.add(dst_sl)
+                    virt_board.pop(src_sl, None)
+                    virt_board[dst_sl] = bu
+                    moved_slots.add(src_sl)
+                    moved_slots.add(dst_sl)
+                    break
+
+                # Target row is 6/6 full -> check for a clean 1-drag mutual swap with a unit on the target row!
+                u_src = UNIT_BY_ROMAJI.get(bu.romaji)
+                src_cost = u_src.cost if u_src else 1
+                src_role = u_src.role if u_src else ""
+                best_partner: Optional[tuple[tuple, int]] = None
+                for p_sl, p_bu in virt_board.items():
+                    if p_sl in moved_slots or p_sl in unver or p_sl not in observed_stars:
+                        continue
+                    if (p_sl % 2 == 0) != want_even:
+                        continue
+                    p_desired = self.expected_row_for_unit(p_bu.romaji)
+                    p_u = UNIT_BY_ROMAJI.get(p_bu.romaji)
+                    p_cost = p_u.cost if p_u else 1
+                    p_role = p_u.role if p_u else ""
+                    if p_desired is not None and p_desired != desired:
+                        # True mutual inversion swap: fixes BOTH units in 1 drag!
+                        cand_key = (2, 1 if not p_bu.is_worker else 0, p_cost * 10 + p_bu.star * 10)
+                    elif want_even and src_role == "main_dps" and src_cost >= 3 and p_role != "main_dps" and (p_bu.is_worker or p_cost < src_cost):
+                        # Protect 3/4/5-cost main DPS carry over cheaper non-DPS unit when back row is 6/6 full
+                        cand_key = (1, 1 if p_bu.is_worker else 0, -p_cost * 10 - p_bu.star * 5)
+                    else:
+                        continue
+                    if best_partner is None or cand_key > best_partner[0]:
+                        best_partner = (cand_key, p_sl)
+
+                if best_partner is not None:
+                    dst_sl = best_partner[1]
+                    picked_move = (src_sl, dst_sl, True)
+                    virt_board[src_sl], virt_board[dst_sl] = virt_board[dst_sl], virt_board[src_sl]
+                    moved_slots.add(src_sl)
+                    moved_slots.add(dst_sl)
+                    break
+
+            if picked_move is None:
+                break
+            moves.append(picked_move)
+
+        return moves
+
+    def apply_row_reposition(self, src_slot: int, dst_slot: int, is_swap: bool) -> None:
+        """Atomically update brain.board & brain.slot_souls after a verified board-to-board reposition drag."""
+        if is_swap:
+            bu_a = self.board.get(src_slot)
+            bu_b = self.board.get(dst_slot)
+            if bu_a is not None:
+                bu_a.slot = dst_slot
+                self.board[dst_slot] = bu_a
+            else:
+                self.board.pop(dst_slot, None)
+            if bu_b is not None:
+                bu_b.slot = src_slot
+                self.board[src_slot] = bu_b
+            else:
+                self.board.pop(src_slot, None)
+            souls_a = self.slot_souls.pop(src_slot, None)
+            souls_b = self.slot_souls.pop(dst_slot, None)
+            if souls_a is not None:
+                self.slot_souls[dst_slot] = souls_a
+            if souls_b is not None:
+                self.slot_souls[src_slot] = souls_b
+        else:
+            bu = self.board.pop(src_slot, None)
+            if bu is not None:
+                bu.slot = dst_slot
+                self.board[dst_slot] = bu
+            souls = self.slot_souls.pop(src_slot, None)
+            if souls is not None:
+                self.slot_souls[dst_slot] = souls
+
     # --- Optimal Soul & Emblem Matching --------------------------------------
 
     def plan_soul_equips(
@@ -2485,23 +2742,42 @@ class ChessBrain:
                 continue
 
             if card.kind == "soul":
+                bench_tight = len(hand_cards) >= 7
                 slot = self._pick_soul_slot(
-                    card.name, virtual_souls, excluded=excl, observed_stars=observed_stars
+                    card.name,
+                    virtual_souls,
+                    excluded=excl,
+                    observed_stars=observed_stars,
+                    bench_tight=bench_tight,
                 )
                 if slot is None and observed_stars and self.round_no >= 7:
-                    # Fallback: never let souls rot idle in hand when untracked units occupy board slots!
+                    # Fallback: equip onto untracked slots, BUT NEVER dump an attack soul (破势/狂骨/网切) onto a
+                    # known fire_support/shield_support/front_tank (e.g. 薰/雪女!) — hold until a DPS arrives unless bench is full!
                     sdef = SOUL_BY_ROMAJI.get(card.name)
-                    want_back = bool(sdef and sdef.category == "attack")
-                    cands = sorted(
-                        (s for s in observed_stars.keys() if s not in excl and len(virtual_souls.get(s, [])) < 2),
-                        key=lambda s: (
-                            0 if ((s % 2 == 0) == want_back) else 1,
-                            -observed_stars[s],
-                            len(virtual_souls.get(s, [])),
-                        ),
-                    )
-                    if cands:
-                        slot = cands[0]
+                    is_atk = bool(sdef and sdef.category == "attack")
+                    if (not is_atk) or bench_tight or self.round_no >= 20:
+                        cands = sorted(
+                            (
+                                s
+                                for s in observed_stars.keys()
+                                if s not in excl
+                                and len(virtual_souls.get(s, [])) < 2
+                                and not (
+                                    is_atk
+                                    and s in self.board
+                                    and UNIT_BY_ROMAJI.get(self.board[s].romaji) is not None
+                                    and UNIT_BY_ROMAJI[self.board[s].romaji].role in ("fire_support", "shield_support", "front_tank")
+                                    and not bench_tight
+                                )
+                            ),
+                            key=lambda s: (
+                                0 if ((s % 2 == 0) == is_atk) else 1,
+                                -observed_stars[s],
+                                len(virtual_souls.get(s, [])),
+                            ),
+                        )
+                        if cands:
+                            slot = cands[0]
                 if slot is not None:
                     virtual_souls.setdefault(slot, []).append(card.name)
                     actions.append((card, slot))
@@ -2516,16 +2792,9 @@ class ChessBrain:
         excl = excluded or set()
         has_flat_obs = bool(observed_stars and len(observed_stars) >= 2)
         pos = self.playbook.hakuzosu_protect_pos
-        if (
-            pos is not None
-            and pos in self.board
-            and pos not in excl
-            and (not has_flat_obs or pos in observed_stars)
-        ):
-            bu_pos = self.board[pos]
-            if not bu_pos.has_protect and bu_pos.romaji != "yume_san_byakuzou":
-                return pos
-        # Fallback 1: protect highest-star eligible main_dps / carry ACTUALLY PRESENT on board!
+        # Score EVERY eligible on-board unit by combat power (cost + star + main_dps + equipped souls),
+        # with a mild tie-breaker for hakuzosu_protect_pos — so 5-cost 2-soul 雪御前 on slot 8 ALWAYS
+        # gets 守护之印 over a 1* 3-cost 鲸汐千姬 that happened to sit on slot 10 (fixes 43107c R22!).
         best_slot, best_sc = None, -1.0
         for slot, bu in self.board.items():
             if slot in excl or bu.has_protect or bu.romaji == "yume_san_byakuzou":
@@ -2533,7 +2802,15 @@ class ChessBrain:
             if has_flat_obs and slot not in observed_stars:
                 continue
             u = UNIT_BY_ROMAJI.get(bu.romaji)
-            sc = bu.star * 20.0 + (30.0 if u and u.role == "main_dps" else 0.0) + (u.cost * 5.0 if u else 0.0)
+            cost = u.cost if u else 1
+            n_souls = len(self.slot_souls.get(slot, bu.souls))
+            sc = (
+                cost * 22.0
+                + bu.star * 24.0
+                + (35.0 if u and u.role == "main_dps" else 0.0)
+                + n_souls * 12.0
+                + (10.0 if (pos is not None and slot == pos) else 0.0)
+            )
             if sc > best_sc:
                 best_sc = sc
                 best_slot = slot
@@ -2613,11 +2890,18 @@ class ChessBrain:
         virtual_souls: dict[int, list[str]],
         excluded: set[int] | None = None,
         observed_stars: Optional[dict[int, int]] = None,
+        bench_tight: bool = False,
     ) -> Optional[int]:
         sdef = SOUL_BY_ROMAJI.get(soul_romaji)
         if sdef is None:
             return None
-        best_slot, best_sc = None, -1.0
+        tank_souls = frozenset({"bangjing", "niepanzhihuo", "beifu", "dizangxiang", "jingji", "qingnvfang"})
+        is_tank_soul = soul_romaji in tank_souls
+        # Combat-power ladder (User Directive: higher-cost & higher-star units hold #1 priority for souls!):
+        # 2* 5g (158) > 2* 4g (126) > 1* 5g (120) > 2* 3g (90) > 1* 4g (88) > 2* 2g (60) > 2* 1g (38)!
+        cost_power_tbl = {1: 0.0, 2: 22.0, 3: 52.0, 4: 88.0, 5: 120.0}
+        star_power_tbl = {1: 0.0, 2: 38.0, 3: 95.0}
+        best_slot, best_sc = None, -1e9
         has_flat_obs = bool(observed_stars and len(observed_stars) >= 2)
         for slot, bu in self.board.items():
             if excluded and slot in excluded:
@@ -2631,38 +2915,60 @@ class ChessBrain:
             u = UNIT_BY_ROMAJI.get(bu.romaji)
             plan = self.playbook.unit_map.get(bu.romaji)
             role = u.role if u else "sub_dps"
+            pref = plan.preferred_souls if plan else (u.preferred_souls if u else ())
+
+            # HARD ROLE-MATCH GUARD (User Directive: NEVER put attack souls like 破势/狂骨 onto 薰/座敷/雪女/鲸汐千姬!):
+            # Hold attack souls cleanly in hand until a real DPS/bruiser is on board (only allow emergency overflow
+            # when bench is >=7 full or R22+ AND heavily penalized so any DPS/bruiser ALWAYS wins!).
+            if (
+                sdef.category == "attack"
+                and role in ("fire_support", "shield_support", "front_tank")
+                and soul_romaji not in pref
+            ):
+                if not bench_tight and self.round_no < 22:
+                    continue
+                sc = float(sdef.role_weights.get(role, 20.0)) - 200.0
+                if sc > best_sc:
+                    best_sc = sc
+                    best_slot = slot
+                continue
+
             sc = float(sdef.role_weights.get(role, 30.0))
 
             # Explicit preferred soul bonus
-            pref = plan.preferred_souls if plan else (u.preferred_souls if u else ())
             if soul_romaji in pref:
-                rank_bonus = 45.0 - pref.index(soul_romaji) * 6.0
-                sc += max(20.0, rank_bonus)
+                rank_bonus = 32.0 - pref.index(soul_romaji) * 5.0
+                sc += max(14.0, rank_bonus)
 
-            # Prioritize CORE DPS (attack souls) & CORE TANK (defense souls), scaled by cost & star!
+            # High-power unit priority: HIGH COST + HIGH STAR + CORE ROLE!
             if bu.is_worker or bu.romaji not in self.playbook.unit_map:
-                sc -= 55.0
+                sc -= 60.0
             cost = u.cost if u else 1
-            sc += bu.star * 14.0 + cost * 6.0
+            sc += cost_power_tbl.get(min(5, max(1, cost)), 120.0)
+            sc += star_power_tbl.get(min(3, max(1, bu.star)), 95.0)
             is_p1_core = plan is not None and plan.priority == 1
             if sdef.category == "attack":
-                if is_p1_core and role == "main_dps":
-                    sc += 36.0 + (12.0 if cost >= 4 else 0.0)
+                if role == "main_dps":
+                    sc += 34.0 + (12.0 if is_p1_core else 0.0)
                 elif role == "front_tank" and soul_romaji not in pref:
-                    sc -= 18.0
-            elif sdef.category == "defense":
-                if is_p1_core and role == "front_tank":
-                    sc += 42.0 + (12.0 if cost >= 3 else 0.0)
+                    sc -= 35.0
+            elif is_tank_soul:
+                if role in ("front_tank", "front_bruiser"):
+                    sc += 34.0 + (10.0 if is_p1_core else 0.0)
+                elif role == "shield_support":
+                    sc += 18.0
                 elif role == "main_dps" and soul_romaji not in pref:
-                    sc -= 24.0
-            if plan is not None and cost >= 5:
-                sc += 28.0 + (14.0 if (role == "main_dps" and sdef.category == "attack") or (role == "front_tank" and sdef.category == "defense") else 0.0)
-            elif plan is not None and cost == 4:
-                sc += 18.0 + (10.0 if (role == "main_dps" and sdef.category == "attack") or (role == "front_tank" and sdef.category == "defense") else 0.0)
-            elif plan is not None and cost <= 1 and not plan.chase_3star and bu.star <= 2 and self.round_no >= 12:
-                sc -= 26.0
+                    sc -= 45.0
+                elif role == "fire_support" and soul_romaji not in pref:
+                    sc -= 28.0
+            else:
+                # Fire / utility souls (招财猫/火灵/狰/钓瓶火/木魅/魍魉之匣)
+                if role in ("fire_support", "shield_support"):
+                    sc += 20.0
+            if plan is not None and cost <= 1 and not plan.chase_3star and bu.star <= 2 and self.round_no >= 11:
+                sc -= 45.0
             if plan and plan.chase_3star:
-                sc += 12.0
+                sc += 10.0
 
             if sc > best_sc:
                 best_sc = sc
@@ -2680,9 +2986,9 @@ class ChessBrain:
                 eq_u = virtual_souls.get(sl, [])
                 if len(eq_u) >= 2 or soul_romaji in eq_u:
                     continue
-                # Score comparable to a tracked 2*/3* lineup unit on the matching row (above 1* workers!)
+                # Score below tracked 4/5-cost carries & 2* 3-cost carries, above 1-cost workers!
                 row_match = (sl % 2 == 0) == want_back
-                u_sc = 62.0 + st * 18.0 + (22.0 if row_match else 0.0) + (8.0 if len(eq_u) == 0 else 0.0)
+                u_sc = 85.0 + st * 22.0 + (20.0 if row_match else 0.0) + (8.0 if len(eq_u) == 0 else 0.0)
                 if u_sc > best_sc:
                     best_sc = u_sc
                     best_slot = sl

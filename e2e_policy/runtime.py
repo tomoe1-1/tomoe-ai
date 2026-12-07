@@ -7,8 +7,10 @@ matching or hand-written teacher_student.py rules run.
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import os
+import random
 import time
 from pathlib import Path
 from typing import Optional
@@ -20,6 +22,8 @@ from . import ACTION_TO_IDX, ACTION_TYPES, MODEL_ROOT, REGISTRY_PATH, task_to_id
 from .dataset import build_step_scalar, preprocess_rgb
 from .model import E2EVisualCfCPolicy
 from .safety import PixelAction, SafetyGuard, SafetyVerdict
+
+_SPATIAL_ACTION_IDS = frozenset(ACTION_TO_IDX[k] for k in ("click", "drag", "swipe"))
 
 
 def resolve_e2e_checkpoint(
@@ -94,6 +98,7 @@ class E2EPolicyRuntime:
             device_str if device_str else ("cuda" if torch.cuda.is_available() else "cpu")
         )
         payload = torch.load(self.checkpoint_path, map_location=self.device, weights_only=False)
+        self.ckpt_id = str(payload.get("ckpt_id") or hashlib.sha1(self.checkpoint_path.read_bytes()).hexdigest()[:8])
         cfg = payload.get("config") or {}
         self.model = E2EVisualCfCPolicy(
             num_tasks=int(cfg.get("num_tasks", 36)),
@@ -118,21 +123,70 @@ class E2EPolicyRuntime:
 
     def reset(self) -> None:
         self._h: Optional[torch.Tensor] = None
+        self._prev_h_snapshot: Optional[torch.Tensor] = None
+        self._prev_state_snapshot: Optional[tuple] = None
         self._step_idx = 0
         self._last_mono: Optional[float] = None
         self._prev_action_idx = len(ACTION_TYPES)
         self._prev_x1 = self._prev_y1 = self._prev_x2 = self._prev_y2 = 0.0
         self._same_streak = 0
         self._last_action: Optional[PixelAction] = None
+        self._outcome_observed = True
         self.safety.reset()
+
+    def _apply_last_outcome(self, changed: Optional[bool]) -> None:
+        if self._outcome_observed or changed is None:
+            return
+        if changed is False and self._prev_action_idx in _SPATIAL_ACTION_IDS:
+            self._same_streak += 1
+        elif changed is True:
+            self._same_streak = 0
+        self._outcome_observed = True
 
     def observe_outcome(self, changed: Optional[bool]) -> None:
         if self._last_action is not None:
             self.safety.observe_outcome(self._last_action, changed)
-            if changed is False:
-                self._same_streak += 1
-            elif changed is True:
-                self._same_streak = 0
+        self._apply_last_outcome(changed)
+
+    def observe_external_action(
+        self,
+        kind: str,
+        x1: float = 0.0,
+        y1: float = 0.0,
+        x2: Optional[float] = None,
+        y2: Optional[float] = None,
+        *,
+        changed: Optional[bool] = None,
+    ) -> None:
+        """Keep recurrent prev-action features synced when DAgger falls back to OAS teacher."""
+        # `changed` here is the outcome of the previous step (if observe_outcome wasn't called yet)
+        self._apply_last_outcome(changed)
+        aid = ACTION_TO_IDX.get(str(kind), len(ACTION_TYPES))
+        self._step_idx += 1
+        self._prev_action_idx = aid
+        self._prev_x1 = float(x1)
+        self._prev_y1 = float(y1)
+        self._prev_x2 = float(x1 if x2 is None else x2)
+        self._prev_y2 = float(y1 if y2 is None else y2)
+        self._last_action = None
+        self._outcome_observed = False
+
+    def rollback_last_step(self) -> None:
+        """Undo committed hidden/prev-action state if physical execution failed or was rejected."""
+        if self._prev_state_snapshot is not None:
+            self._h = self._prev_h_snapshot
+            (
+                self._step_idx,
+                self._prev_action_idx,
+                self._prev_x1,
+                self._prev_y1,
+                self._prev_x2,
+                self._prev_y2,
+                self._last_action,
+                self._outcome_observed,
+            ) = self._prev_state_snapshot
+            self._prev_state_snapshot = None
+            self._prev_h_snapshot = None
 
     def predict(
         self,
@@ -170,25 +224,80 @@ class E2EPolicyRuntime:
         sc_t = torch.from_numpy(sc_np).unsqueeze(0).to(self.device, non_blocking=True)
         dt_t = torch.tensor([[dt_val]], dtype=torch.float32, device=self.device)
 
-        action, self._h = self.model.step(img_t, tid_t, pact_t, sc_t, dt_t, self._h)
+        prev_h = self._h
+        action, next_h = self.model.step(img_t, tid_t, pact_t, sc_t, dt_t, prev_h)
         verdict = self.safety.check(action)
 
-        self._step_idx += 1
+        # Only commit hidden & prev-action state when safety allows the action
         if verdict.allowed and verdict.sanitized is not None:
+            self._prev_h_snapshot = prev_h
+            self._prev_state_snapshot = (
+                self._step_idx,
+                self._prev_action_idx,
+                self._prev_x1,
+                self._prev_y1,
+                self._prev_x2,
+                self._prev_y2,
+                self._last_action,
+                self._outcome_observed,
+            )
+            self._h = next_h
             act = verdict.sanitized
+            self._step_idx += 1
             self._last_action = act
             self._prev_action_idx = ACTION_TO_IDX.get(act.kind, len(ACTION_TYPES))
             self._prev_x1, self._prev_y1 = float(act.x1), float(act.y1)
             self._prev_x2, self._prev_y2 = float(act.x2), float(act.y2)
+            self._outcome_observed = False
+        else:
+            self._prev_h_snapshot = None
+            self._prev_state_snapshot = None
 
         latency_ms = (time.perf_counter() - t0) * 1000.0
         return action, verdict, latency_ms
 
 
-def execute_pixel_action(device, action: PixelAction, *, task: str = "") -> bool:
+def _jitter_click(
+    x: int,
+    y: int,
+    *,
+    jitter_px: float = 5.0,
+    forbidden_rects: tuple[tuple[int, int, int, int], ...] = (),
+) -> tuple[int, int]:
+    """Inject small human-like click dispersion while respecting screen & forbidden rects."""
+    if jitter_px <= 0:
+        return int(x), int(y)
+    from . import SCREEN_H, SCREEN_W, clamp_pixel
+
+    for _ in range(6):
+        dx = random.gauss(0.0, jitter_px * 0.6)
+        dy = random.gauss(0.0, jitter_px * 0.6)
+        dx = max(-jitter_px, min(jitter_px, dx))
+        dy = max(-jitter_px, min(jitter_px, dy))
+        jx, jy = clamp_pixel(x + dx, y + dy, SCREEN_W, SCREEN_H)
+        if not any(rx1 <= jx <= rx2 and ry1 <= jy <= ry2 for rx1, ry1, rx2, ry2 in forbidden_rects):
+            return jx, jy
+    return int(x), int(y)
+
+
+def execute_pixel_action(
+    device,
+    action: PixelAction,
+    *,
+    task: str = "",
+    jitter_px: float = 0.0,
+    forbidden_rects: tuple[tuple[int, int, int, int], ...] = (),
+) -> bool:
     """Execute a pure pixel action directly on *device* without any OAS RuleImage."""
     if action.kind == "click":
-        res = device.click(action.x1, action.y1, control_name=f"E2E_CLICK_{task or 'ACT'}")
+        cx, cy = _jitter_click(action.x1, action.y1, jitter_px=jitter_px, forbidden_rects=forbidden_rects)
+        ctrl = f"E2E_CLICK_{task or 'ACT'}"
+        # Pass control_check=False so OAS's click_limit=4 never deadlocks on E2E's
+        # single control name; SafetyGuard owns anti-loop and forbidden-rect protection.
+        try:
+            res = device.click(cx, cy, control_name=ctrl, control_check=False)
+        except TypeError:
+            res = device.click(cx, cy, control_name=ctrl)
         return res is not False
 
     if action.kind == "drag":
@@ -212,8 +321,11 @@ def execute_pixel_action(device, action: PixelAction, *, task: str = "") -> bool
 
     if action.kind == "back":
         if hasattr(device, "press_escape") and callable(device.press_escape):
-            device.press_escape()
-            return True
+            try:
+                device.press_escape()
+                return True
+            except Exception:
+                return False
         return False
 
     if action.kind == "wait":

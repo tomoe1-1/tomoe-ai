@@ -490,7 +490,26 @@ def build_e2e_status() -> dict:
         "inventory": inv,
         "models": models_map,
         "promoted_by_task": promoted_by_task,
+        "live_shadow": _cached_live_shadow(),
     }
+
+
+_SHADOW_CACHE: dict = {"ts": 0.0, "data": None}
+
+
+def _cached_live_shadow(ttl_s: float = 60.0) -> dict:
+    """On-policy shadow accuracy of the small model over the last 72h (cached 60s)."""
+    now = time.time()
+    if _SHADOW_CACHE["data"] is not None and now - _SHADOW_CACHE["ts"] < ttl_s:
+        return _SHADOW_CACHE["data"]
+    try:
+        from e2e_policy.shadow import aggregate_shadow
+
+        data = aggregate_shadow(since_hours=72.0)
+    except Exception as exc:
+        data = {"error": f"{type(exc).__name__}: {exc}"[:200]}
+    _SHADOW_CACHE.update(ts=now, data=data)
+    return data
 
 
 def _build_legacy_status() -> dict:
