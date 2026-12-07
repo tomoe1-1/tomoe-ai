@@ -1126,11 +1126,18 @@ class ChessBrain:
                 # 1a. Complete FULL level-up while keeping >= lvl_floor (strictly >= 50g when healthy through R16!)
                 if g - gold_to_level >= lvl_floor:
                     return "level_up"
-                # 1b. Spend ONLY excess gold strictly above eff_cap (50g) for partial EXP clicks that do NOT finish
-                #     a level-up! At R21+ Lv8 with stabilized board (lvl_floor=30), keep >=30g; NEVER drain to 10g!
+                # 1b. Spend excess gold strictly above partial_floor for partial EXP clicks that do NOT finish
+                #     a level-up! Through R18 keep eff_cap (50g) when healthy, EXCEPT:
+                #     - At R22+ when lv < 8 and reserve already dropped below 50g -> NEVER let refresh outbid level_up
+                #       (fixes 2cfb4c R19-R28 74 HP +8 streak 3x3* trapped at Lv7 forever!).
+                #     - On reroll7 at Lv7 once R19+ or 1+ 3* hit -> push cleanly down to lvl_floor (30g) into Lv8!
                 eff_cap = cap_gold if self.hp >= 62 else min(50, cap_gold)
                 if lv >= 8 and not self.no_interest_realm:
                     partial_floor = max(20, lvl_floor) if (r >= 21 and lvl_floor < eff_cap) else eff_cap
+                elif lv < 8 and not self.no_interest_realm and r >= 22 and reserve < eff_cap:
+                    partial_floor = min(lvl_floor, reserve)
+                elif lv == 7 and not self.no_interest_realm and eff_arch == "reroll7" and (r >= 19 or summary["n_3star"] >= 1):
+                    partial_floor = min(eff_cap, lvl_floor)
                 elif reserve < eff_cap and self.hp > 42:
                     partial_floor = eff_cap
                 elif reserve < eff_cap:

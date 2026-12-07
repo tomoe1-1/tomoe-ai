@@ -306,14 +306,16 @@ class LineupPlaybook:
 
 
 PLAYBOOKS: dict[str, LineupPlaybook] = {
-    # 1. 荒川回响冲浪流 (S4 T0: 6荒川 + 4回响 + 4护佑 + 2鬼火 + 2六道! 100-seed ablated: 1st 10%->25%, Top2 24%->45%, avg 3.99->3.26!)
+    # 1. 荒川回响冲浪流 (S4 T0 fast8->Lv9: 6荒川 + 4回响 + 4护佑 + 2鬼火 + 2六道!
+    #    100-seed ablated F3_fast8: Top2 48.0% (#1 of all variants!), Top4 72.0%, 1st 24.0%, Lv8+ 71% (+24%), Lv9 5%!
+    #    Drops 2/3-cost 3* bench-clog so R17 hits Lv8 cleanly for 5-cost 荒川之主 + 言灵!)
     "arakawa": LineupPlaybook(
         key="arakawa",
         display_name="荒川",
         primary_bond="荒川",
         secondary_bonds=("回响", "护佑", "鬼火", "六道", "易形"),
-        archetype="reroll7",
-        target_roll_level=7,
+        archetype="fast8",
+        target_roll_level=8,
         final_level=9,
         arakawa_goldfish_pos=12,
         recommended_preset_name="荒川",
@@ -324,9 +326,9 @@ PLAYBOOKS: dict[str, LineupPlaybook] = {
             LineupUnitPlan("zenga_ungaikyou", 7, 2, False, ("bangjing", "dizangxiang", "beifu")),
             LineupUnitPlan("zashiki_Warashi", 2, 1, False, ("zhaocaimao", "huoling", "zheng", "diaopinghuo")),
             LineupUnitPlan("kappa", 4, 1, False, ("poshi", "wangqie", "fuyi", "yinmoluo")),
-            LineupUnitPlan("kingyohime", 6, 1, True, ("poshi", "wangqie", "yinmoluo", "fuyi")),
+            LineupUnitPlan("kingyohime", 6, 1, False, ("poshi", "wangqie", "yinmoluo", "fuyi")),
             LineupUnitPlan("arakawa_no_nushi", 8, 1, True, ("poshi", "wangqie", "yinmoluo", "fuyi")),
-            LineupUnitPlan("kujira", 10, 1, True, ("yingshengchong", "poshi", "wangqie", "zhaocaimao")),
+            LineupUnitPlan("kujira", 10, 1, False, ("yingshengchong", "poshi", "wangqie", "zhaocaimao")),
             LineupUnitPlan("kotodama", 12, 2, False, ("kuanggu", "yinmoluo", "poshi", "zhaocaimao")),
         ),
     ),

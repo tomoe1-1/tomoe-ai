@@ -2616,7 +2616,7 @@ class TestChampionshipBrain(unittest.TestCase):
 
     def test_v113_arakawa_s4_6arakawa_4echo_4huyou_and_liudao_masakado_row(self) -> None:
         pb = PLAYBOOKS["arakawa"]
-        self.assertEqual(pb.archetype, "reroll7")
+        self.assertEqual(pb.archetype, "fast8")
         for core in ("jinkougyou", "shouzu", "umibouzu", "zashiki_Warashi", "kappa", "kingyohime", "arakawa_no_nushi", "kujira"):
             self.assertIn(core, pb.unit_map)
         # All arakawa DPS carries on EVEN back-row slots, frontliner 寻香行/海坊主 on ODD front-row slots
@@ -2626,6 +2626,28 @@ class TestChampionshipBrain(unittest.TestCase):
             self.assertEqual(pb.unit_map[front].position % 2, 1)
         # liudao 5-cost 平将门 safely on EVEN back-row slot
         self.assertEqual(PLAYBOOKS["liudao"].unit_map["taira_no_masakado"].position % 2, 0)
+
+    def test_v114_reroll7_and_r22_partial_floor_no_lv7_trap(self) -> None:
+        # Regression for 2cfb4c (74 HP +8 streak 3x3* reroll7 trapped at Lv7 through R28 because
+        # partial_floor stayed at 50g while refresh spent gold down to 20g/0g!):
+        b = ChessBrain(lineup_key="pinganjing", policy_mode="rule")
+        b.record_grigri_picked("以伞为剑")  # activates reroll7 archetype!
+        b.record_deploy("ubume", 8, is_worker=False, star=3)
+        b.record_deploy("kachou_fuugetsu", 4, is_worker=False, star=3)
+        b.record_deploy("youtou_hime", 12, is_worker=False, star=2)
+        b.record_deploy("yasha", 1, is_worker=False, star=2)
+        b.record_deploy("aoandon", 2, is_worker=False, star=2)
+        b.record_deploy("yamausagi", 7, is_worker=False, star=2)
+        b.record_deploy("onikiri", 6, is_worker=False, star=2)
+        # 1) R19 Lv7 healthy (74 HP) with 44g and 0/48 EXP -> MUST pump Lv7->Lv8 down to 30g (NOT refresh!)
+        b.update_hud(round_no=19, level=7, gold=44, exp_cur=0, exp_max=48, hp=74)
+        self.assertEqual(b.decide_economy_action(free_refresh=0), "level_up")
+        # 2) R22 Lv7 healthy (74 HP) with 28g and 12/48 EXP -> reserve=20, MUST pump level_up (NOT refresh down to 20!)
+        b.update_hud(round_no=22, level=7, gold=28, exp_cur=12, exp_max=48, hp=74)
+        self.assertEqual(b.decide_economy_action(free_refresh=0), "level_up")
+        # 3) R25 Lv7 healthy (61 HP) with 14g -> reserve=0, MUST pump level_up (NOT burn 14g refreshing at Lv7!)
+        b.update_hud(round_no=25, level=7, gold=14, exp_cur=24, exp_max=48, hp=61)
+        self.assertEqual(b.decide_economy_action(free_refresh=0), "level_up")
 
     def test_simulator_smoke_all_lineups(self) -> None:
         for key in PLAYBOOKS:

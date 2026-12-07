@@ -1523,6 +1523,34 @@ class LiveChessRunner:
                     if len(stars_live_rp) >= 2:
                         obs.board_stars = stars_live_rp
                         occupied = set(obs.board_stars.keys()) | set(brain.board.keys())
+                    # If an auto-deployed unit looks inverted (e.g., 荒川之主/封阳君/雪御前 on odd front slot!),
+                    # do 1 quick specifics check (when rem >= 7) to confirm true identity so Step 2c-row moves it!
+                    if (rem_rp is None or rem_rp >= 7) and self._unverified_auto_slots:
+                        unv_inv = [
+                            sl for sl in sorted(self._unverified_auto_slots)
+                            if sl in obs.board_stars
+                            and sl in brain.board
+                            and not brain.board[sl].is_worker
+                            and sl not in self._round_verified_slots
+                            and brain.expected_row_for_unit(brain.board[sl].romaji)
+                            == ("back" if (sl % 2 == 1) else "front")
+                        ]
+                        if unv_inv:
+                            vsl = unv_inv[0]
+                            self._round_verified_slots.add(vsl)
+                            self._unverified_auto_slots.discard(vsl)
+                            vx_r, vy_r = SET_POSITIONS[vsl]
+                            self.device.tap(vx_r, max(120, vy_r - 15), after_s=0.26)
+                            rgb_vr = self.device.screenshot()
+                            if self.vision.is_specifics_open(rgb_vr):
+                                u_rom_vr, sp_items_vr = self.vision.read_specifics_souls(rgb_vr)
+                                self.device.tap(*CLOSE_SPECIFICS_XY, after_s=0.14)
+                                if u_rom_vr and vsl in brain.board:
+                                    brain.board[vsl].romaji = u_rom_vr
+                                    brain.board[vsl].is_worker = not brain.is_lineup_unit(u_rom_vr)
+                                    brain.board[vsl].souls = [it["name"] for it in sp_items_vr]
+                                    brain.slot_souls[vsl] = list(brain.board[vsl].souls)
+                                rgb_rp0 = self.device.screenshot()
                     repo_moves = brain.plan_row_reposition(
                         observed_stars=obs.board_stars,
                         unverified_slots=self._unverified_auto_slots,
@@ -1656,6 +1684,7 @@ class LiveChessRunner:
                     # Visually ground-truth sync: if specifics reveals a real unit on a tracked OR untracked slot,
                     # update/register brain.board so carries aren't stripped AND off-comp workers get swapped out!
                     if unit_rom_sp:
+                        self._unverified_auto_slots.discard(sl)
                         if sl in brain.board:
                             if brain.board[sl].romaji != unit_rom_sp:
                                 brain.board[sl].romaji = unit_rom_sp
@@ -2272,12 +2301,24 @@ class LiveChessRunner:
                 eff_reserve = brain.level_up_floor(clicks_needed)
                 will_finish_burst = clicks_needed <= 12 and (brain.gold - clicks_needed * exp_cost >= eff_reserve)
                 eff_cap = brain.max_interest_gold if brain.hp >= 62 else min(50, brain.max_interest_gold)
-                # Partial EXP clicks MUST match brain.py: never dip below eff_cap (50g) except R21+ Lv8 stabilized (>=30g)!
+                # Partial EXP clicks MUST match brain.py: keep eff_cap (50g) when healthy through R18,
+                # while syncing R22+ lv<8 (min(eff_reserve, gold_reserve)) & R19+/1x3* reroll7 Lv7->Lv8 (30g)!
+                cur_res = brain.gold_reserve()
+                n3_now = brain.board_strength_summary()["n_3star"]
                 if will_finish_burst:
                     burst_floor = eff_reserve
                 elif brain.level >= 8 and not brain.no_interest_realm:
                     burst_floor = max(20, eff_reserve) if (brain.round_no >= 21 and eff_reserve < eff_cap) else eff_cap
-                elif brain.gold_reserve() < eff_cap and brain.hp <= 42:
+                elif brain.level < 8 and not brain.no_interest_realm and brain.round_no >= 22 and cur_res < eff_cap:
+                    burst_floor = min(eff_reserve, cur_res)
+                elif (
+                    brain.level == 7
+                    and not brain.no_interest_realm
+                    and brain.effective_archetype() == "reroll7"
+                    and (brain.round_no >= 19 or n3_now >= 1)
+                ):
+                    burst_floor = min(eff_cap, eff_reserve)
+                elif cur_res < eff_cap and brain.hp <= 42:
                     burst_floor = eff_reserve
                 else:
                     burst_floor = eff_cap
