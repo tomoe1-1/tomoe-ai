@@ -52,14 +52,66 @@ def list_devices() -> list[tuple[str, str]]:
     return devices
 
 
+def _read_boot_id(serial: str) -> str:
+    try:
+        res = _run_adb("-s", serial, "shell", "cat", "/proc/sys/kernel/random/boot_id", timeout=4.0)
+        if res.returncode != 0:
+            return ""
+        for line in res.stdout.splitlines():
+            tok = line.strip()
+            if tok and re.fullmatch(r"[0-9a-fA-F-]{8,64}", tok):
+                return tok.lower()
+    except Exception:
+        pass
+    return ""
+
+
+def _serial_priority(serial: str) -> int:
+    m = re.fullmatch(r"127\.0\.0\.1:(\d+)", serial)
+    if m:
+        port = int(m.group(1))
+        if port >= 16384 and (port - 16384) % 32 == 0:
+            return 0  # Prefer MuMu 12/15 primary port over 5555/7555 compat aliases
+        if port in (7555,) or (5555 <= port <= 5683 and (port - 5555) % 2 == 0):
+            return 2
+    if serial.startswith("emulator-"):
+        return 2
+    return 1
+
+
 def probe_common_ports() -> list[tuple[str, str]]:
     print("正在自动扫描常见模拟器 ADB 端口...")
+    seen_addrs: set[str] = set()
     for _, addr in COMMON_PORTS:
+        if addr in seen_addrs:
+            continue
+        seen_addrs.add(addr)
         try:
             _run_adb("connect", addr, timeout=2.5)
         except Exception:
             pass
-    return list_devices()
+
+    raw = list_devices()
+    online = sorted([s for s, st in raw if st == "device"], key=_serial_priority)
+    kept_by_boot: dict[str, str] = {}
+    dup_serials: set[str] = set()
+    for ser in online:
+        bid = _read_boot_id(ser)
+        if not bid:
+            continue
+        if bid in kept_by_boot:
+            dup_serials.add(ser)
+            if ":" in ser:
+                try:
+                    _run_adb("disconnect", ser, timeout=2.5)
+                except Exception:
+                    pass
+        else:
+            kept_by_boot[bid] = ser
+
+    if dup_serials:
+        return [(s, st) for s, st in list_devices() if s not in dup_serials]
+    return raw
 
 
 def test_screenshot(serial: str) -> tuple[bool, str]:

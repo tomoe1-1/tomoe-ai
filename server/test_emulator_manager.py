@@ -346,6 +346,118 @@ class TestEmulatorManager(unittest.TestCase):
             self.assertTrue(resp.json()["deleted_oas_config"])
             self.assertFalse(legacy_cfg.exists())
 
+    def test_mumu_5555_and_7555_port_aliases_deduplicated_by_boot_id_while_keeping_distinct_vm(self) -> None:
+        from standalone import profiles as prof_mod
+
+        mumu_json = json.dumps({
+            "0": {
+                "index": "0", "name": "MuMu安卓设备", "adb_host_ip": "127.0.0.1", "adb_port": 16384,
+                "is_process_started": True, "is_android_started": True, "player_state": "start_finished",
+            },
+        })
+
+        # Case 1: Single MuMu VM #0 exposed on 16384 + 5555 + 7555 (same boot_id),
+        # even when stale oas_embedded/config/adb-127.0.0.1_5555.json & 7555.json exist on disk!
+        boot_ids = {
+            "127.0.0.1:16384": "4a07b493-89a8-4165-bb68-f44c5c52beeb",
+            "127.0.0.1:5555": "4a07b493-89a8-4165-bb68-f44c5c52beeb",
+            "127.0.0.1:7555": "4a07b493-89a8-4165-bb68-f44c5c52beeb",
+        }
+
+        def fake_runner(cmd: list[str], *, timeout: float = 15.0) -> subprocess.CompletedProcess:
+            exe = Path(cmd[0]).name.lower()
+            if "mumumanager" in exe:
+                return _cp(mumu_json)
+            if "adb" in exe:
+                if cmd[1] == "devices":
+                    return _cp(
+                        "List of devices attached\n"
+                        "127.0.0.1:16384\tdevice\n"
+                        "127.0.0.1:5555\tdevice\n"
+                        "127.0.0.1:7555\tdevice\n"
+                    )
+                if cmd[1] == "-s":
+                    ser = cmd[2]
+                    sh = cmd[4:]
+                    if sh == ["cat", "/proc/sys/kernel/random/boot_id"]:
+                        return _cp(boot_ids.get(ser, ""))
+                    if sh[:3] == ["pm", "list", "packages"]:
+                        return _cp("package:com.netease.onmyoji.mumumnqmacos_cps")
+                    if sh[:1] == ["pidof"]:
+                        return _cp("5001")
+                    if sh[:2] == ["dumpsys", "window"]:
+                        return _cp("mCurrentFocus=Window{a u0 com.netease.onmyoji.mumumnqmacos_cps/com.netease.onmyoji.Client}")
+                    if sh[:2] == ["wm", "size"]:
+                        return _cp("Physical size: 720x1280")
+            return _cp("")
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            mgr = root / "MuMuManager.exe"
+            adb = root / "adb.exe"
+            mgr.write_text("", encoding="utf-8")
+            adb.write_text("", encoding="utf-8")
+            oas_cfg = root / "oas_cfg"
+            oas_cfg.mkdir()
+            prof_cfg = root / "profiles.json"
+            prof_cfg.write_text('{"_comment": "clean"}\n', encoding="utf-8")
+            # Simulate leftover auto-created adb-*.json configs from earlier runs
+            for port in ("5555", "7555"):
+                (oas_cfg / f"adb-127.0.0.1_{port}.json").write_text(
+                    json.dumps({"config_name": f"adb-127.0.0.1_{port}", "script": {"device": {"serial": f"127.0.0.1:{port}"}}}),
+                    encoding="utf-8",
+                )
+
+            with patch.object(em, "OAS_CONFIG_DIR", oas_cfg), \
+                 patch.object(prof_mod, "OAS_CONFIG_DIR", oas_cfg), \
+                 patch.object(prof_mod, "PROFILES_CONFIG", prof_cfg), \
+                 patch.object(em, "find_ld_console", return_value=None):
+                rows = em.list_instances(include_game=True, manager_path=mgr, adb_path=str(adb), runner=fake_runner)
+                self.assertEqual([r["profile"] for r in rows], ["mumu-0"])
+                self.assertEqual(set(rows[0].get("alias_serials") or []), {"127.0.0.1:5555", "127.0.0.1:7555"})
+
+                # Also verify include_game=False suppresses raw 5555/7555 aliases when no stale oas_cfg exists
+                (oas_cfg / "adb-127.0.0.1_5555.json").unlink()
+                (oas_cfg / "adb-127.0.0.1_7555.json").unlink()
+                fast_rows = em.list_instances(include_game=False, manager_path=mgr, adb_path=str(adb), runner=fake_runner)
+                self.assertEqual([r["profile"] for r in fast_rows], ["mumu-0"])
+
+                # Case 2: If 127.0.0.1:5555 actually belongs to a DIFFERENT emulator (e.g. BlueStacks),
+                # its boot_id differs from MuMu VM #0 -> MUST be kept!
+                boot_ids["127.0.0.1:5555"] = "99124c82-b8cd-4f10-b46b-cb9029b5b8cc"
+                mixed_rows = em.list_instances(include_game=True, manager_path=mgr, adb_path=str(adb), runner=fake_runner)
+                self.assertEqual([r["profile"] for r in mixed_rows], ["mumu-0", "adb-127.0.0.1_5555"])
+
+    def test_configure_emulator_probe_disconnects_duplicate_mumu_port_aliases(self) -> None:
+        from tools import configure_emulator as ce
+
+        connected: set[str] = set()
+        disconnected: list[str] = []
+        same_bid = "4a07b493-89a8-4165-bb68-f44c5c52beeb"
+
+        def fake_adb(*args: str, timeout: float = 8.0) -> subprocess.CompletedProcess:
+            if args[0] == "connect":
+                if args[1] in ("127.0.0.1:16384", "127.0.0.1:5555", "127.0.0.1:7555"):
+                    connected.add(args[1])
+                    return subprocess.CompletedProcess(args=list(args), returncode=0, stdout=f"connected to {args[1]}", stderr="")
+                return subprocess.CompletedProcess(args=list(args), returncode=1, stdout="cannot connect", stderr="")
+            if args[0] == "disconnect":
+                disconnected.append(args[1])
+                connected.discard(args[1])
+                return subprocess.CompletedProcess(args=list(args), returncode=0, stdout=f"disconnected {args[1]}", stderr="")
+            if args[0] == "devices":
+                lines = ["List of devices attached"] + [f"{s}\tdevice" for s in sorted(connected)]
+                return subprocess.CompletedProcess(args=list(args), returncode=0, stdout="\n".join(lines), stderr="")
+            if args[0] == "-s" and args[2:] == ("shell", "cat", "/proc/sys/kernel/random/boot_id"):
+                return subprocess.CompletedProcess(args=list(args), returncode=0, stdout=same_bid + "\n", stderr="")
+            return subprocess.CompletedProcess(args=list(args), returncode=0, stdout="", stderr="")
+
+        with patch.object(ce, "_run_adb", side_effect=fake_adb):
+            devs = ce.probe_common_ports()
+
+        self.assertEqual(devs, [("127.0.0.1:16384", "device")])
+        self.assertEqual(set(disconnected), {"127.0.0.1:5555", "127.0.0.1:7555"})
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

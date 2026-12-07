@@ -282,6 +282,12 @@ def discover_online_targets() -> list[dict[str, Any]]:
             emu_alias = f"emulator-{5554 + 2 * vm_idx}" if (provider == "mumu" and vm_idx is not None) else None
             if emu_alias:
                 seen_emu_aliases.add(emu_alias)
+            if provider == "mumu" and vm_idx is not None:
+                seen_emu_aliases.add(f"127.0.0.1:{5555 + 2 * vm_idx}")
+                seen_emu_aliases.add("127.0.0.1:7555")
+            for extra_alias in (inst.get("alias_serials") or []):
+                if extra_alias:
+                    seen_emu_aliases.add(str(extra_alias))
             adb_serial = (
                 serial if serial in online_adb
                 else (emu_alias if emu_alias and emu_alias in online_adb else None)

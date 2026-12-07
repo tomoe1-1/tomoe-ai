@@ -443,6 +443,95 @@ def _safe_profile_name(name: str, vm_index: Optional[str], *, prefix: str = "mum
     return f"{prefix}-0"
 
 
+def read_vm_boot_id(
+    serial: str,
+    *,
+    adb_path: Optional[str] = None,
+    runner: Callable[..., subprocess.CompletedProcess] = _run_hidden,
+) -> str:
+    """Read the Android kernel's per-boot UUID (/proc/sys/kernel/random/boot_id).
+
+    Two ADB serials (e.g. MuMu's 127.0.0.1:16384, 127.0.0.1:5555, and 127.0.0.1:7555)
+    that forward to the exact same running VM always return the exact same boot_id,
+    whereas two distinct VMs (even cloned ones) always have different boot_ids.
+    """
+    rc, out = adb_shell(
+        serial,
+        "cat",
+        "/proc/sys/kernel/random/boot_id",
+        adb_path=adb_path,
+        timeout=4.0,
+        runner=runner,
+    )
+    if rc != 0 or not out:
+        return ""
+    for line in out.splitlines():
+        token = line.strip()
+        if token and re.fullmatch(r"[0-9a-fA-F-]{8,64}", token):
+            return token.lower()
+    return ""
+
+
+def _instance_dedup_rank(entry: dict[str, Any]) -> int:
+    source = str(entry.get("source") or "").strip().lower()
+    profile = str(entry.get("profile") or "").strip()
+    if source in ("mumu", "ldplayer"):
+        return 0
+    if source == "profile" and not profile.startswith("adb-"):
+        return 1
+    if source == "profile":
+        return 2
+    return 3
+
+
+def _deduplicate_instances(
+    instances: list[dict[str, Any]],
+    *,
+    mumu_soft_aliases: set[str] | None = None,
+) -> list[dict[str, Any]]:
+    """Collapse multiple ADB port aliases pointing to the exact same running Android VM."""
+    soft = mumu_soft_aliases or set()
+    by_boot_id: dict[str, int] = {}
+    kept: list[dict[str, Any]] = []
+
+    for entry in instances:
+        boot_id = str(entry.pop("_boot_id", "") or "").strip()
+        serial = str(entry.get("serial") or "").strip()
+        source = str(entry.get("source") or "").strip().lower()
+
+        if boot_id:
+            prev_idx = by_boot_id.get(boot_id)
+            if prev_idx is None:
+                by_boot_id[boot_id] = len(kept)
+                kept.append(entry)
+                continue
+            existing = kept[prev_idx]
+            if _instance_dedup_rank(entry) < _instance_dedup_rank(existing):
+                # Prefer native MuMu/LDPlayer entry over an earlier profile/ADB entry.
+                dropped_serial = str(existing.get("serial") or "").strip()
+                aliases = list(existing.get("alias_serials") or [])
+                if dropped_serial and dropped_serial != serial and dropped_serial not in aliases:
+                    aliases.append(dropped_serial)
+                if aliases:
+                    entry["alias_serials"] = aliases
+                kept[prev_idx] = entry
+            else:
+                if serial and serial != str(existing.get("serial") or "").strip():
+                    aliases = list(existing.get("alias_serials") or [])
+                    if serial not in aliases:
+                        aliases.append(serial)
+                    existing["alias_serials"] = aliases
+            continue
+
+        # Fallback when boot_id could not be read (e.g. mock runner / offline fallback):
+        # suppress generic ADB discovery entries on known MuMu compatibility ports.
+        if source == "adb" and serial in soft:
+            continue
+        kept.append(entry)
+
+    return kept
+
+
 def inspect_resolution(
     serial: str,
     *,
@@ -831,6 +920,8 @@ def list_instances(
     seen_profiles: set[str] = set()
     seen_serials: set[str] = set()
     mumu_alias_serials: set[str] = set()
+    mumu_soft_aliases: set[str] = set()
+    any_mumu_running = False
 
     # 1. MuMu instances
     for row in mumu_rows:
@@ -871,9 +962,18 @@ def list_instances(
         seen_profiles.add(prof)
         if serial:
             seen_serials.add(serial)
-        # MuMu 12/15 exposes both 127.0.0.1:(16384+32*idx) and emulator-(5554+2*idx) in `adb devices`.
+        # MuMu 12/15 exposes multiple ADB ports for the SAME MuMuNxDevice VM:
+        # - Primary: 127.0.0.1:(16384+32*idx)
+        # - Always-alias: emulator-(5554+2*idx)
+        # - Compat ports (verified by VM boot_id when include_game=True so a separate
+        #   BlueStacks/Nox instance on 5555 is never hidden): 127.0.0.1:(5555+2*idx) and 127.0.0.1:7555.
         if (emu_running or android_ready) and vm_idx.isdigit():
-            mumu_alias_serials.add(f"emulator-{5554 + 2 * int(vm_idx)}")
+            any_mumu_running = True
+            idx_i = int(vm_idx)
+            mumu_alias_serials.add(f"emulator-{5554 + 2 * idx_i}")
+            mumu_soft_aliases.add(f"127.0.0.1:{5555 + 2 * idx_i}")
+    if any_mumu_running:
+        mumu_soft_aliases.add("127.0.0.1:7555")
 
     # 2. LDPlayer (雷电) instances
     for row in ld_rows:
@@ -966,6 +1066,8 @@ def list_instances(
     for dev_serial, dev_state in sorted(current_devs.items()):
         if dev_state != "device" or dev_serial in seen_serials or dev_serial in mumu_alias_serials:
             continue
+        if (not include_game or not adb) and dev_serial in mumu_soft_aliases:
+            continue
         prof = serial_to_profile.get(dev_serial) or _adb_profile_name_for_serial(dev_serial)
         if prof in seen_profiles:
             continue
@@ -1023,6 +1125,7 @@ def list_instances(
         if online:
             entry["emulator_running"] = True
             entry["android_ready"] = True
+            entry["_boot_id"] = read_vm_boot_id(serial, adb_path=adb, runner=runner)
             pref_pkg = (oas_configs.get(entry["profile"]) or {}).get("package_name") or None
             if pref_pkg == "auto":
                 pref_pkg = None
@@ -1041,7 +1144,7 @@ def list_instances(
         with ThreadPoolExecutor(max_workers=min(6, len(instances))) as pool:
             list(pool.map(_probe_one, instances))
 
-    return instances
+    return _deduplicate_instances(instances, mumu_soft_aliases=mumu_soft_aliases)
 
 
 def resolve_targets(
