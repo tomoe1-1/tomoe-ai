@@ -124,6 +124,33 @@ def parse_kekkai_duration_seconds(raw) -> Optional[int]:
     return None
 
 
+def is_kekkai_zero_duration(raw) -> bool:
+    """判断 OCR/时间对象是否明确为 00:00:00（旧结界卡已到期但尚未在结界页收取）。"""
+    if raw is None:
+        return False
+    if isinstance(raw, timedelta):
+        return int(round(raw.total_seconds())) == 0
+    if isinstance(raw, (int, float)):
+        return int(round(float(raw))) == 0
+    text = str(raw).strip()
+    if not text:
+        return False
+    norm = (
+        text.replace("O", "0")
+        .replace("o", "0")
+        .replace("D", "0")
+        .replace("：", ":")
+        .replace(".", ":")
+    )
+    m_hms = re.search(r"(?<!\d)(\d{1,3})\s*:\s*([0-5]?\d)\s*:\s*([0-5]?\d)(?!\d)", norm)
+    if m_hms:
+        h, m, s = int(m_hms.group(1)), int(m_hms.group(2)), int(m_hms.group(3))
+        return (h * 3600 + m * 60 + s) == 0
+    if re.fullmatch(r"0{6}", re.sub(r"\s+", "", norm)):
+        return True
+    return False
+
+
 def format_kekkai_duration_hms(seconds: int) -> str:
     """格式化剩余秒数为 HH:MM:SS（支持超过 24 小时如 26:00:00）。"""
     sec = max(0, int(seconds))
@@ -412,6 +439,8 @@ class HybridTeacherPolicy:
         self._ka_activate_clicks: int = 0
         self._ka_public_confirm_clicks: int = 0
         self._ka_invite_verified: bool = False
+        self._ka_expired_harvest_attempts: int = 0
+        self._ka_need_expired_harvest: bool = False
         self._ku_placed_verified: bool = False
         self._ku_shiki_clicked: bool = False
         self._ku_utilize_retries: int = 0
@@ -546,6 +575,16 @@ class HybridTeacherPolicy:
         self._rt_skipped_areas: set[int] = set()
         self._rt_zero_ticket_polls: int = 0
         self._rt_lock_clicks: int = 0
+        self._rr_zero_ticket_polls: int = 0
+        self._rr_fire_unchanged: int = 0
+        self._rr_battles_fought: int = 0
+        self._rr_battles_won: int = 0
+        self._rr_battles_settled: int = 0
+        self._rr_battle_entered_for_target: bool = False
+        self._rr_last_outcome: Optional[str] = None
+        self._rr_init_tickets: Optional[int] = None
+        self._rr_refresh_pending: bool = False
+        self._rr_no_medal_polls: int = 0
         # 英杰试炼（HeroTest）确定性多场闭环状态：
         # 对齐 OAS HeroTest/script_task.py，按配置 layer / limit_count / limit_time / skill_mode / lock_team_enable
         # 切换英杰 -> 进对应副本 -> 对齐锁阵容 -> 核验门票/满级 -> 连续开战与战后按策略选祝福，
@@ -585,6 +624,8 @@ class HybridTeacherPolicy:
         self._pre_task_buffs_handled: bool = False
         self._exp_buffs_opened: list[str] = []
         self._post_task_buffs_closed: bool = False
+        self._exp_scrolls_yield: Optional[dict[str, Any]] = None
+        self._exp_hit_configured_time_limit: bool = False
 
     def bind_live_runner(self, live_runner) -> "HybridTeacherPolicy":
         self.live = live_runner
@@ -647,6 +688,31 @@ class HybridTeacherPolicy:
         orig_identify_page = getattr(live_runner, "_identify_page", None)
         if callable(orig_identify_page):
             def _wrapped_identify_page(settled=None):
+                # 探索（Exploration）高频内页快捷识别：先以单次批量匹配判定章节内页/入口/退出框，
+                # 避免先跑 OAS 全量双帧识页 + 60 模板 _rule_page_latch 再被覆写（每步立省 ~1.1s）
+                if self.task == "Exploration":
+                    runner_exp_id = getattr(live_runner, "runner", None)
+                    if runner_exp_id is not None and hasattr(runner_exp_id, "prepare_appear_cache"):
+                        self._rule_appears(
+                            "I_BATTLE_INFO", "I_UI_REWARD_NEW", "I_UI_REWARD", "I_REWARD",
+                            "I_WIN", "I_FALSE", "I_E_CHECK_EXIT", "I_E_EXIT_CONFIRM",
+                            "I_E_OPEN_SETTINGS", "I_E_SETTINGS_BUTTON",
+                            "I_E_AUTO_ROTATE_ON", "I_E_AUTO_ROTATE_OFF",
+                            "I_NORMAL_BATTLE_BUTTON", "I_BOSS_BATTLE_BUTTON",
+                            "I_E_EXPLORATION_CLICK", "I_EXP_CREATE_TEAM",
+                        )
+                    if not self._rule_appears("I_BATTLE_INFO", "I_UI_REWARD_NEW", "I_UI_REWARD", "I_REWARD", "I_WIN", "I_FALSE"):
+                        if self._rule_appears("I_E_CHECK_EXIT") and self._rule_appears("I_E_EXIT_CONFIRM"):
+                            return "page_exp_exit"
+                        if self._rule_appears("I_E_OPEN_SETTINGS"):
+                            return "page_exp_settings"
+                        if self._rule_appears(
+                            "I_E_SETTINGS_BUTTON", "I_E_AUTO_ROTATE_ON", "I_E_AUTO_ROTATE_OFF",
+                            "I_NORMAL_BATTLE_BUTTON", "I_BOSS_BATTLE_BUTTON",
+                        ):
+                            return "page_exp_main"
+                        if self._rule_appears("I_E_EXPLORATION_CLICK", "I_EXP_CREATE_TEAM"):
+                            return "page_exp_entrance"
                 pg = orig_identify_page(settled=settled)
                 if pg is None and self._rule_appears("I_UI_REWARD_NEW", "I_UI_REWARD", "I_REWARD", "I_REWARD_GOLD"):
                     return "page_reward"
@@ -946,6 +1012,41 @@ class HybridTeacherPolicy:
 
         orig_settle_page = getattr(live_runner, "_settle_page", None)
         if callable(orig_settle_page):
+            # OAS get_current_page() 内部已执行双帧连续复核（navigator._detect_pages），
+            # 对以下低抖动菜单/地图/结算页在页面切换后 1 轮 OAS 复核即等价于实机 2 帧连续一致；
+            # 若仍停留在点击前同页、来自单帧 rule_page_latch 或处于战斗/准备页，则要求 2 轮（实机 2~4 帧）。
+            _FAST_SINGLE_SETTLE_PAGES = frozenset({
+                "page_main",
+                "page_exploration",
+                "page_exp_entrance",
+                "page_exp_main",
+                "page_exp_exit",
+                "page_kekkai_toppa",
+                "page_realm_raid",
+                "page_area_boss",
+                "page_area_boss_detail",
+                "page_town",
+                "page_guild",
+                "page_guild_realm",
+                "page_guild_realm_growth",
+                "page_guild_realm_utilize",
+                "page_guild_card",
+                "page_wanted",
+                "page_delegation",
+                "page_mall",
+                "page_activity",
+                "page_demon_encounter",
+                "page_draft_duel",
+                "page_hero_test",
+                "page_hero_mode",
+                "page_soul_zones",
+                "page_orochi",
+                "page_awake_zones",
+                "page_battle_result",
+                "page_reward",
+            })
+            last_settled_page: list[Optional[str]] = [None]
+
             def _frame_sig():
                 dev = getattr(getattr(live_runner, "runner", None), "device", None)
                 img = getattr(dev, "image", None)
@@ -964,6 +1065,21 @@ class HybridTeacherPolicy:
                 stop_ev = getattr(live_runner, "stop_event", None)
                 emit_fn = getattr(live_runner, "_emit", None)
                 stats = getattr(live_runner, "stats", None)
+                try:
+                    settle_sleep_s = max(
+                        0.05,
+                        min(1.0, float(os.environ.get("TOMOE_SETTLE_SLEEP_S", "0.15") or 0.15)),
+                    )
+                except ValueError:
+                    settle_sleep_s = 0.15
+                need_override: Optional[int] = None
+                _ovr_raw = os.environ.get("TOMOE_SETTLE_NEED_OVERRIDE", "").strip()
+                if _ovr_raw:
+                    try:
+                        need_override = max(1, min(3, int(_ovr_raw)))
+                    except ValueError:
+                        need_override = None
+                prev_settled = last_settled_page[0]
                 stable = 0
                 null_static = 0
                 last = None
@@ -973,27 +1089,44 @@ class HybridTeacherPolicy:
                     if stop_ev is not None and stop_ev.is_set():
                         break
                     if poll > 0:
-                        time.sleep(0.55)
+                        time.sleep(settle_sleep_s)
                         try:
                             runner.screenshot()
                         except Exception:
                             pass
                     _settled = settled_hint if poll == 0 else True
+                    fills_before = int(stats.get("rule_page_fills", 0) or 0) if isinstance(stats, dict) else 0
                     page = live_runner._identify_page(settled=_settled)
-                    if callable(emit_fn):
-                        try:
-                            emit_fn(type="settle", i=i, poll=poll, page=page, stable=stable, need=3)
-                        except Exception:
-                            pass
+                    from_rule_latch = (
+                        isinstance(stats, dict)
+                        and int(stats.get("rule_page_fills", 0) or 0) > fills_before
+                    )
                     if page is not None and page == last:
                         stable += 1
-                        need_stable = 2 if (self.task == "DraftDuel" and page in ("page_battle_result", "page_reward")) else 3
-                        if stable >= need_stable:
-                            if isinstance(stats, dict):
-                                stats["transition_settles"] = int(stats.get("transition_settles", 0) or 0) + 1
-                            return page
                     else:
                         stable = 1 if page is not None else 0
+                    if need_override is not None:
+                        need_stable = need_override
+                    elif page is None:
+                        need_stable = 2
+                    elif (
+                        page in _FAST_SINGLE_SETTLE_PAGES
+                        and not from_rule_latch
+                        and (poll > 0 or page != prev_settled)
+                    ):
+                        need_stable = 1
+                    else:
+                        need_stable = 2
+                    if callable(emit_fn):
+                        try:
+                            emit_fn(type="settle", i=i, poll=poll, page=page, stable=stable, need=need_stable)
+                        except Exception:
+                            pass
+                    if page is not None and stable >= need_stable:
+                        last_settled_page[0] = page
+                        if isinstance(stats, dict):
+                            stats["transition_settles"] = int(stats.get("transition_settles", 0) or 0) + 1
+                        return page
                     if page is None:
                         if self.task == "DraftDuel" and poll >= 1:
                             dd_active = bool(
@@ -1027,8 +1160,10 @@ class HybridTeacherPolicy:
                         null_static = 0
                         last_sig = None
                     last = page
-                if page is not None and isinstance(stats, dict):
-                    stats["transition_settles"] = int(stats.get("transition_settles", 0) or 0) + 1
+                if page is not None:
+                    last_settled_page[0] = page
+                    if isinstance(stats, dict):
+                        stats["transition_settles"] = int(stats.get("transition_settles", 0) or 0) + 1
                 return page
 
             try:
@@ -1038,38 +1173,63 @@ class HybridTeacherPolicy:
 
         # 包装 _hard_close_settings_overlay：
         # 冻结 trace/live.py 在每次任务启动时会盲点右上角 (1220, 55)/(1235, 48)，在庭院会正好点开右上角聊天/对话图标并触发 60s 连点保护。
-        # 若当前已处于庭院（含卷轴收起态）或任何已识别的常规页面，直接跳过盲点，绝不误开对话窗口。
+        # 若当前已处于庭院（含卷轴收起态）或任何已识别的常规页面，直接跳过盲点，绝不误开对话窗口；
+        # 若刚初始化首帧为过渡态 None，则先短等重截最多 2 帧复核，避免冷启动误触发 12 秒连点卡顿。
         orig_hard_close_settings = getattr(live_runner, "_hard_close_settings_overlay", None)
         if callable(orig_hard_close_settings):
             def _wrapped_hard_close_settings_overlay(reason: str = "start") -> bool:
                 runner = getattr(live_runner, "runner", None)
-                cur_page = None
-                if runner is not None:
-                    dev = getattr(runner, "device", None)
-                    if dev is not None and getattr(dev, "image", None) is None and hasattr(runner, "screenshot"):
+                dev = getattr(runner, "device", None) if runner is not None else None
+                if runner is not None and dev is not None and getattr(dev, "image", None) is None and hasattr(runner, "screenshot"):
+                    try:
+                        runner.screenshot()
+                    except Exception:
+                        pass
+
+                def _probe_clean_page() -> tuple[bool, Optional[str]]:
+                    cur_page = None
+                    if runner is not None:
+                        for pg_fn_name in ("ui_get_current_page", "get_current_page"):
+                            pg_fn = getattr(runner, pg_fn_name, None)
+                            if callable(pg_fn):
+                                try:
+                                    raw_pg = pg_fn()
+                                    if raw_pg is not None:
+                                        cur_page = getattr(raw_pg, "name", None) or str(raw_pg)
+                                        break
+                                except Exception:
+                                    pass
+                    on_collapsed_yard = False
+                    if runner is not None and not cur_page:
+                        try:
+                            from tasks.GameUi.courtyard import collapsed_scroll_button
+                            on_collapsed_yard = collapsed_scroll_button(runner) is not None
+                        except Exception:
+                            on_collapsed_yard = False
+                    chat_open = self._rule_appears("I_CHAT_CLOSE_BUTTON", "I_HARVEST_CHAT_CLOSE")
+                    if cur_page or on_collapsed_yard or self._is_courtyard_confirmed() or chat_open:
+                        label = cur_page or ("page_main" if (on_collapsed_yard or not chat_open) else "chat_open")
+                        return True, label
+                    return False, None
+
+                is_clean, clean_label = _probe_clean_page()
+                if (
+                    not is_clean
+                    and runner is not None
+                    and hasattr(runner, "screenshot")
+                    and getattr(getattr(dev, "image", None), "shape", None) == (720, 1280, 3)
+                ):
+                    for _retry in range(2):
+                        time.sleep(0.25)
                         try:
                             runner.screenshot()
                         except Exception:
-                            pass
-                    for pg_fn_name in ("ui_get_current_page", "get_current_page"):
-                        pg_fn = getattr(runner, pg_fn_name, None)
-                        if callable(pg_fn):
-                            try:
-                                raw_pg = pg_fn()
-                                if raw_pg is not None:
-                                    cur_page = getattr(raw_pg, "name", None) or str(raw_pg)
-                                    break
-                            except Exception:
-                                pass
-                on_collapsed_yard = False
-                if runner is not None and not cur_page:
-                    try:
-                        from tasks.GameUi.courtyard import collapsed_scroll_button
-                        on_collapsed_yard = collapsed_scroll_button(runner) is not None
-                    except Exception:
-                        on_collapsed_yard = False
-                chat_open = self._rule_appears("I_CHAT_CLOSE_BUTTON", "I_HARVEST_CHAT_CLOSE")
-                if cur_page or on_collapsed_yard or self._is_courtyard_confirmed() or chat_open:
+                            break
+                        is_clean, clean_label = _probe_clean_page()
+                        if is_clean:
+                            break
+
+                if is_clean:
                     stats = getattr(live_runner, "stats", None)
                     if isinstance(stats, dict):
                         stats["settings_overlay"] = "skipped_clean_page"
@@ -1077,7 +1237,7 @@ class HybridTeacherPolicy:
                         type="settings_overlay",
                         event="skipped_clean_page",
                         reason=reason,
-                        page=cur_page or ("page_main" if (on_collapsed_yard or not chat_open) else "chat_open"),
+                        page=clean_label,
                     )
                     return False
                 return bool(orig_hard_close_settings(reason=reason))
@@ -1599,6 +1759,13 @@ class HybridTeacherPolicy:
         """若该任务已有训练好的 Liquid CfC 检查点，先在当前可见候选内尝试液态小模型推理。"""
         if not self.enable_cfc or self.cfc_dir is None:
             return None, 0.0
+        try:
+            from tools.liquid_play import _torch_available as _lp_torch_ok
+            if not _lp_torch_ok():
+                # 严禁在实机热循环里每步拉起 3.5s 冷启动子进程；无进程内 ncps 时直接交由毫秒级本地策略/OAS规则
+                return None, 0.0
+        except Exception:
+            return None, 0.0
         if self._cfc_vocab is None:
             try:
                 meta = json.loads((self.cfc_dir / "policy.json").read_text(encoding="utf-8"))
@@ -1667,6 +1834,7 @@ class HybridTeacherPolicy:
                 allow_execute=True,
                 model=self.cfc_dir,
                 confidence=max(0.70, float(threshold)),
+                allow_subprocess=False,
             )
             self._cfc_step += 1
             pred = res.get("prediction")
@@ -1708,14 +1876,23 @@ class HybridTeacherPolicy:
         return None
 
     def _rule_appears(self, *names: str) -> bool:
-        """检查当前帧上任意一个给定名称的 RuleImage 是否真实出现。"""
+        """检查当前帧上任意一个给定名称的 RuleImage 是否真实出现（多规则自动批量预取缓存）。"""
         if self.live is None or getattr(self.live, "runner", None) is None:
             return False
         runner = self.live.runner
+        resolved: list[Any] = []
         for name in names:
             rule = self.live._resolve_rule(name) if hasattr(self.live, "_resolve_rule") else getattr(runner, name, None)
-            if rule is None or not hasattr(rule, "match"):
-                continue
+            if rule is not None and hasattr(rule, "match"):
+                resolved.append(rule)
+        if not resolved:
+            return False
+        if len(resolved) >= 2 and hasattr(runner, "prepare_appear_cache"):
+            try:
+                runner.prepare_appear_cache(resolved)
+            except Exception:
+                pass
+        for rule in resolved:
             try:
                 if runner.appear(rule):
                     return True
@@ -2201,6 +2378,10 @@ class HybridTeacherPolicy:
                 self._rt_battle_entered_for_target = True
                 if norm in ("win", "lose") or self._rt_last_outcome is None:
                     self._rt_last_outcome = norm
+            if self.task == "RealmRaid":
+                self._rr_battle_entered_for_target = True
+                if norm in ("win", "lose") or self._rr_last_outcome is None:
+                    self._rr_last_outcome = norm
             if self.task == "HeroTest":
                 self._ht_battle_entered_for_round = True
                 if norm in ("win", "lose") or self._ht_last_outcome is None:
@@ -2670,7 +2851,11 @@ class HybridTeacherPolicy:
                         except Exception:
                             pass
                     last_emit = now
-                time.sleep(1.2)
+                try:
+                    bw_poll_s = max(0.25, min(2.0, float(os.environ.get("TOMOE_BATTLE_WAIT_POLL_S", "0.55") or 0.55)))
+                except ValueError:
+                    bw_poll_s = 0.55
+                time.sleep(bw_poll_s)
                 try:
                     runner.screenshot()
                 except Exception:
@@ -2679,6 +2864,22 @@ class HybridTeacherPolicy:
                 if dev is not None and int(getattr(dev, "_escape_attempts", 0) or 0) > esc_before:
                     self._emit(type="battle_esc_interrupted", task=self.task, page="page_battle")
                     return None
+                # 批量预取本帧战斗核心锚点（1 次 RPC 替代十余次串行匹配）
+                if hasattr(runner, "prepare_appear_cache"):
+                    try:
+                        _bw_rules = []
+                        for _bn in (
+                            "I_BATTLE_INFO", "I_EXIT_ENSURE", "I_EXIT_ENSURE_NEW",
+                            "I_PREPARE_HIGHLIGHT", "GB_PREPARE_HIGHLIGHT",
+                            "I_WIN", "I_FALSE", "I_REWARD", "I_UI_REWARD", "I_UI_REWARD_NEW",
+                        ):
+                            _br = self.live._resolve_rule(_bn) if hasattr(self.live, "_resolve_rule") else getattr(runner, _bn, None)
+                            if _br is not None and hasattr(_br, "match"):
+                                _bw_rules.append(_br)
+                        if _bw_rules:
+                            runner.prepare_appear_cache(_bw_rules)
+                    except Exception:
+                        pass
                 # 防止误触战斗退出确认弹窗
                 if hasattr(self.live, "_battle_exit_confirm_visible"):
                     try:
@@ -2688,7 +2889,8 @@ class HybridTeacherPolicy:
                             continue
                     except Exception:
                         pass
-                if self._ab_fight_context_active() and self._rule_appears("I_BATTLE_INFO") and not self._ab.current_fight_saw_combat:
+                in_active_combat_anchor = self._rule_appears("I_BATTLE_INFO")
+                if self._ab_fight_context_active() and in_active_combat_anchor and not self._ab.current_fight_saw_combat:
                     self._ab.current_fight_saw_combat = True
                     self._ab.combat_observed_count += 1
                     self._sync_live_ab_stats()
@@ -2726,10 +2928,14 @@ class HybridTeacherPolicy:
                     )
                     self._recent_actions.append(lab)
                     return lab, conf, src
-                try:
-                    cur_page = self.live._identify_page(settled=False)
-                except Exception:
-                    cur_page = None
+                # 战斗锚点仍在且无结算弹窗：跳过高耗 _identify_page（省掉 1 次额外截屏 + 60 模板扫描）
+                if in_active_combat_anchor:
+                    cur_page = "page_battle"
+                else:
+                    try:
+                        cur_page = self.live._identify_page(settled=False)
+                    except Exception:
+                        cur_page = None
                 if cur_page in ("page_battle_result", "page_reward"):
                     outcome = self._detect_battle_outcome(runner)
                     raw_out = outcome or ("reward" if cur_page == "page_reward" else "result")
@@ -3132,7 +3338,8 @@ class HybridTeacherPolicy:
 
     def _ka_card_truly_active(self, *, dual_frame: bool = False) -> bool:
         """严格按 OAS activation.py 标准判定结界卡已真正激活：
-        必须无公开寄养弹窗、无空位/黄色激活键，且 I_A_INVITE（邀请）出现；
+        必须无公开寄养弹窗、无空位/黄色激活键，且 I_A_INVITE（邀请）出现，
+        同时不能是到期未收取的 00:00:00 过期卡；
         dual_frame=True 时额外重新截一帧双帧确认。绝不把 I_A_DEMOUNT 当成已激活！
         """
         runner = getattr(self.live, "runner", None) if self.live is not None else None
@@ -3148,14 +3355,21 @@ class HybridTeacherPolicy:
             if rule is None:
                 return False
             try:
-                return bool(runner.appear(rule, threshold=0.8))
+                invite_ok = bool(runner.appear(rule, threshold=0.8))
             except TypeError:
                 try:
-                    return bool(runner.appear(rule))
+                    invite_ok = bool(runner.appear(rule))
                 except Exception:
                     return False
             except Exception:
                 return False
+            if not invite_ok:
+                return False
+            # 到期未收取的旧结界卡在 page_guild_card 也会显示 I_A_INVITE + 00:00:00，绝不可误判为已激活
+            _sec, explicit_zero = self._ka_probe_card_remaining_time()
+            if explicit_zero:
+                return False
+            return True
 
         if not _check_once():
             return False
@@ -3204,11 +3418,12 @@ class HybridTeacherPolicy:
         iso = target_dt.isoformat(timespec="seconds")
         stats = getattr(self.live, "stats", None) if self.live is not None else None
         if task == "KekkaiActivation":
-            self._ka_card_res_seconds = sec
-            self._ka_card_res_text = display
-            if isinstance(stats, dict):
-                stats["ka_card_res_time"] = display
-                stats["ka_card_res_seconds"] = sec
+            if source != "card_expired_retry_10m":
+                self._ka_card_res_seconds = sec
+                self._ka_card_res_text = display
+                if isinstance(stats, dict):
+                    stats["ka_card_res_time"] = display
+                    stats["ka_card_res_seconds"] = sec
         elif task == "KekkaiUtilize":
             self._ku_res_seconds = sec
             self._ku_res_text = display
@@ -3233,6 +3448,78 @@ class HybridTeacherPolicy:
         self._emit(**payload)
         return iso
 
+    def _ka_probe_card_remaining_time(self) -> tuple[Optional[int], bool]:
+        """探测结界卡页面（page_guild_card）当前结界卡的剩余时间。
+        返回 (正剩余秒数或None, 是否明确读到00:00:00到期未收取)。
+        """
+        if self.live is None:
+            return None, False
+        runner = getattr(self.live, "runner", None)
+        if runner is None:
+            return None, False
+        img = getattr(getattr(runner, "device", None), "image", None)
+        if img is None:
+            return None, False
+
+        saw_zero = False
+        ocr = getattr(runner, "O_CARD_ALL_TIME", None)
+        if ocr is not None:
+            # 优先使用 ocr_single 读取原始文本，准确区分真实「00:00:00」与空串/OCR 失败
+            ocr_single_fn = getattr(ocr, "ocr_single", None)
+            if callable(ocr_single_fn):
+                try:
+                    raw_text = ocr_single_fn(img)
+                    sec = parse_kekkai_duration_seconds(raw_text)
+                    if sec and sec > 0:
+                        return sec, False
+                    if is_kekkai_zero_duration(raw_text):
+                        saw_zero = True
+                except Exception:
+                    pass
+            else:
+                for method_name in ("ocr_duration", "ocr"):
+                    fn = getattr(ocr, method_name, None)
+                    if callable(fn):
+                        try:
+                            val = fn(img)
+                            sec = parse_kekkai_duration_seconds(val)
+                            if sec and sec > 0:
+                                return sec, False
+                            if is_kekkai_zero_duration(val):
+                                saw_zero = True
+                        except Exception:
+                            pass
+
+        # 兜底：若为 1280x720 真实画面，放宽右侧剩余时长区域 OCR（兼容不同字号/偏移）
+        if (
+            getattr(img, "shape", None) == (720, 1280, 3)
+            and str(getattr(img, "dtype", "")) == "uint8"
+        ):
+            try:
+                from module.atom.ocr import RuleOcr
+                wide_ocr = RuleOcr(
+                    roi=(870, 235, 220, 80),
+                    area=(870, 235, 220, 80),
+                    mode="Single",
+                    method="Default",
+                    keyword="",
+                    name="ka_card_time_wide",
+                )
+                raw_wide = wide_ocr.ocr(img)
+                sec = parse_kekkai_duration_seconds(raw_wide)
+                if sec and sec > 0:
+                    return sec, False
+                if is_kekkai_zero_duration(raw_wide):
+                    saw_zero = True
+            except Exception:
+                pass
+        return None, saw_zero
+
+    def _ka_is_expired_card_visible(self) -> bool:
+        """判断是否在结界卡页面明确看到已到期未收取的 00:00:00 结界卡。"""
+        sec, explicit_zero = self._ka_probe_card_remaining_time()
+        return bool(explicit_zero and not sec)
+
     def _ka_read_card_remaining_time(self) -> Optional[int]:
         """在结界卡页面（page_guild_card）读取当前激活结界卡的剩余持续时间，用于动态排程。"""
         if self.live is None:
@@ -3241,49 +3528,13 @@ class HybridTeacherPolicy:
         if runner is None:
             return None
 
-        def _probe_once() -> Optional[int]:
-            img = getattr(getattr(runner, "device", None), "image", None)
-            ocr = getattr(runner, "O_CARD_ALL_TIME", None)
-            if ocr is not None and img is not None:
-                for method_name in ("ocr_duration", "ocr"):
-                    fn = getattr(ocr, method_name, None)
-                    if callable(fn):
-                        try:
-                            sec = parse_kekkai_duration_seconds(fn(img))
-                            if sec and sec > 0:
-                                return sec
-                        except Exception:
-                            pass
-            # 兜底：若为 1280x720 真实画面，放宽右侧剩余时长区域 OCR（兼容不同字号/偏移）
-            if (
-                img is not None
-                and getattr(img, "shape", None) == (720, 1280, 3)
-                and str(getattr(img, "dtype", "")) == "uint8"
-            ):
-                try:
-                    from module.atom.ocr import RuleOcr
-                    wide_ocr = RuleOcr(
-                        roi=(870, 235, 220, 80),
-                        area=(870, 235, 220, 80),
-                        mode="Single",
-                        method="Default",
-                        keyword="",
-                        name="ka_card_time_wide",
-                    )
-                    sec = parse_kekkai_duration_seconds(wide_ocr.ocr(img))
-                    if sec and sec > 0:
-                        return sec
-                except Exception:
-                    pass
-            return None
-
-        sec = _probe_once()
+        sec, _explicit_zero = self._ka_probe_card_remaining_time()
         if sec is None and self._ka_activated_clicked and hasattr(runner, "screenshot"):
             # 刚激活时卡片时长数字可能有短暂过渡动画，补截一帧重读
             try:
                 time.sleep(0.55)
                 runner.screenshot()
-                sec = _probe_once()
+                sec, _explicit_zero = self._ka_probe_card_remaining_time()
             except Exception:
                 sec = None
 
@@ -3295,6 +3546,128 @@ class HybridTeacherPolicy:
             )
             return sec
         return None
+
+    def _kekkai_find_card_harvest_bubble_click(self, *, force_above_sign: bool = False):
+        """在自家结界页定位「结界卡」牌子正上方的圆形收获气泡（兼容 6 星太阴等 OAS 缺模板气泡）。
+        - 首先通过 CARD_ENTRY 规则定位「结界卡」牌子位置（兼容默认/恋心/花海等所有结界皮肤）；
+        - 在牌子正上方物理带内检测金边深底圆形收获气泡（4 象限金环 + 深色内芯，空背景零误报）；
+        - 当 force_above_sign=True（刚在 page_guild_card 实测 00:00:00 到期未收取后回结界强收）时，
+          即使气泡暂时被跑马灯/提示条部分遮挡，也会返回牌子正上方标准气泡坐标进行收取。
+        """
+        if self.live is None:
+            return None
+        runner = getattr(self.live, "runner", None)
+        if runner is None:
+            return None
+
+        sign_roi = None
+        for entry_name in (
+            "I_CARD_ENTRY_LIANXIN",
+            "I_CARD_ENTRY_HUAHAI",
+            "I_CARD_ENTRY_TOMOE1",
+            "I_CARD_ENTRY_NATIVE",
+            "I_CARD_ENTRY",
+            "I_CARD_ENTRY_TEXT",
+        ):
+            r = self._kekkai_appear_rule(entry_name)
+            if r is not None and getattr(r, "roi_front", None) is not None:
+                try:
+                    rf = tuple(int(v) for v in r.roi_front)
+                    if len(rf) == 4 and rf[2] > 0 and rf[3] > 0:
+                        sign_roi = rf
+                        break
+                except Exception:
+                    pass
+
+        if sign_roi is None:
+            if not force_above_sign:
+                return None
+            sign_roi = (930, 360, 25, 78)
+
+        sx, sy, sw, _sh = sign_roi
+        scx = sx + sw // 2
+        click_xy: Optional[tuple[int, int]] = None
+
+        img = getattr(getattr(runner, "device", None), "image", None)
+        if (
+            img is not None
+            and getattr(img, "shape", None) == (720, 1280, 3)
+            and str(getattr(img, "dtype", "")) == "uint8"
+        ):
+            try:
+                import cv2
+                import numpy as np
+
+                x0 = max(0, scx - 75)
+                x1 = min(1280, scx + 85)
+                y0 = max(0, sy - 195)
+                y1 = min(720, sy - 50)
+                roi_rgb = img[y0:y1, x0:x1]
+                if roi_rgb.size > 0:
+                    hsv = cv2.cvtColor(roi_rgb, cv2.COLOR_RGB2HSV)
+                    gold = (
+                        (hsv[:, :, 0] >= 10)
+                        & (hsv[:, :, 0] <= 36)
+                        & (hsv[:, :, 1] >= 55)
+                        & (hsv[:, :, 2] >= 90)
+                    ).astype(np.uint8)
+                    dark = (hsv[:, :, 2] < 70).astype(np.uint8)
+                    yy, xx = np.ogrid[-42:43, -42:43]
+                    dist2 = xx * xx + yy * yy
+                    ring_mask = ((dist2 >= 32 * 32) & (dist2 <= 42 * 42)).astype(np.float32)
+                    ring_mask /= float(ring_mask.sum())
+                    inner_mask = (dist2 <= 30 * 30).astype(np.float32)
+                    inner_mask /= float(inner_mask.sum())
+                    gold_ring = cv2.filter2D(gold.astype(np.float32), -1, ring_mask, borderType=cv2.BORDER_CONSTANT)
+                    dark_inner = cv2.filter2D(dark.astype(np.float32), -1, inner_mask, borderType=cv2.BORDER_CONSTANT)
+                    score = gold_ring * (0.4 + 0.6 * np.minimum(1.0, dark_inner / 0.20))
+
+                    cx0 = max(0, (scx - 25) - x0)
+                    cx1 = min(score.shape[1], (scx + 35) - x0)
+                    cy0 = max(0, (sy - 145) - y0)
+                    cy1 = min(score.shape[0], (sy - 85) - y0)
+                    if cx1 > cx0 and cy1 > cy0:
+                        sub = score[cy0:cy1, cx0:cx1]
+                        _min_v, _max_v, _min_l, loc = cv2.minMaxLoc(sub)
+                        cx = cx0 + int(loc[0])
+                        cy = cy0 + int(loc[1])
+                        gr = float(gold_ring[cy, cx])
+                        di = float(dark_inner[cy, cx])
+                        h_r, w_r = gold.shape
+                        quad_hits = 0
+                        for qx in (-1, 1):
+                            for qy in (-1, 1):
+                                cnt = 0
+                                tot = 0
+                                for dx in range(-42, 43, 2):
+                                    for dy in range(-42, 43, 2):
+                                        if dx * qx > 0 and dy * qy > 0 and 32 * 32 <= dx * dx + dy * dy <= 42 * 42:
+                                            px = cx + dx
+                                            py = cy + dy
+                                            if 0 <= px < w_r and 0 <= py < h_r:
+                                                tot += 1
+                                                cnt += int(gold[py, px])
+                                if tot > 0 and cnt / tot >= 0.18:
+                                    quad_hits += 1
+                        if gr >= 0.30 and di >= 0.08 and quad_hits >= 3:
+                            click_xy = (x0 + cx, y0 + cy)
+            except Exception:
+                click_xy = None
+
+        if click_xy is None and force_above_sign:
+            click_xy = (min(1260, max(20, scx + 6)), max(80, sy - 115))
+
+        if click_xy is None:
+            return None
+
+        bx, by = click_xy
+        roi = (max(0, bx - 16), max(0, by - 16), 32, 32)
+        try:
+            from module.atom.click import RuleClick
+            return RuleClick(roi_front=roi, roi_back=roi, name="KEKKAI_CARD_HARVEST_BUBBLE")
+        except Exception:
+            import types
+            return types.SimpleNamespace(name="KEKKAI_CARD_HARVEST_BUBBLE", roi_front=roi, roi_back=roi)
 
     def _kekkai_appear_rule(self, name: str, *, threshold: Optional[float] = None):
         """检查规则是否命中当前帧，并返回对应 RuleImage（保持 roi_front 刷新为实测坐标）。"""
@@ -3450,8 +3823,9 @@ class HybridTeacherPolicy:
                         stats["kekkai_harvest_utilize_exp"] = True
                     self._emit(type="kekkai", event="realm_harvest", item="utilize_exp", ok=True)
 
-        # 2) 结界卡经验/宝箱气泡（结界卡上方）
-        if not self._kekkai_card_exp_done and not self._kekkai_stop_requested():
+        # 2) 结界卡经验/宝箱/到期收获气泡（结界卡上方：兼容 6 星太阴等 OAS 缺模板气泡，以及 00:00:00 回结界强收）
+        force_expired_harvest = bool(getattr(self, "_ka_need_expired_harvest", False))
+        if (not self._kekkai_card_exp_done or force_expired_harvest) and not self._kekkai_stop_requested():
             card_harvest_names = (
                 "I_CARD_EXP",
                 "I_A_HARVEST_EXP",
@@ -3463,20 +3837,37 @@ class HybridTeacherPolicy:
                 "I_A_HARVEST_FISH_3",
                 "I_A_HARVEST_MOON_3",
             )
+            harvest_rule = None
+            harvest_asset = None
             for cname in card_harvest_names:
                 rule_cexp = self._kekkai_appear_rule(cname)
                 if rule_cexp is not None:
-                    if _click_rule(rule_cexp):
-                        _sleep(1.4)
-                        _refresh_frame()
-                        _dismiss_reward_overlay()
-                        summary["card_exp"] = True
-                        self._kekkai_card_exp_done = True
-                        if isinstance(stats, dict):
-                            stats["kekkai_harvest_card_exp"] = True
-                            stats["ka_harvested"] = int(stats.get("ka_harvested") or 0) + 1
-                        self._emit(type="kekkai", event="realm_harvest", item="card_exp", asset=cname, ok=True)
+                    harvest_rule = rule_cexp
+                    harvest_asset = cname
                     break
+            if harvest_rule is None:
+                bubble_rule = self._kekkai_find_card_harvest_bubble_click(force_above_sign=force_expired_harvest)
+                if bubble_rule is not None:
+                    harvest_rule = bubble_rule
+                    harvest_asset = (
+                        "KEKKAI_CARD_EXPIRED_BUBBLE_FALLBACK"
+                        if force_expired_harvest
+                        else "KEKKAI_CARD_HARVEST_BUBBLE"
+                    )
+            if harvest_rule is not None:
+                if _click_rule(harvest_rule):
+                    _sleep(1.6)
+                    _refresh_frame()
+                    _dismiss_reward_overlay()
+                    summary["card_exp"] = True
+                    self._kekkai_card_exp_done = True
+                    self._ka_need_expired_harvest = False
+                    if isinstance(stats, dict):
+                        stats["kekkai_harvest_card_exp"] = True
+                        stats["ka_harvested"] = int(stats.get("ka_harvested") or 0) + 1
+                    self._emit(type="kekkai", event="realm_harvest", item="card_exp", asset=harvest_asset, ok=True)
+            elif force_expired_harvest:
+                self._ka_need_expired_harvest = False
 
         # 3) 体力食盒（饭盒）
         if box_ap_enable and not self._kekkai_ap_box_done and not self._kekkai_stop_requested():
@@ -4152,6 +4543,10 @@ class HybridTeacherPolicy:
                     stats["ryou_battles_fought"] = int(self._rt_battles_fought)
                     stats["ryou_battles_won"] = int(self._rt_battles_won)
                     stats["ryou_battles_settled"] = int(self._rt_battles_settled)
+                if self.task == "RealmRaid":
+                    stats["realm_raid_battles_fought"] = int(getattr(self, "_rr_battles_fought", 0) or 0)
+                    stats["realm_raid_battles_won"] = int(getattr(self, "_rr_battles_won", 0) or 0)
+                    stats["realm_raid_battles_settled"] = int(getattr(self, "_rr_battles_settled", 0) or 0)
                 if self.task == "HeroTest":
                     stats["hero_test_battles_fought"] = int(self._ht_battles_fought)
                     stats["hero_test_battles_won"] = int(self._ht_battles_won)
@@ -4160,8 +4555,11 @@ class HybridTeacherPolicy:
                     runner_exp = getattr(self.live, "runner", None) if self.live is not None else None
                     self._exp_ensure_buffs_closed(runner_exp)
                     exp_num, exp_lbl = self._exp_target_chapter(runner_exp)
+                    exp_minions_target, exp_limit_sec = self._exp_limits(runner_exp)
                     stats["exp_battles_fought"] = int(self._exp_battles_fought)
                     stats["exp_battles_settled"] = int(self._exp_battles_settled)
+                    stats["exp_minions_target"] = int(exp_minions_target)
+                    stats["exp_limit_seconds"] = int(round(exp_limit_sec))
                     if exp_lbl:
                         stats["exp_chapter"] = exp_lbl
                     if exp_num is not None:
@@ -4170,10 +4568,32 @@ class HybridTeacherPolicy:
                     stats["exp_buffs_opened"] = list(self._exp_buffs_opened)
                     stats["exp_buffs_closed"] = bool(self._post_task_buffs_closed)
                     stats["exp_invited"] = bool(self._exp_invited_once)
+                    if reason == "exploration_scrolls_threshold" or self._exp_scrolls_yield is not None:
+                        yield_info = dict(self._exp_scrolls_yield or {})
+                        cd_sec = int(yield_info.get("cd_seconds") or 1800)
+                        cd_sec = max(60, min(86400, cd_sec))
+                        if "current" in yield_info:
+                            stats["exp_scrolls_current"] = int(yield_info["current"])
+                        if "total" in yield_info:
+                            stats["exp_scrolls_total"] = int(yield_info["total"])
+                        if "threshold" in yield_info:
+                            stats["exp_scrolls_threshold"] = int(yield_info["threshold"])
+                        stats["trigger_task"] = str(yield_info.get("trigger_task") or "RealmRaid")
+                        stats["trigger_task_reason"] = "exploration_scrolls_threshold"
+                        stats["next_run_seconds"] = cd_sec
+                        stats["next_run_source"] = "exploration_scrolls_yield"
+                        try:
+                            from datetime import datetime as _dt, timedelta as _td
+                            stats["recommended_next_run"] = (
+                                _dt.now().astimezone() + _td(seconds=cd_sec)
+                            ).isoformat(timespec="seconds")
+                        except Exception:
+                            pass
                 settled_any = bool(
                     self._generic_battle_saw_settlement
                     or (self.task == "Secret" and self._secret_layers_cleared > 0)
                     or (self.task == "RyouToppa" and self._rt_battles_settled > 0)
+                    or (self.task == "RealmRaid" and int(getattr(self, "_rr_battles_settled", 0) or 0) > 0)
                     or (self.task == "HeroTest" and self._ht_battles_settled > 0)
                     or (self.task == "Exploration" and self._exp_battles_settled > 0)
                 )
@@ -4202,6 +4622,16 @@ class HybridTeacherPolicy:
                         "ryou_no_attackable_targets",
                         "ryou_budget_done",
                     )
+                elif self.task == "RealmRaid":
+                    battle_done_reasons = (
+                        "battle_settled",
+                        "realm_raid_limit_reached",
+                        "realm_raid_tickets_exhausted",
+                        "realm_raid_time_limit",
+                        "realm_raid_budget_done",
+                        "realm_raid_no_target",
+                        "realm_raid_defeat_exit",
+                    )
                 elif self.task == "HeroTest":
                     battle_done_reasons = (
                         "battle_settled",
@@ -4212,13 +4642,17 @@ class HybridTeacherPolicy:
                         "hero_test_budget_done",
                     )
                 elif self.task == "Exploration":
-                    battle_done_reasons = (
-                        "battle_settled",
-                        "exploration_limit_reached",
-                        "exploration_time_limit",
-                        "exploration_budget_done",
-                        "exploration_scrolls_threshold",
-                    )
+                    # 探索严禁把「突破券满让路 / 动作步数预算耗尽 / 单场 battle_settled / 中途异常退出」误判为已完成：
+                    # 仅在真实打满配置的 minions_cnt（exploration_limit_reached）或真实达到用户配置的 limit_time（exploration_time_limit）时才标记完成。
+                    exp_target_cnt = int(stats.get("exp_minions_target", 0) or 0)
+                    exp_reached_target = (exp_target_cnt <= 0) or (self._exp_battles_settled >= exp_target_cnt)
+                    exp_hit_time_cap = bool(getattr(self, "_exp_hit_configured_time_limit", True))
+                    if reason == "exploration_limit_reached" and exp_reached_target:
+                        battle_done_reasons = ("exploration_limit_reached",)
+                    elif reason == "exploration_time_limit" and exp_hit_time_cap:
+                        battle_done_reasons = ("exploration_time_limit",)
+                    else:
+                        battle_done_reasons = ()
                 else:
                     battle_done_reasons = ("battle_settled",)
                 if (self.task == "Secret" and reason == "secret_already_cleared") or (
@@ -4378,7 +4812,7 @@ class HybridTeacherPolicy:
             battle_pages = ("page_battle_prepare", "page_battle_team", "page_battle", "page_battle_result", "page_reward", None)
             if (
                 self._generic_battle_saw_settlement
-                and self.task not in ("DraftDuel", "Secret", "WantedQuests", "RyouToppa", "HeroTest", "Exploration")
+                and self.task not in ("DraftDuel", "Secret", "WantedQuests", "RyouToppa", "HeroTest", "Exploration", "RealmRaid")
                 and (
                     page not in battle_pages
                     or (self.task == "DemonEncounter" and page is None)
@@ -5566,11 +6000,13 @@ class HybridTeacherPolicy:
             return max(self.time_budget_s, 600.0)
         if self.task == "RyouToppa":
             return max(self.time_budget_s, 600.0)
+        if self.task == "RealmRaid":
+            return max(self.time_budget_s, 1080.0)
         if self.task == "HeroTest":
             return max(self.time_budget_s, 1080.0)
         if self.task == "DraftDuel":
             return max(self.time_budget_s, 1500.0)
-        if self.task == "Nian":
+        if self.task in ("Nian", "DemonEncounter", "Hunt"):
             return max(self.time_budget_s, 620.0)
         if self.task == "Exploration":
             runner_exp = getattr(self.live, "runner", None) if self.live is not None else None
@@ -8358,10 +8794,22 @@ class HybridTeacherPolicy:
                 and not self._ku_is_in_friend_realm_safe()
             ):
                 self._kekkai_collect_realm_rewards()
+                if self.task == "KekkaiActivation" and getattr(self, "_ka_expired_harvest_attempts", 0) > 0:
+                    for entry_name in (
+                        "I_CARD_ENTRY_LIANXIN",
+                        "I_CARD_ENTRY_HUAHAI",
+                        "I_CARD_ENTRY_TOMOE1",
+                        "I_CARD_ENTRY_NATIVE",
+                        "I_CARD_ENTRY",
+                        "I_CARD_ENTRY_TEXT",
+                    ):
+                        if self._rule_appears(entry_name):
+                            return _act(f"click:{entry_name}")
 
         # 4. KekkaiActivation：严格按 OAS activation.py 真实游戏流程闭环：
         #    选卡 -> 点 I_A_ACTIVATE_YELLOW -> 若弹出「公开寄养确认框」必须点确定 -> 两帧实测出现 I_A_INVITE 才算已激活！
         #    并读取 O_CARD_ALL_TIME 剩余结界卡时间作为下次挂卡排程依据；绝不再用 I_A_DEMOUNT 充当已激活证据。
+        #    若看到 I_A_INVITE 但剩余时长为 00:00:00（旧卡到期未收取），先关弹窗回结界点掉收获气泡再重新进页补挂。
         if self.task == "KekkaiActivation" and (
             page == "page_guild_card"
             or self._rule_appears("I_A_CHECK_CARD", "I_CHECK_GUILD_CARD")
@@ -8384,6 +8832,41 @@ class HybridTeacherPolicy:
                 self._ka_read_card_remaining_time()
                 reason = "activated" if self._ka_activated_clicked else "already_activated"
                 return _return_courtyard(reason)
+            if (
+                not self._ka_activated_clicked
+                and not self._rule_appears("I_A_EMPTY", "I_A_ACTIVATE_YELLOW")
+                and self._rule_appears("I_A_INVITE")
+                and self._ka_is_expired_card_visible()
+            ):
+                if getattr(self, "_ka_expired_harvest_attempts", 0) < 2:
+                    self._ka_expired_harvest_attempts = getattr(self, "_ka_expired_harvest_attempts", 0) + 1
+                    self._ka_need_expired_harvest = True
+                    self._kekkai_realm_harvest_done = False
+                    self._kekkai_card_exp_done = False
+                    self._unban_labels(
+                        "click:I_CARD_ENTRY",
+                        "click:I_CARD_ENTRY_NATIVE",
+                        "click:I_CARD_ENTRY_TEXT",
+                        "click:I_CARD_ENTRY_TOMOE1",
+                        "click:I_CARD_ENTRY_LIANXIN",
+                        "click:I_CARD_ENTRY_HUAHAI",
+                        "click:I_CM_CLOSE",
+                    )
+                    self._emit(
+                        type="kekkai",
+                        event="card_expired_uncollected_detected",
+                        attempt=self._ka_expired_harvest_attempts,
+                    )
+                    for close_btn in ("I_CM_CLOSE", "I_UI_BACK_RED", "I_UI_BACK_YELLOW"):
+                        if self._rule_appears(close_btn):
+                            return _act(f"click:{close_btn}")
+                self._record_kekkai_next_run(
+                    task="KekkaiActivation",
+                    remaining_seconds=600,
+                    source="card_expired_retry_10m",
+                    preserve_display="00:10:00",
+                )
+                return _return_courtyard("card_expired_uncollected")
             is_empty = self._rule_appears("I_A_EMPTY")
             can_activate = self._rule_appears("I_A_ACTIVATE_YELLOW")
             if not is_empty and can_activate:
@@ -8523,6 +9006,10 @@ class HybridTeacherPolicy:
 
         # 6. MysteryShop：直达商店核查神秘商店入口（仅周三/周六开放，且严守 action_policy 不购买）
         if self.task == "MysteryShop":
+            # 进入神秘商店子页后 page 识别为 None（非 page_mall），必须先在任意页判定 I_MS_SHARE，
+            # 防止跌入教师 LLM 误点商品/分享并耗尽时间预算（实机 2026-12-09 a2a8a261）。
+            if self._rule_appears("I_MS_SHARE"):
+                return _return_courtyard("target_checked_returned")
             if page == "page_main" and self._rule_appears("I_MAIN_GOTO_MALL"):
                 return _act("click:I_MAIN_GOTO_MALL")
             if page == "page_mall_recommend":
@@ -8533,9 +9020,12 @@ class HybridTeacherPolicy:
                 if self._rule_appears("I_ME_ENTER") and not getattr(self, "_ms_entered", False):
                     self._ms_entered = True
                     return _act("click:I_ME_ENTER")
-                if self._rule_appears("I_MS_SHARE"):
-                    return _return_courtyard("target_checked_returned")
                 return _return_courtyard("not_open")
+            # 若上一任务被中断遗留在探索地图/其它非商店页面，先确定性退回庭院再进商店，避免空等教师超时
+            if page not in ("page_main", "page_mall_recommend", "page_mall") and not self._rule_appears("I_ME_ENTER"):
+                for esc_btn in ("I_E_EXIT_CONFIRM", "I_EXPLORATION_TO_MAIN", "I_UI_BACK_YELLOW", "I_UI_BACK_BLUE", "I_UI_BACK_RED"):
+                    if self._rule_appears(esc_btn):
+                        return _act(f"click:{esc_btn}")
 
         # 7. WeeklyTrifles：进寮 -> 展开折叠列表（绝不点收起）-> 调用 OAS enter_touch_fish -> 存储并返庭院
         if self.task == "WeeklyTrifles":
@@ -8655,11 +9145,14 @@ class HybridTeacherPolicy:
             if not in_exp_combat:
                 if self._exp_battles_settled >= minions_cnt:
                     return _exp_finish("exploration_limit_reached")
-                eff_exp_budget = min(limit_sec, max(90.0, self._effective_time_budget_s() - 30.0))
-                if (time.monotonic() - self._started_monotonic) >= eff_exp_budget:
-                    return _exp_finish(
-                        "exploration_time_limit" if self._exp_battles_settled > 0 else "time_budget_courtyard_return"
-                    )
+                elapsed_exp = time.monotonic() - self._started_monotonic
+                internal_exp_budget = max(90.0, self._effective_time_budget_s() - 30.0)
+                eff_exp_budget = min(limit_sec, internal_exp_budget)
+                if elapsed_exp >= eff_exp_budget:
+                    if elapsed_exp >= limit_sec and self._exp_battles_settled > 0:
+                        self._exp_hit_configured_time_limit = True
+                        return _exp_finish("exploration_time_limit")
+                    return _exp_finish("time_budget_courtyard_return")
                 max_budget_exp = int(getattr(self, "_run_max_actions", 0) or 0)
                 used_steps_exp = int(getattr(self, "_predict_calls", 0) or 0)
                 if max_budget_exp > 0 and (max_budget_exp - used_steps_exp) <= 8:
@@ -8667,9 +9160,7 @@ class HybridTeacherPolicy:
                         "exploration_budget_done" if self._exp_battles_settled > 0 else "exploration_budget_exhausted"
                     )
                 if self._exp_chapter_unavailable:
-                    return _exp_finish(
-                        "exploration_limit_reached" if self._exp_battles_settled > 0 else "exploration_chapter_not_found"
-                    )
+                    return _exp_finish("exploration_chapter_not_found")
                 # 绘卷模式突破票上限检测（仅在探索大地图或章节入口页且读数可信时）
                 scrolls_cfg = getattr(exp_root, "scrolls", None) if exp_root is not None else None
                 if (
@@ -8684,6 +9175,44 @@ class HybridTeacherPolicy:
                         cu_s, _, tot_s = runner._read_realm_raid_scrolls(pg_obj)
                         thresh = int(getattr(scrolls_cfg, "scrolls_threshold", 25) or 25)
                         if tot_s > 0 and cu_s <= tot_s and cu_s >= thresh:
+                            cd_sec = 1800
+                            raw_cd = getattr(scrolls_cfg, "scrolls_cd", None)
+                            if raw_cd is not None:
+                                try:
+                                    if hasattr(raw_cd, "total_seconds"):
+                                        parsed_cd = int(raw_cd.total_seconds())
+                                    elif isinstance(raw_cd, (int, float)):
+                                        parsed_cd = int(raw_cd)
+                                    else:
+                                        s_cd = str(raw_cd).strip()
+                                        days_cd = 0
+                                        if " " in s_cd:
+                                            d_part, s_cd = s_cd.split(" ", 1)
+                                            days_cd = int(d_part.strip())
+                                        hms = [int(x) for x in s_cd.strip().split(":")]
+                                        if len(hms) == 3:
+                                            parsed_cd = days_cd * 86400 + hms[0] * 3600 + hms[1] * 60 + hms[2]
+                                        else:
+                                            parsed_cd = 1800
+                                    if parsed_cd > 0:
+                                        cd_sec = max(60, min(86400, parsed_cd))
+                                except Exception:
+                                    cd_sec = 1800
+                            self._exp_scrolls_yield = {
+                                "current": int(cu_s),
+                                "total": int(tot_s),
+                                "threshold": int(thresh),
+                                "cd_seconds": cd_sec,
+                                "trigger_task": "RealmRaid",
+                            }
+                            self._emit(
+                                type="exploration_scrolls_yield",
+                                current=int(cu_s),
+                                total=int(tot_s),
+                                threshold=int(thresh),
+                                cd_seconds=cd_sec,
+                                trigger_task="RealmRaid",
+                            )
                             return _exp_finish("exploration_scrolls_threshold")
                     except Exception:
                         pass
@@ -8760,9 +9289,7 @@ class HybridTeacherPolicy:
                         if self._rule_appears(box_btn):
                             return _act(f"click:{box_btn}")
                 if (time.monotonic() - self._exp_wait_start_mono) >= self._exp_invite_wait_seconds(runner):
-                    return _exp_finish(
-                        "exploration_limit_reached" if self._exp_battles_settled > 0 else "exploration_member_wait_timeout"
-                    )
+                    return _exp_finish("exploration_member_wait_timeout")
                 return _wait("exp_member_wait_invite", sleep_s=1.0)
 
             # 庭院 -> 探索大地图（单刷 / 队长）
@@ -8825,9 +9352,7 @@ class HybridTeacherPolicy:
                                 runner.exit_room()
                             except Exception:
                                 pass
-                        return _exp_finish(
-                            "exploration_limit_reached" if self._exp_battles_settled > 0 else "exploration_invite_failed"
-                        )
+                        return _exp_finish("exploration_invite_failed")
                     # 无 run_invite 方法时的兜底单步动作（单元测试/轻桩）
                     for add_btn in ("I_ADD_2", "I_ADD_1", "I_ADD_NEW_1"):
                         if self._rule_appears(add_btn):
@@ -8842,9 +9367,7 @@ class HybridTeacherPolicy:
                                 runner.exit_room()
                             except Exception:
                                 pass
-                        return _exp_finish(
-                            "exploration_limit_reached" if self._exp_battles_settled > 0 else "exploration_member_wait_timeout"
-                        )
+                        return _exp_finish("exploration_member_wait_timeout")
                     return _wait("exp_member_wait_room", sleep_s=1.0)
                 # 单刷模式误入房间则退出
                 for back_rm in ("I_BACK_YELLOW", "I_UI_BACK_YELLOW", "I_GR_BACK_YELLOW"):
@@ -8927,9 +9450,7 @@ class HybridTeacherPolicy:
                         self._exp_need_exit_chapter = True
                         if self._rule_appears("I_UI_BACK_YELLOW"):
                             return _act("click:I_UI_BACK_YELLOW")
-                        return _exp_finish(
-                            "exploration_limit_reached" if self._exp_battles_settled > 0 else "exploration_member_wait_timeout"
-                        )
+                        return _exp_finish("exploration_member_wait_timeout")
                     return _wait("exp_member_wait_battle", sleep_s=1.0)
                 if self._exp_boss_settled and not self._rule_appears("I_BOSS_BATTLE_BUTTON"):
                     if collect_paper and self._exp_post_boss_polls < 2:
@@ -8981,7 +9502,7 @@ class HybridTeacherPolicy:
                 if self._rule_appears("I_UI_BACK_YELLOW"):
                     return _act("click:I_UI_BACK_YELLOW")
                 return _exp_finish(
-                    "exploration_limit_reached" if self._exp_battles_settled > 0 else "no_actionable_target_left"
+                    "exploration_exit_chapter_failed" if self._exp_battles_settled > 0 else "no_actionable_target_left"
                 )
 
         # 8b. BondlingFairyland（契灵之境）：按配置选择地域（平安京/逢魔之原）与模式（探查/结契）
@@ -9601,7 +10122,7 @@ class HybridTeacherPolicy:
                 if miss >= 2:
                     return _return_courtyard("not_open")
 
-        # 13. Delegation：绑定 DELEGATION_DIALOGUE_ADVANCE 使 CfC 预测可执行，顺畅推进已完成委派的 NPC 对话与领奖
+        # 13. Delegation：按用户 OAS delegation_config 确定性闭环（领奖/对话 -> 匹配已启用委派 -> 选人出发 -> 无可做项秒返庭院，避免卡在 page_delegation 触发 60s×2 教师空转）
         if self.task == "Delegation":
             dlg_boxes = (
                 (420, 620, 120, 48),
@@ -9631,9 +10152,11 @@ class HybridTeacherPolicy:
                 for dlg_btn in ("I_REWARDS_DONE", "I_REWARDS_GET", "I_REWARDS_FALSE", "I_CHAT_1", "I_CHAT_2"):
                     if self._rule_appears(dlg_btn):
                         self._dl_in_dialogue = True
+                        self._dl_claimed = True
                         return _act(f"click:{dlg_btn}")
                 if self._rule_appears("I_REWARDS_CHAT"):
                     self._dl_in_dialogue = True
+                    self._dl_claimed = True
                     tries = int(getattr(self, "_dl_chat_clicks", 0) or 0)
                     self._dl_chat_clicks = tries + 1
                     if tries == 0:
@@ -9641,16 +10164,116 @@ class HybridTeacherPolicy:
                     if tries < 10:
                         return _act(f"click:DELEGATION_DIALOGUE_ADVANCE_{(tries - 1) % 8}")
                     return _return_courtyard("claimed")
+                # 委派中/确认/跳过/选人出发子流程（严格对齐 OAS Delegation/script_task.py）
+                if self._rule_appears("I_D_BACK"):
+                    tried = getattr(self, "_dl_tried_keywords", None)
+                    if tried is None:
+                        tried = set()
+                        self._dl_tried_keywords = tried
+                    active_kw = getattr(self, "_dl_active_keyword", None)
+                    if active_kw:
+                        tried.add(active_kw)
+                    self._dl_active_keyword = None
+                    return _act("click:I_D_BACK")
+                if self._rule_appears("I_D_SKIP"):
+                    return _act("click:I_D_SKIP")
+                if self._rule_appears("I_D_CONFIRM"):
+                    return _act("click:I_D_CONFIRM")
+                if self._rule_appears("I_D_START"):
+                    if not self._rule_appears("I_D_SELECT_1"):
+                        return _act("click:C_D_ALL")
+                    if not getattr(self, "_dl_c5_clicked", False):
+                        self._dl_c5_clicked = True
+                        return _act("click:C_D_5")
+                    tried = getattr(self, "_dl_tried_keywords", None)
+                    if tried is None:
+                        tried = set()
+                        self._dl_tried_keywords = tried
+                    active_kw = getattr(self, "_dl_active_keyword", None)
+                    if active_kw:
+                        tried.add(active_kw)
+                    self._dl_active_keyword = None
+                    self._dl_c5_clicked = False
+                    self._dl_dispatched = True
+                    return _act("click:I_D_START")
                 # 在 NPC 对话剧情遮罩期间，左上角黄色返回箭头被隐藏（即使 page 仍判为 page_delegation 或 None）
-                if not self._rule_appears("I_UI_BACK_YELLOW", "I_UI_BACK_BLUE") and not self._rule_appears("I_D_START", "I_D_CONFIRM"):
+                if not self._rule_appears("I_UI_BACK_YELLOW", "I_UI_BACK_BLUE"):
                     tries = int(getattr(self, "_dl_dlg_clicks", 0) or 0)
                     if tries < 12:
                         self._dl_dlg_clicks = tries + 1
                         self._dl_in_dialogue = True
                         return _act(f"click:DELEGATION_DIALOGUE_ADVANCE_{tries % 8}")
-                elif getattr(self, "_dl_in_dialogue", False) and self._rule_appears("I_UI_BACK_YELLOW"):
-                    # 领奖对话已结束并回到正常委派主界面，直接回庭院完成本次委派验收
-                    return _return_courtyard("claimed")
+                elif page == "page_delegation" and self._rule_appears("I_UI_BACK_YELLOW"):
+                    if getattr(self, "_dl_claimed", False) and not getattr(self, "_dl_dispatched", False):
+                        # 领奖对话已结束并回到正常委派主界面
+                        self._dl_in_dialogue = False
+                    # 先检查是否有已完成的委派待领奖（O_D_DONE）
+                    done_ocr = getattr(runner, "O_D_DONE", None)
+                    ocr_appear_fn = getattr(runner, "ocr_appear", None)
+                    has_done_row = False
+                    if done_ocr is not None and callable(ocr_appear_fn):
+                        try:
+                            has_done_row = bool(ocr_appear_fn(done_ocr))
+                        except Exception:
+                            has_done_row = False
+                    if has_done_row:
+                        done_clicks = int(getattr(self, "_dl_done_row_clicks", 0) or 0)
+                        if done_clicks < 3:
+                            self._dl_done_row_clicks = done_clicks + 1
+                            return _act("click:DELEGATION_COMPLETED_ROW")
+                    # 按用户 OAS delegation_config 顺序扫描右侧列表，命中则直接点击进入委派
+                    if self._rule_appears("I_REWARDS_MIN", "I_CHECK_DELEGATION"):
+                        img_dl = getattr(getattr(runner, "device", None), "image", None)
+                        name_ocr = getattr(runner, "O_D_NAME", None)
+                        dl_cfg = getattr(getattr(getattr(runner, "config", None), "delegation", None), "delegation_config", None)
+                        if img_dl is not None and name_ocr is not None and dl_cfg is not None:
+                            tried = getattr(self, "_dl_tried_keywords", None)
+                            if tried is None:
+                                tried = set()
+                                self._dl_tried_keywords = tried
+                            kw_clicks = getattr(self, "_dl_kw_clicks", None)
+                            if kw_clicks is None:
+                                kw_clicks = {}
+                                self._dl_kw_clicks = kw_clicks
+                            cfg_pairs = (
+                                ("miyoshino_painting", "画"),
+                                ("bird_feather", "鸟羽"),
+                                ("find_earring", "寻找耳环"),
+                                ("cat_boss", "猫老大"),
+                                ("miyoshino", "接送"),
+                                ("strange_trace", "痕迹"),
+                            )
+                            for attr_name, kw in cfg_pairs:
+                                if not bool(getattr(dl_cfg, attr_name, False)):
+                                    continue
+                                if kw in tried or int(kw_clicks.get(kw, 0)) >= 2:
+                                    continue
+                                try:
+                                    name_ocr.keyword = kw
+                                    box = name_ocr.ocr_full(img_dl)
+                                except Exception:
+                                    box = (0, 0, 0, 0)
+                                if box and len(box) == 4 and float(box[2]) > 0 and float(box[3]) > 0:
+                                    rx, ry, rw, rh = int(box[0]), int(box[1]), max(16, int(box[2])), max(16, int(box[3]))
+                                    try:
+                                        from module.atom.click import RuleClick
+                                        setattr(
+                                            runner,
+                                            "DELEGATION_TARGET_ROW",
+                                            RuleClick(roi_front=(rx, ry, rw, rh), roi_back=(rx, ry, rw, rh), name="DELEGATION_TARGET_ROW"),
+                                        )
+                                        self._dl_active_keyword = kw
+                                        self._dl_c5_clicked = False
+                                        kw_clicks[kw] = int(kw_clicks.get(kw, 0)) + 1
+                                        return _act("click:DELEGATION_TARGET_ROW")
+                                    except Exception:
+                                        pass
+                        # 无已完成委派、且右侧列表无任何用户已启用目标委派 -> 立即返庭院结束，避免触发教师长耗时空等
+                        if getattr(self, "_dl_dispatched", False):
+                            return _return_courtyard("dispatched")
+                        if getattr(self, "_dl_claimed", False) or getattr(self, "_dl_in_dialogue", False):
+                            return _return_courtyard("claimed")
+                        return _return_courtyard("nothing_to_do")
 
         # 14. DraftDuel（协同对弈）：对齐 OAS DraftDuel/script_task.py：
         #     1) 先校验开放时间窗（周一~周五 10:00-23:00，周六~周日 8:00-23:00）；
@@ -11319,7 +11942,7 @@ class HybridTeacherPolicy:
             )
             if (
                 self._generic_battle_saw_settlement
-                and self.task not in ("DraftDuel", "Secret", "WantedQuests", "RyouToppa", "HeroTest", "Exploration")
+                and self.task not in ("DraftDuel", "Secret", "WantedQuests", "RyouToppa", "HeroTest", "Exploration", "RealmRaid")
                 and page not in battle_pages
                 and post_battle_ready
                 and not self._any_battle_or_settlement_visible()
@@ -11405,35 +12028,249 @@ class HybridTeacherPolicy:
                     self._recent_actions.append(lab)
                     return lab, 0.94, "oas_modal_action"
 
-        # 花合战 3 选 1 等级领奖弹窗与溢出确认（OAS script_task.py: LevelReward.TWO + I_OVERFLOW_CONFIRME）
-        # 连续多级自选礼盒会复用同一按钮位置，必须解封冷却防止连领 3 个后按钮全被封禁
+        # 个人突破（RealmRaid）多场连打闭环：对齐 OAS raid_config（number_attack / number_base / order_attack / when_attack_fail / three_refresh）
+        if self.task == "RealmRaid" and page != "page_realm_raid":
+            self._rr_fire_unchanged = 0
         if self.task == "RealmRaid" and page == "page_realm_raid" and self.live is not None and getattr(self.live, "runner", None) is not None:
-            # 若结界突破页叠着刷新确认框（确定/取消），先点红色「取消」保留 8/9 进度
-            if self._rule_appears("I_FRESH_ENSURE", "I_EXIT_ENSURE", "I_EXIT_ENSURE_NEW"):
-                cancel_fn = getattr(self.live, "_cancel_battle_exit_dialog", None)
-                if callable(cancel_fn):
-                    try:
-                        cancel_fn(reason="realm_raid_cancel_refresh")
-                        if hasattr(self.live.runner, "screenshot"):
-                            self.live.runner.screenshot()
-                    except Exception:
-                        pass
-            if self._rule_appears("I_FIRE"):
-                lab = "click:I_FIRE"
+            runner_rr = getattr(self.live, "runner", None)
+            dev_rr = getattr(runner_rr, "device", None)
+
+            def _rr_finish(reason_code: str):
+                self._latch_generic_courtyard_return(page, reason_code, hook_name="_queue_progress_stop")
+                return self._drive_generic_courtyard_return(page, last_changed=getattr(state, "last_changed", None))
+
+            def _rr_finish_no_ticket(ev_name: str):
+                if int(getattr(self, "_rr_battles_settled", 0) or 0) > 0:
+                    return _rr_finish("realm_raid_tickets_exhausted")
+                try:
+                    setattr(self.live, "_rr_no_target", True)
+                    st_rr = getattr(self.live, "stats", None)
+                    if isinstance(st_rr, dict):
+                        st_rr["ticket_insufficient"] = 1
+                except Exception:
+                    pass
+                self._emit(type="account_block", task=self.task, page=page, event=ev_name)
+                self._latch_generic_courtyard_return(page, "ticket_insufficient", hook_name="_queue_progress_stop")
+                return self._drive_generic_courtyard_return(page, last_changed=getattr(state, "last_changed", None))
+
+            # 读取 OAS raid_config（无 config 时保持安全默认值，兼容单测）
+            rr_cfg = getattr(getattr(getattr(runner_rr, "config", None), "realm_raid", None), "raid_config", None)
+            try:
+                rr_num_attack = max(1, min(30, int(getattr(rr_cfg, "number_attack", 30) or 30)))
+            except (TypeError, ValueError):
+                rr_num_attack = 30
+            try:
+                rr_num_base = max(0, min(30, int(getattr(rr_cfg, "number_base", 0) or 0)))
+            except (TypeError, ValueError):
+                rr_num_base = 0
+            rr_three_refresh = bool(getattr(rr_cfg, "three_refresh", False))
+            rr_when_fail_raw = getattr(rr_cfg, "when_attack_fail", "Refresh")
+            rr_when_fail = str(getattr(rr_when_fail_raw, "value", rr_when_fail_raw) or "Refresh").strip().lower()
+            rr_order_raw = str(getattr(rr_cfg, "order_attack", "") or "").strip()
+
+            # 0) 刚完成一场突破返回个人突破页：更新连打计数，按配置处理战败策略
+            if getattr(self, "_rr_battle_entered_for_target", False):
+                self._rr_battle_entered_for_target = False
+                self._rr_battles_fought = int(getattr(self, "_rr_battles_fought", 0) or 0) + 1
+                self._rr_battles_settled = int(getattr(self, "_rr_battles_settled", 0) or 0) + 1
+                last_lost = getattr(self, "_rr_last_outcome", None) == "lose"
+                if not last_lost:
+                    self._rr_battles_won = int(getattr(self, "_rr_battles_won", 0) or 0) + 1
+                self._rr_last_outcome = None
+                self._rr_fire_unchanged = 0
+                self._rr_no_medal_polls = 0
+                self._emit(
+                    type="realm_raid_battle_done",
+                    fought=self._rr_battles_fought,
+                    settled=self._rr_battles_settled,
+                    won=int(getattr(self, "_rr_battles_won", 0) or 0),
+                    last_lost=last_lost,
+                )
+                if last_lost:
+                    if rr_when_fail == "exit":
+                        cr_rr = _rr_finish("realm_raid_defeat_exit")
+                        if cr_rr is not None:
+                            return cr_rr
+                    elif rr_when_fail == "refresh":
+                        self._rr_refresh_pending = True
+
+            # 0b) 3/6/9 胜达摩/结界奖励浮层优先领取
+            if self._rule_appears("I_SOUL_RAID"):
+                lab = "click:I_SOUL_RAID"
                 self._unban_labels(lab)
                 self._clear_device_click_history()
                 self._recent_actions.append(lab)
                 return lab, 0.96, "oas_modal_action"
-            for rr_medal in (
-                "I_MEDAL_5_FROG", "I_MEDAL_0", "I_MEDAL_1", "I_MEDAL_2",
+
+            # 0c) 刷新确认弹窗：若本轮主动发起刷新则确认，否则取消保留 8/9 进度
+            if self._rule_appears("I_FRESH_ENSURE", "I_EXIT_ENSURE", "I_EXIT_ENSURE_NEW"):
+                if getattr(self, "_rr_refresh_pending", False) and self._rule_appears("I_FRESH_ENSURE"):
+                    self._rr_refresh_pending = False
+                    lab = "click:I_FRESH_ENSURE"
+                    self._unban_labels(lab)
+                    self._clear_device_click_history()
+                    self._recent_actions.append(lab)
+                    return lab, 0.96, "oas_modal_action"
+                cancel_fn = getattr(self.live, "_cancel_battle_exit_dialog", None)
+                if callable(cancel_fn):
+                    try:
+                        cancel_fn(reason="realm_raid_cancel_refresh")
+                        if hasattr(runner_rr, "screenshot"):
+                            runner_rr.screenshot()
+                    except Exception:
+                        pass
+
+            def _rr_read_tickets() -> tuple[Optional[int], Optional[int]]:
+                img_rr = getattr(dev_rr, "image", None)
+                if img_rr is None:
+                    return None, None
+                o_num = getattr(runner_rr, "O_NUMBER", None)
+                if o_num is None:
+                    try:
+                        from tasks.RealmRaid.assets import RealmRaidAssets as _RRA
+                        o_num = getattr(_RRA, "O_NUMBER", None)
+                    except Exception:
+                        o_num = None
+                if o_num is None or not hasattr(o_num, "ocr"):
+                    return None, None
+                try:
+                    cu, res_n, total_n = o_num.ocr(img_rr)
+                    if total_n >= 10 and (cu + res_n) == total_n:
+                        if cu == 0:
+                            if (
+                                self._rr_zero_ticket_polls == 0
+                                and hasattr(img_rr, "ndim")
+                                and hasattr(runner_rr, "screenshot")
+                                and callable(runner_rr.screenshot)
+                            ):
+                                self._rr_zero_ticket_polls = 1
+                                time.sleep(0.35)
+                                try:
+                                    runner_rr.screenshot()
+                                    img_re = getattr(dev_rr, "image", None)
+                                    if img_re is not None:
+                                        cu2, res2, tot2 = o_num.ocr(img_re)
+                                        if tot2 >= 10 and (cu2 + res2) == tot2:
+                                            if cu2 > 0:
+                                                self._rr_zero_ticket_polls = 0
+                                                return int(cu2), int(tot2)
+                                        else:
+                                            self._rr_zero_ticket_polls = 0
+                                            return None, None
+                                except Exception:
+                                    pass
+                            self._rr_zero_ticket_polls += 1
+                            return 0, int(total_n)
+                        self._rr_zero_ticket_polls = 0
+                        return int(cu), int(total_n)
+                    self._rr_zero_ticket_polls = 0
+                except Exception:
+                    pass
+                return None, None
+
+            # 1) 突破券余量、保底线与次数上限检查（对齐 OAS RealmRaid/script_task.py:check_ticket）
+            rr_cu, rr_tot = _rr_read_tickets()
+            rr_settled = int(getattr(self, "_rr_battles_settled", 0) or 0)
+            if rr_cu is not None and rr_tot is not None:
+                if getattr(self, "_rr_init_tickets", None) is None:
+                    self._rr_init_tickets = rr_cu
+                if rr_cu == 0:
+                    cr_rr = _rr_finish_no_ticket("realm_raid_zero_tickets")
+                    if cr_rr is not None:
+                        return cr_rr
+                if rr_num_base > 0 and rr_cu <= rr_num_base:
+                    cr_rr = _rr_finish("realm_raid_limit_reached") if rr_settled > 0 else _rr_finish_no_ticket("realm_raid_below_base")
+                    if cr_rr is not None:
+                        return cr_rr
+                if (int(self._rr_init_tickets) - rr_cu) >= rr_num_attack:
+                    cr_rr = _rr_finish("realm_raid_limit_reached")
+                    if cr_rr is not None:
+                        return cr_rr
+
+            if rr_settled >= rr_num_attack:
+                cr_rr = _rr_finish("realm_raid_limit_reached")
+                if cr_rr is not None:
+                    return cr_rr
+
+            # 1b) 时间与步数预算保护（在安全非战斗页提前返庭院，不触发 worker_timeout / budget_exhausted）
+            eff_rr_budget = max(90.0, self._effective_time_budget_s() - 30.0)
+            if (time.monotonic() - self._started_monotonic) >= eff_rr_budget:
+                cr_rr = _rr_finish("realm_raid_time_limit" if rr_settled > 0 else "time_budget_courtyard_return")
+                if cr_rr is not None:
+                    return cr_rr
+            max_budget_rr = int(getattr(self, "_run_max_actions", 0) or 0)
+            used_steps_rr = int(getattr(self, "_predict_calls", 0) or 0)
+            if max_budget_rr > 0 and (max_budget_rr - used_steps_rr) <= 6:
+                cr_rr = _rr_finish("realm_raid_budget_done" if rr_settled > 0 else "realm_raid_budget_exhausted")
+                if cr_rr is not None:
+                    return cr_rr
+
+            # 1c) 三胜刷新 / 战败主动刷新
+            if rr_three_refresh and self._rule_appears("I_RR_THREE"):
+                self._rr_refresh_pending = True
+            if getattr(self, "_rr_refresh_pending", False):
+                if self._rule_appears("I_FRESH"):
+                    lab = "click:I_FRESH"
+                    self._unban_labels(lab)
+                    self._clear_device_click_history()
+                    self._recent_actions.append(lab)
+                    return lab, 0.96, "oas_modal_action"
+                # 刷新冷却中（未见刷新按钮）时先取消等待，继续打剩余可打结界
+                self._rr_refresh_pending = False
+
+            # 2) 进攻按钮连续点击无变化兜底（防 OCR 被遮挡时死点 I_FIRE 触发 circuit_breaker）
+            if self._rule_appears("I_FIRE"):
+                prev_rr = getattr(state, "prev_target", None)
+                chg_rr = getattr(state, "last_changed", None)
+                if prev_rr in ("I_FIRE", "RES_FIRE", "I_FIRE_AGAIN") and chg_rr is False:
+                    self._rr_fire_unchanged += 1
+                elif chg_rr is True:
+                    self._rr_fire_unchanged = 0
+                if self._rr_fire_unchanged >= 2:
+                    cr_rr = _rr_finish_no_ticket("realm_raid_fire_unchanged")
+                    if cr_rr is not None:
+                        return cr_rr
+                lab = "click:I_FIRE"
+                self._unban_labels(lab)
+                self._recent_actions.append(lab)
+                return lab, 0.96, "oas_modal_action"
+
+            self._rr_fire_unchanged = 0
+            medal_order: list[str] = ["I_MEDAL_5_FROG"]
+            if rr_order_raw:
+                for tok in re.split(r"[>\s,]+", rr_order_raw):
+                    if tok in ("0", "1", "2", "3", "4", "5"):
+                        m_name = f"I_MEDAL_{tok}"
+                        if m_name not in medal_order:
+                            medal_order.append(m_name)
+            for fallback_m in (
+                "I_MEDAL_0", "I_MEDAL_1", "I_MEDAL_2",
                 "I_MEDAL_3", "I_MEDAL_4", "I_MEDAL_5", "I_MEDAL_3_2",
             ):
+                if fallback_m not in medal_order:
+                    medal_order.append(fallback_m)
+            for rr_medal in medal_order:
                 if self._rule_appears(rr_medal):
+                    self._rr_no_medal_polls = 0
                     lab = f"click:{rr_medal}"
                     self._unban_labels(lab)
                     self._clear_device_click_history()
                     self._recent_actions.append(lab)
                     return lab, 0.95, "oas_modal_action"
+
+            # 无可打勋章（全部已破或战败）：尝试刷新，刷新不可用则安全返庭院
+            if self._rule_appears("I_FRESH"):
+                self._rr_refresh_pending = True
+                lab = "click:I_FRESH"
+                self._unban_labels(lab)
+                self._clear_device_click_history()
+                self._recent_actions.append(lab)
+                return lab, 0.96, "oas_modal_action"
+            self._rr_no_medal_polls = int(getattr(self, "_rr_no_medal_polls", 0) or 0) + 1
+            if self._rr_no_medal_polls >= 2:
+                cr_rr = _rr_finish("realm_raid_no_target" if rr_settled > 0 else "no_target")
+                if cr_rr is not None:
+                    return cr_rr
 
         if self.task == "TalismanPass" and self.live is not None and getattr(self.live, "runner", None) is not None:
             for tp_modal in ("I_OVERFLOW_CONFIRME", "I_TP_LEVEL_2", "I_TP_LEVEL_1", "I_TP_LEVEL_3"):

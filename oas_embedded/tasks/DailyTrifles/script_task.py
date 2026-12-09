@@ -643,12 +643,14 @@ class ScriptTask(GameUi, Summon, DailyTriflesAssets):
     def run_pickup_email(self):
         """领取邮件"""
         from tasks.DailyTrifles.mail_confirm import (
-            assert_no_pending, confirmation_visible, confirm_mail_once)
+            assert_no_pending, confirmation_visible, confirm_mail_once, enable_prompt_cancel_roi)
+        from tasks.DailyTrifles.mail_illustration import illustration_state
         assert_no_pending(self)
         logger.hr('pick up email', 2)
         self.screenshot()
-        # A claim confirmation can still be open from an earlier attempt.
+        # A claim confirmation or post-claim enable prompt can still be open from an earlier attempt.
         mail_opened = (confirmation_visible(self)
+                       or enable_prompt_cancel_roi(self.device.image) is not None
                        or self.appear(self.I_READ_ALL_MAIL)
                        or self.appear(self.I_HARVEST_MAIL_ALL))
         if not mail_opened:
@@ -659,6 +661,7 @@ class ScriptTask(GameUi, Summon, DailyTriflesAssets):
         collect_clicks = 0
         read_clicks = 0
         confirmation_clicks = 0
+        enable_prompt_clicks = 0
         envelope_fallback_clicks = 0
         while not timeout_timer.reached():
             self.screenshot()
@@ -672,6 +675,16 @@ class ScriptTask(GameUi, Summon, DailyTriflesAssets):
                 confirmation_clicks += 1
                 mail_opened = True
                 claim_wait_timer = None
+                idle_timer.reset()
+                continue
+            cancel_roi = enable_prompt_cancel_roi(self.device.image)
+            if cancel_roi is not None:
+                if enable_prompt_clicks >= 2:
+                    raise TaskRecoveryFailed('Mail enable prompt persisted after cancellation')
+                cancel_btn = RuleClick(cancel_roi, cancel_roi, name='MAIL_ENABLE_PROMPT_CANCEL')
+                self.click(cancel_btn, interval=1.2)
+                enable_prompt_clicks += 1
+                mail_opened = True
                 idle_timer.reset()
                 continue
             if claim_wait_timer is not None and not claim_wait_timer.reached():
@@ -747,6 +760,8 @@ class ScriptTask(GameUi, Summon, DailyTriflesAssets):
                         and self.appear(self.I_READ_ALL_MAIL)
                         and not self.appear(self.I_HARVEST_MAIL_ALL)
                         and not confirmation_visible(self)
+                        and enable_prompt_cancel_roi(self.device.image) is None
+                        and illustration_state(self.device.image) == 'none'
                         and not self.appear(self.I_UI_REWARD, threshold=.6)):
                     break
         else:

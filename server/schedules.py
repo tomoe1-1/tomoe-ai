@@ -200,7 +200,14 @@ def sync_dynamic_next_run_from_stats(
             or _parse_hms_seconds(stats.get("next_run_seconds"))
             or _parse_hms_seconds(stats.get("ka_card_res_time"))
         )
-        rem_text = str(stats.get("ka_card_res_time") or "") or (_fmt_hms(rem_sec) if rem_sec else None)
+        rem_text = str(stats.get("ka_card_res_time") or "") or (
+            _fmt_hms(rem_sec) if rem_sec and source != "card_expired_retry_10m" else None
+        )
+        reason = str(stats.get("reason") or stats.get("ku_stop") or "").lower()
+        if not rem_sec and reason == "card_expired_uncollected":
+            rem_sec = 600
+            rem_text = "00:10:00"
+            source = source or "card_expired_retry_10m"
         if not source:
             source = "card_remaining_time"
     elif task == "KekkaiUtilize":

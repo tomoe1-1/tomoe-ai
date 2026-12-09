@@ -194,14 +194,22 @@ def build_state(task, page, *, episode_step=0, prev_target=None,
     }
 
 
+_TORCH_AVAILABLE_CACHE: bool | None = None
+_SHADOW_POLICY_CACHE: dict[tuple[str, float, bool], object] = {}
+
+
 def decide_inprocess(state, *, device, session, timestamp, legal_labels,
                      allow_execute, model, confidence):
     from tools.liquid_shadow import pair_from_state
     from trace.liquid_model import ShadowPolicy
 
     pair = pair_from_state(state)
-    policy = ShadowPolicy(model, device="cpu", confidence=confidence,
-                          allow_execute=bool(allow_execute))
+    cache_key = (str(model), round(float(confidence), 4), bool(allow_execute))
+    policy = _SHADOW_POLICY_CACHE.get(cache_key)
+    if policy is None:
+        policy = ShadowPolicy(model, device="cpu", confidence=confidence,
+                              allow_execute=bool(allow_execute))
+        _SHADOW_POLICY_CACHE[cache_key] = policy
     result = policy.observe(
         pair, device=device, session=session, timestamp=timestamp,
         legal_labels=legal_labels,
@@ -245,22 +253,33 @@ def decide_via_subprocess(state, *, device, session, timestamp, legal_labels,
 
 
 def _torch_available():
+    global _TORCH_AVAILABLE_CACHE
+    if _TORCH_AVAILABLE_CACHE is not None:
+        return _TORCH_AVAILABLE_CACHE
     try:
         import torch  # noqa: F401
         import ncps  # noqa: F401
-        return True
+        _TORCH_AVAILABLE_CACHE = True
     except ImportError:
-        return False
+        _TORCH_AVAILABLE_CACHE = False
+    return _TORCH_AVAILABLE_CACHE
 
 
 def decide(state, *, device, session, timestamp, legal_labels,
-           allow_execute, model, confidence):
+           allow_execute, model, confidence, allow_subprocess: bool = True):
     if _torch_available():
         return decide_inprocess(
             state, device=device, session=session, timestamp=timestamp,
             legal_labels=legal_labels, allow_execute=allow_execute,
             model=model, confidence=confidence,
         )
+    if not allow_subprocess:
+        return {
+            "prediction": None,
+            "confidence": 0.0,
+            "would_accept": False,
+            "reason": "inprocess_unavailable",
+        }
     return decide_via_subprocess(
         state, device=device, session=session, timestamp=timestamp,
         legal_labels=legal_labels, allow_execute=allow_execute,

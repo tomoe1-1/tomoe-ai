@@ -73,6 +73,44 @@ class CourtyardClaimTests(unittest.TestCase):
                 cc.close_courtyard_claim_popups(task)
         self.assertEqual(dev.clicks, ["COURTYARD_RECEIPT_CLOSE"])
 
+    def test_fast_nemu_captures_across_animation_and_fortune_card_transition(self):
+        """Regression for 2026-12-08 08:00: fast nemu_ipc burns >20 frames waiting for
+        领取成功 animation, leaving <12 frames for the delayed 第2064签 fortune card."""
+        # 24 None frames before receipt, then 2 receipt frames -> click ->
+        # 12 receipt/transition frames before sign fades in -> 2 sign frames -> click ->
+        # 2 receipt frames -> click -> 2 None frames.
+        timeline = (
+            [None] * 24
+            + ["receipt"] * 2
+            + ["receipt"] * 12
+            + ["sign"] * 2
+            + ["receipt"] * 2
+            + [None] * 4
+        )
+        idx = {"i": -1}
+        clicks = []
+        dev = types.SimpleNamespace(
+            _escape_generation=0,
+            image_frame_id=0,
+            image=None,
+            performance=types.SimpleNamespace(timeout=lambda s: s),
+            click=lambda x, y, control_name="": (clicks.append(control_name) or True),
+            confirm_control_progress=lambda names: None,
+        )
+        task = types.SimpleNamespace(device=dev)
+
+        def _shot():
+            dev.image_frame_id += 1
+            idx["i"] = min(idx["i"] + 1, len(timeline) - 1)
+
+        task.screenshot = _shot
+        positions = {"receipt": ("receipt", (640, 695)), "sign": ("sign", (871, 108)), None: None}
+        successes = []
+        with mock.patch.object(cc, "courtyard_claim_popup", side_effect=lambda img: positions[timeline[idx["i"]]]):
+            self.assertTrue(cc.close_courtyard_claim_popups(task, on_success=lambda: successes.append(1)))
+        self.assertEqual(clicks, ["COURTYARD_RECEIPT_CLOSE", "COURTYARD_SIGN_CLOSE", "COURTYARD_RECEIPT_CLOSE"])
+        self.assertEqual(successes, [1])
+
 
 if __name__ == "__main__":
     unittest.main()

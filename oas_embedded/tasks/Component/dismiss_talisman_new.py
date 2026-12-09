@@ -56,12 +56,30 @@ def _img(task):
     return getattr(task.device, 'image', None)
 
 
+def _frame_id(task):
+    dev = getattr(task, 'device', None)
+    return getattr(dev, 'image_frame_id', None) if dev is not None else None
+
+
+def _match_cached(task, rule, img) -> bool:
+    fid = _frame_id(task)
+    if fid is not None and hasattr(task, 'appear'):
+        try:
+            return bool(task.appear(rule))
+        except Exception:
+            pass
+    try:
+        return bool(rule.match(img, frame_id=fid))
+    except TypeError:
+        return bool(rule.match(img))
+
+
 def _season_visible(task) -> bool:
     img = _img(task)
-    if img is None or not I_TN_TITLE.match(img):
+    if img is None or not _match_cached(task, I_TN_TITLE, img):
         return False
     # Second marker: badge preferred (stable); hint soft-misses on anim frames.
-    return bool(I_TN_BADGE.match(img) or I_TN_HINT.match(img))
+    return bool(_match_cached(task, I_TN_BADGE, img) or _match_cached(task, I_TN_HINT, img))
 
 
 def _buy_visible(task) -> bool:
@@ -69,7 +87,7 @@ def _buy_visible(task) -> bool:
     if img is None:
         return False
     # Dual marker: hint text + price card (avoids FP on other bottom captions).
-    return bool(I_TN_BUY_HINT.match(img) and I_TN_BUY_PRICE.match(img))
+    return bool(_match_cached(task, I_TN_BUY_HINT, img) and _match_cached(task, I_TN_BUY_PRICE, img))
 
 
 def _click_blank(task, tag: str) -> None:
@@ -91,6 +109,11 @@ def _click_blank(task, tag: str) -> None:
 
 def dismiss_talisman_new_popup(task) -> bool:
     """Dismiss season splash and/or purchase overlay; raw device screenshots."""
+    if _frame_id(task) is not None and hasattr(task, 'prepare_appear_cache'):
+        try:
+            task.prepare_appear_cache([I_TN_TITLE, I_TN_BUY_HINT])
+        except Exception:
+            pass
     handled = False
     # Season splash first (blocks everything).
     for _ in range(4):

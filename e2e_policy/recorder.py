@@ -12,6 +12,7 @@ import os
 import threading
 import time
 import uuid
+from concurrent.futures import Future, ThreadPoolExecutor
 from pathlib import Path
 from typing import Optional
 
@@ -116,6 +117,9 @@ class TrajectoryRecorder:
         self.meta_file = self.ep_dir / "episode.json"
 
         self._lock = threading.Lock()
+        self._io_exec = ThreadPoolExecutor(max_workers=1, thread_name_prefix="e2e_rec")
+        self._pending_future: Optional[Future] = None
+        self._bg_futures: list[Future] = []
         self._step_idx = 0
         self._started_ts = time.time()
         self._last_action_mono: Optional[float] = None
@@ -140,6 +144,19 @@ class TrajectoryRecorder:
         if self._pending_record is None:
             return
         rec = self._pending_record
+        fut = self._pending_future
+        self._pending_record = None
+        self._pending_future = None
+        if fut is not None:
+            try:
+                ok_save, sres = fut.result(timeout=10.0)
+            except Exception:
+                ok_save, sres = True, None
+            if not ok_save:
+                self._pending_thumb = None
+                return
+            if sres:
+                rec.update(sres)
         if explicit_changed is not None:
             rec["changed"] = bool(explicit_changed)
         elif after_rgb is not None and self._pending_thumb is not None:
@@ -148,7 +165,6 @@ class TrajectoryRecorder:
             if diff_flag is not None:
                 rec["changed"] = diff_flag
         self._write_record_locked(rec)
-        self._pending_record = None
         self._pending_thumb = None
 
     def _write_record_locked(self, rec: dict) -> None:
@@ -188,8 +204,7 @@ class TrajectoryRecorder:
             idx = self._step_idx
             self._step_idx += 1
             frame_rel = f"frames/step_{idx:04d}.jpg"
-            if not save_frame_jpeg(image_rgb, self.ep_dir / frame_rel):
-                return None
+            frame_path = self.ep_dir / frame_rel
 
             ix1, iy1 = clamp_pixel(x1, y1, SCREEN_W, SCREEN_H)
             ix2, iy2 = clamp_pixel(x1 if x2 is None else x2, y1 if y2 is None else y2, SCREEN_W, SCREEN_H)
@@ -216,21 +231,6 @@ class TrajectoryRecorder:
             # Consume one-shot dagger flag
             self._dagger_flag = False
 
-            # Live shadow comparison: small model predicts on the same pre-action frame (never executed).
-            if self.shadow is not None:
-                try:
-                    sres = self.shadow.evaluate(
-                        image_rgb,
-                        kind=str(kind),
-                        x1=ix1, y1=iy1, x2=ix2, y2=iy2,
-                        dt_s=dt_s,
-                        last_changed=self._last_written_changed,
-                    )
-                    if sres:
-                        rec.update(sres)
-                except Exception:
-                    pass
-
             # Notify E2E runtime when OAS teacher executes a fallback action (keeps CfC prev_action synced)
             if self.on_external_action is not None and rec["source"] != "e2e_primary":
                 try:
@@ -240,11 +240,46 @@ class TrajectoryRecorder:
                 except Exception:
                     pass
 
+            shadow_ref = self.shadow
+            last_chg_snap = self._last_written_changed
+            img_copy = image_rgb.copy()
+
+            def _bg_save_and_shadow() -> tuple[bool, Optional[dict]]:
+                ok_s = save_frame_jpeg(img_copy, frame_path)
+                if not ok_s:
+                    return False, None
+                sres_out = None
+                if shadow_ref is not None:
+                    try:
+                        sres_out = shadow_ref.evaluate(
+                            img_copy,
+                            kind=str(kind),
+                            x1=ix1, y1=iy1, x2=ix2, y2=iy2,
+                            dt_s=dt_s,
+                            last_changed=last_chg_snap,
+                        )
+                    except Exception:
+                        sres_out = None
+                return True, sres_out
+
             if kind in ("wait", "done") or immediate_changed is not None:
-                self._write_record_locked(rec)
+                # 异步保存帧与影子评估并在后台顺序落盘，不阻塞点击/轮询关键路径
+                def _bg_immediate():
+                    ok_s, sres_out = _bg_save_and_shadow()
+                    if not ok_s:
+                        return
+                    if sres_out:
+                        rec.update(sres_out)
+                    with self._lock:
+                        self._write_record_locked(rec)
+
+                self._bg_futures = [f for f in self._bg_futures if not f.done()]
+                self._bg_futures.append(self._io_exec.submit(_bg_immediate))
             else:
+                # 点击/滑动：JPEG 写盘与 CPU 影子推理藏进 after_click 自然等待期内并行完成
                 self._pending_record = rec
                 self._pending_thumb = _frame_thumb(image_rgb)
+                self._pending_future = self._io_exec.submit(_bg_save_and_shadow)
             return idx
 
     def finish_action(
@@ -270,6 +305,20 @@ class TrajectoryRecorder:
             if self._closed:
                 return
             self._flush_pending_locked(last_image)
+            bg_list = list(self._bg_futures)
+            self._bg_futures.clear()
+        for f in bg_list:
+            try:
+                f.result(timeout=15.0)
+            except Exception:
+                pass
+        try:
+            self._io_exec.shutdown(wait=True)
+        except Exception:
+            pass
+        with self._lock:
+            if self._closed:
+                return
             self._closed = True
             if self._step_idx == 0:
                 return

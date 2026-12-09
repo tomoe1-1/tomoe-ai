@@ -314,7 +314,13 @@ page_main.connect(page_act_list, GameUiAssets.I_ACT_LIST_EXPAND, key="page_main-
 page_act_list.connect(page_main, GlobalGameAssets.I_UI_BACK_YELLOW, key="page_act_list->page_main")
 
 # 召唤页。
+def _dismiss_summon_event_promo_hook(task) -> bool:
+    from tasks.Component.Summon.summon import dismiss_summon_event_promo
+    return dismiss_summon_event_promo(task)
+
+
 page_summon = Page(GameUiAssets.I_CHECK_SUMMON, category="global")
+page_summon.add_enter_failure_hooks(_dismiss_summon_event_promo_hook)
 page_summon.connect(page_main, GlobalGameAssets.I_UI_BACK_YELLOW, key="page_summon->page_main")
 page_main.connect(page_summon, GameUiAssets.I_MAIN_GOTO_SUMMON, key="page_main->page_summon")
 

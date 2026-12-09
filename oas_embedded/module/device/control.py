@@ -195,10 +195,16 @@ class Control(Minitouch, Adb, Scrcpy, Window):
         if rest is not None:
             logger.info(f'Human click session rest: {rest:.2f}s')
             self.sleep(rest)
+            self._last_verified_click_mono = 0.0
             # Deliberate inactivity must not be mistaken for a stuck game.
             clear_stuck = getattr(self, 'stuck_record_clear', None)
             if callable(clear_stuck):
                 clear_stuck()
+        elif control_check:
+            # 标记刚完成 after_click 双帧截屏且未经历长休眠，供主循环安全复用当前最新帧
+            self._last_verified_click_mono = time.monotonic()
+        else:
+            self._last_verified_click_mono = 0.0
 
 
     def multi_click(self, button, n, interval=(0.1, 0.2)):

@@ -1,12 +1,75 @@
 """Dismiss the daily fortune card before the courtyard collection receipt."""
+from copy import copy
 from pathlib import Path
 from functools import lru_cache
-from time import monotonic
+from time import monotonic, sleep
 import cv2
 import numpy as np
 from module.exception import TaskRecoveryFailed
 
 _ASSETS=Path(__file__).resolve().parent/'dt'
+_WANHUA_TITLE_OCR = None
+_WANHUA_SKIP_OCR = None
+_WANHUA_CLOSE_RULE = None
+
+
+def _wanhua_popup(image):
+    """Detect the 2026 万华牌 pack-opening overlay (开启万华牌 / 获得万华牌).
+
+    Gated on the dark starry top-left sky (mean < 55, <0.05ms) so normal
+    courtyard / receipt frames incur zero OCR cost.
+    """
+    global _WANHUA_TITLE_OCR, _WANHUA_SKIP_OCR, _WANHUA_CLOSE_RULE
+    if float(image[10:110, 10:420].mean()) >= 55.0:
+        return None
+    if _WANHUA_TITLE_OCR is None or _WANHUA_SKIP_OCR is None:
+        from module.ocr.base_ocr import BaseCor
+        _WANHUA_TITLE_OCR = BaseCor(
+            roi=(460, 15, 360, 95),
+            area=(460, 15, 360, 95),
+            mode='Full',
+            method='Default',
+            keyword='',
+            name='courtyard_wanhua_title',
+        )
+        _WANHUA_SKIP_OCR = BaseCor(
+            roi=(1135, 15, 120, 70),
+            area=(1135, 15, 120, 70),
+            mode='Full',
+            method='Default',
+            keyword='',
+            name='courtyard_wanhua_skip',
+        )
+    try:
+        title_hits = _WANHUA_TITLE_OCR.detect_and_ocr(image)
+    except Exception:
+        return None
+    titles = [(r.ocr_text or '') for r in title_hits]
+    if any('开启万华牌' in t for t in titles):
+        try:
+            skip_hits = _WANHUA_SKIP_OCR.detect_and_ocr(image)
+        except Exception:
+            skip_hits = []
+        for r in skip_hits:
+            if '跳过' in (r.ocr_text or ''):
+                xs = [p[0] + 1135 for p in r.box]
+                ys = [p[1] + 15 for p in r.box]
+                cx = int((min(xs) + max(xs)) / 2)
+                cy = int((min(ys) + max(ys)) / 2)
+                return 'wanhua_open', (cx, cy)
+        return 'wanhua_open', (1196, 49)
+    if any('获得万华牌' in t for t in titles):
+        if _WANHUA_CLOSE_RULE is None:
+            from tasks.GlobalGame.assets import GlobalGameAssets
+            rule = copy(GlobalGameAssets.I_UI_BACK_RED)
+            rule.roi_back = (1120, 15, 140, 110)
+            _WANHUA_CLOSE_RULE = rule
+        close_rule = copy(_WANHUA_CLOSE_RULE)
+        if close_rule.match(image):
+            rx, ry, rw, rh = [int(v) for v in close_rule.roi_front]
+            return 'wanhua_result', (rx + rw // 2, ry + rh // 2)
+        return 'wanhua_result', (1185, 64)
+    return None
 
 @lru_cache(maxsize=8)
 def _template(name):
@@ -59,7 +122,40 @@ def courtyard_claim_popup(image):
     # The title identifies the receipt regardless of reward rows or scrolling.
     if matches('courtyard_claim_success.png',(275,10,235,85)):
         return 'receipt', (640,695)
+    # Full-screen 万华牌 pack-opening overlay (开启万华牌 -> 获得万华牌) can pop
+    # after 领取万华牌 in courtyard_affairs (observed live 2026-12-09 09:41).
+    wanhua = _wanhua_popup(image)
+    if wanhua is not None:
+        return wanhua
     return None
+
+def _courtyard_affairs_settled(task):
+    """True when page_courtyard_affairs is visibly restored (or on stub unit-test devices)."""
+    image = getattr(task.device, 'image', None)
+    if not isinstance(image, np.ndarray):
+        return True
+    rule = getattr(task, 'I_CHECK_COURTYARD_AFFAIRS', None)
+    appear = getattr(task, 'appear', None)
+    if rule is None or not callable(appear):
+        return True
+    return bool(appear(rule))
+
+
+def _sign_card_crop(image):
+    if not isinstance(image, np.ndarray) or image.ndim != 3 or image.shape[0] < 600 or image.shape[1] < 880:
+        return None
+    return image[120:600, 380:880].copy()
+
+
+def _sign_card_changed(previous_crop, current_image) -> bool:
+    if previous_crop is None:
+        return False
+    current_crop = _sign_card_crop(current_image)
+    if current_crop is None or current_crop.shape != previous_crop.shape:
+        return False
+    diff = float(np.abs(current_crop.astype(np.int16) - previous_crop.astype(np.int16)).mean())
+    return diff >= 12.0
+
 
 def close_courtyard_claim_popups(task, on_success=None):
     """One input per identified layer, two fresh observations for each state."""
@@ -68,11 +164,16 @@ def close_courtyard_claim_popups(task, on_success=None):
     hard_deadline=monotonic()+task.device.performance.timeout(360)
     previous=None;stable=0;clicked=set();handled=False
     receipt_replays=0
+    receipt_rearm_ready=False
+    sign_replays=0
+    last_sign_card=None
     invitation=getattr(task.device, '_accepted_invitation_generation', 0)
     frame=getattr(task.device, 'image_frame_id', None)
-    for _ in range(32):
-        if monotonic()>=min(deadline,hard_deadline):
+    layer_captures=0
+    for _ in range(192):
+        if layer_captures>=32 or monotonic()>=min(deadline,hard_deadline):
             break
+        layer_captures+=1
         task.screenshot()
         fresh=getattr(task.device, 'image_frame_id', None)
         if frame is not None and (fresh is None or fresh == frame):
@@ -87,36 +188,76 @@ def close_courtyard_claim_popups(task, on_success=None):
         stable=stable+1 if state==previous else 1
         previous=state
         if stable<2:
+            if isinstance(getattr(task.device, 'image', None), np.ndarray):
+                sleep(0.25)
             continue
         if current is None:
             # A claim caller is awaiting the receipt, not just absent popups.
             # Reward animations (including after the fortune card) may span
             # several fresh frames before the success title becomes visible.
             if on_success is not None and 'receipt' not in clicked:
+                if isinstance(getattr(task.device, 'image', None), np.ndarray):
+                    sleep(0.25)
                 continue
+            # After clicking the receipt before any fortune card appeared, the
+            # fortune-stick animation can keep the screen dimmed (popup=None,
+            # page_courtyard_affairs=False) for ~2-3s before 第XXXX签 fades in
+            # (observed live 2026-12-09 09:06). Wait for courtyard_affairs to
+            # return (or bounded 16 frames ~4s) instead of exiting prematurely.
+            if (on_success is not None
+                    and 'receipt' in clicked
+                    and 'sign' not in clicked
+                    and isinstance(getattr(task.device, 'image', None), np.ndarray)):
+                settled = _courtyard_affairs_settled(task)
+                if (not settled and stable < 16) or (settled and stable < 3):
+                    sleep(0.25)
+                    continue
             if handled:
-                task.device.confirm_control_progress(['COURTYARD_SIGN_CLOSE','COURTYARD_RECEIPT_CLOSE','COURTYARD_SOUL_SELECT'])
+                task.device.confirm_control_progress([
+                    'COURTYARD_SIGN_CLOSE',
+                    'COURTYARD_RECEIPT_CLOSE',
+                    'COURTYARD_SOUL_SELECT',
+                    'COURTYARD_WANHUA_OPEN_CLOSE',
+                    'COURTYARD_WANHUA_RESULT_CLOSE',
+                ])
             return handled
         if kind in clicked:
-            # The fortune card can pop above an already-closed receipt, which then
-            # re-appears once the card is closed (observed live 2026-12-06 08:00).
-            # Allow exactly one more receipt close after a sign close; never more.
-            if kind == 'receipt' and 'sign' in clicked and receipt_replays == 0:
-                receipt_replays = 1
+            # The fortune card or 万华牌 pack-opening overlay can pop above an
+            # already-closed receipt, which then re-appears once those layers
+            # are closed (observed live 2026-12-06 08:00 & 2026-12-09 09:41).
+            # Allow receipt replay only after a new blocking layer closed (max 2).
+            if kind == 'receipt' and receipt_rearm_ready and receipt_replays < 2:
+                receipt_replays += 1
+                receipt_rearm_ready = False
                 clicked.discard('receipt')
+            # Every 5-day milestone sign (e.g. 第2065签, 2026-12-09 09:06) shows an
+            # extra cumulative-reward layer on top of the base fortune card. Allow
+            # exactly one sign replay when the card center visibly changed after
+            # the first sign close; never replay on an unchanged stuck frame.
+            elif kind == 'sign' and sign_replays == 0 and _sign_card_changed(last_sign_card, task.device.image):
+                sign_replays = 1
+                clicked.discard('sign')
             else:
                 # Allow the animation to settle, but never replay a close input.
+                if isinstance(getattr(task.device, 'image', None), np.ndarray):
+                    sleep(0.25)
                 continue
         if kind == 'soul_choice' and on_success is None:
             raise TaskRecoveryFailed('Courtyard soul choice requires an active claim')
         if kind == 'receipt' and on_success is not None and receipt_replays == 0:
             on_success()
         control='COURTYARD_SOUL_SELECT' if kind=='soul_choice' else 'COURTYARD_'+kind.upper()+'_CLOSE'
+        if kind == 'sign':
+            last_sign_card = _sign_card_crop(task.device.image)
         if task.device.click(*current[1],control_name=control) is False:
             raise TaskRecoveryFailed('Courtyard claim popup close was not dispatched')
-        clicked.add(kind);handled=True;previous=None;stable=0
+        if kind in ('sign', 'wanhua_open', 'wanhua_result'):
+            receipt_rearm_ready = True
+        elif kind == 'receipt':
+            receipt_rearm_ready = False
+        clicked.add(kind);handled=True;previous=None;stable=0;layer_captures=0
         # Control may rest after dispatch; give the next layer its observation budget.
-        # Three one-shot layers, 32 captures and the hard deadline remain bounded.
+        # Bounded by 32 captures/layer (160 total) and the hard deadline.
         deadline=monotonic()+task.device.performance.timeout(12)
     raise TaskRecoveryFailed('Courtyard claim popup did not close after one input per layer')
 

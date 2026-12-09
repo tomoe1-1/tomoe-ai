@@ -751,6 +751,20 @@ class LiveRunner:
                            "I_MAIN_GOTO_TEAM", "I_MAIN_GOTO_SUMMON",
                            "I_MAIN_GOTO_MALL", "I_PET_HOUSE")),
         )
+        if hasattr(runner, "prepare_appear_cache"):
+            try:
+                batch_targets = []
+                seen_ids = set()
+                for _page_id, names in probes:
+                    for name in names:
+                        rule = getattr(runner, name, None)
+                        if rule is not None and id(rule) not in seen_ids:
+                            seen_ids.add(id(rule))
+                            batch_targets.append(rule)
+                if batch_targets:
+                    runner.prepare_appear_cache(batch_targets)
+            except Exception:
+                pass
         for page_id, names in probes:
             for name in names:
                 rule = getattr(runner, name, None)
@@ -1275,7 +1289,7 @@ class LiveRunner:
                     "click:PAGE_MAIN_GOTO_GUILD", "click:I_MAIN_GOTO_GUILD",
                 ]
             elif page == "page_guild":
-                if worked:
+                if worked or want_close:
                     prefer = [
                         "click:UI_UI_BACK_YELLOW", "click:I_UI_BACK_YELLOW",
                     ]
@@ -2794,7 +2808,7 @@ class LiveRunner:
             if page == "page_guild" and target in (
                     "KU_GUILD_REALM", "I_GUILD_REALM",
                     "KU_GUILD_EXPAND", "I_GUILD_EXPAND"):
-                if worked:
+                if worked or getattr(self, "_cm_want_close", False):
                     return False
                 if self._kekkai_probe_appear("I_GUILD_TO_SHRIN", "I_CM_SHRINE"):
                     return True
@@ -3114,7 +3128,9 @@ class LiveRunner:
                 if (getattr(self, "_cm_claimed", 0) > 0
                         or getattr(self, "_cm_submitted", 0) > 0):
                     return "claimed"
-                if getattr(self, "_cm_empty", 0) >= 2:
+                if getattr(self, "_cm_empty", 0) >= 2 or (
+                        getattr(self, "_cm_want_close", False)
+                        and getattr(self, "_cm_closed", 0) > 0):
                     return "already_done"
             return None
         if self.task == "WeeklyTrifles":
@@ -5503,7 +5519,22 @@ class LiveRunner:
                 if self.stop_event.is_set():
                     reason = "stopped"
                     break
-                self.runner.screenshot()
+                # 仅当上一拍刚执行完 Control.click(..., control_check=True) 的双帧截屏（<0.25s）且无休眠时，
+                # 安全复用 device.image 省掉 1 次多余截屏；swipe/drag/back/e2e_primary/wait 始终重新截屏。
+                _dev_top = getattr(self.runner, "device", None)
+                _fresh_verified = (
+                    action_pending
+                    and _dev_top is not None
+                    and getattr(_dev_top, "image", None) is not None
+                    and (time.monotonic() - float(getattr(_dev_top, "_last_verified_click_mono", 0.0) or 0.0)) < 0.25
+                )
+                if _fresh_verified:
+                    try:
+                        setattr(_dev_top, "_last_verified_click_mono", 0.0)
+                    except Exception:
+                        pass
+                else:
+                    self.runner.screenshot()
                 _cur_img = getattr(self.runner.device, "image", None)
                 _e2e_rec_flush = getattr(self, "_e2e_recorder", None)
                 if _e2e_rec_flush is not None and _cur_img is not None:
@@ -5626,10 +5657,14 @@ class LiveRunner:
                 if pending and last_changed is not None:
                     _settled = bool(last_changed)
                 if self.state_provider is None:
-                    # Always identify once; settle when pending or null.
-                    page = self._identify_page(settled=_settled)
-                    if pending or page is None:
+                    # When an action just executed (pending), enter _settle_page directly so
+                    # poll=0 identifies the fresh post-action frame once instead of twice.
+                    if pending:
                         page = self._settle_page(i, settled_hint=_settled)
+                    else:
+                        page = self._identify_page(settled=_settled)
+                        if page is None:
+                            page = self._settle_page(i, settled_hint=_settled)
                     # Game crashed / kicked to launcher: stop clicking immediately (never
                     # tap the Android home screen) and relaunch for the next task.
                     if page is None and self._game_left_foreground():
@@ -5736,16 +5771,36 @@ class LiveRunner:
                         continue
 
                 # DemonEncounter: already joined courtyard → wait countdown→battle (no exit).
+                # Wait in-place (bounded) so lobby countdown does NOT burn max_actions budget
+                # and leave DemonEncounter stranded on page_demon_encounter after boss settlement.
                 if (self.task == "DemonEncounter"
                         and page in ("page_demon_encounter", None)
                         and self._demon_in_gather_courtyard()):
-                    self.stats["de_gather_waiting"] = int(
-                        self.stats.get("de_gather_waiting", 0) or 0) + 1
-                    self._emit(type="action", i=i, page=page, label=None,
-                               conf=0.0, source="wait",
-                               tag="DE_GATHER_COURTYARD_WAIT")
                     import time as _t
-                    _t.sleep(2.0)
+                    _gather_max_s = float(getattr(self, "_de_gather_max_wait_s", 180.0) or 180.0)
+                    _gather_poll_s = float(getattr(self, "_de_gather_poll_s", 2.0) or 2.0)
+                    _gather_t0 = _t.monotonic()
+                    _gather_polls = 0
+                    while not self.stop_event.is_set():
+                        self.stats["de_gather_waiting"] = int(
+                            self.stats.get("de_gather_waiting", 0) or 0) + 1
+                        if _gather_polls == 0 or (_gather_polls % 5) == 0:
+                            self._emit(type="action", i=i, page=page, label=None,
+                                       conf=0.0, source="wait",
+                                       tag="DE_GATHER_COURTYARD_WAIT")
+                        _gather_polls += 1
+                        if (_t.monotonic() - _gather_t0) >= _gather_max_s:
+                            break
+                        _t.sleep(_gather_poll_s)
+                        if self.stop_event.is_set():
+                            break
+                        try:
+                            self.runner.screenshot()
+                        except Exception:
+                            break
+                        self._de_court_cache = None
+                        if not self._demon_in_gather_courtyard():
+                            break
                     continue
                 # DemonEncounter: stop when 今日挑战次数 remaining is 0 (display REMAINING/MAX; 0/2 done, 2/2 still play).
                 if (self.task == "DemonEncounter"
@@ -5758,8 +5813,12 @@ class LiveRunner:
                     reason = "quota_exhausted"
                     break
                 was_in_battle = in_battle
-                if hasattr(self.runner, "check_area") and (
-                        page != mask_page or episode_step - mask_step >= 20):
+                if (
+                    hasattr(self.runner, "check_area")
+                    and page == "page_kekkai_toppa"
+                    and not hasattr(self.model, "_handle_task_oas_lifecycle")
+                    and (page != mask_page or episode_step - mask_step >= 20)
+                ):
                     area_mask = self._probe_area_mask()
                     mask_page, mask_step = page, episode_step
 
@@ -6569,6 +6628,7 @@ class LiveRunner:
                         self._ban_label(label, steps=max(CLICK_COOLDOWN_STEPS, 2))
                     if tgt in ("I_CM_CLOSE", "CM_CM_CLOSE"):
                         self._cm_entered = True
+                        self._cm_closed = getattr(self, "_cm_closed", 0) + 1
                         self._ban_label(label, steps=max(CLICK_COOLDOWN_STEPS, 4))
                         self._emit(type="collective", i=i, page=page, label=label,
                                    event="close_click")

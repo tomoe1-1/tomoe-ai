@@ -67,9 +67,11 @@ def run_isolated(rec, oas_repo, max_actions):
                 base_timeout = max(base_timeout, 600.0)
             if getattr(rec, 'task', None) == 'RyouToppa':
                 base_timeout = max(base_timeout, 720.0)
+            if getattr(rec, 'task', None) == 'RealmRaid':
+                base_timeout = max(base_timeout, 1200.0)
             if getattr(rec, 'task', None) == 'HeroTest':
                 base_timeout = max(base_timeout, 1200.0)
-            if getattr(rec, 'task', None) == 'Nian':
+            if getattr(rec, 'task', None) in ('Nian', 'DemonEncounter', 'Hunt'):
                 base_timeout = max(base_timeout, 720.0)
             if getattr(rec, 'task', None) == 'Exploration':
                 exp_limit_s = 1800.0

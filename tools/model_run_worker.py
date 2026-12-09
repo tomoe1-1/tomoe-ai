@@ -485,6 +485,37 @@ def _apply_post_task_close_buffs(inst, args, stop_event, sink, buff_state, teach
     })
 
 
+def _resolve_exploration_action_budget(inst, args, req_budget: int) -> int:
+    """Scale Exploration max_actions with configured minions_cnt (~5-8 actions/monster + chapter/reward overhead)."""
+    minions_cnt = 30
+    found = False
+    try:
+        runner_obj = getattr(inst, 'runner', None)
+        cfg_obj = getattr(runner_obj, 'config', None)
+        exp_root = getattr(cfg_obj, 'exploration', None) or getattr(getattr(cfg_obj, 'model', None), 'exploration', None)
+        exp_cfg = getattr(exp_root, 'exploration_config', None)
+        raw_cnt = getattr(exp_cfg, 'minions_cnt', None)
+        if raw_cnt is not None:
+            minions_cnt = max(0, int(raw_cnt))
+            found = True
+    except Exception:
+        pass
+    if not found:
+        try:
+            cfg_path = Path(args.oas) / 'config' / f'{args.config}.json'
+            if cfg_path.is_file():
+                raw_cfg = json.loads(cfg_path.read_text(encoding='utf-8-sig'))
+                raw_cnt = ((raw_cfg.get('exploration') or {}).get('exploration_config') or {}).get('minions_cnt')
+                if raw_cnt is not None:
+                    minions_cnt = max(0, int(raw_cnt))
+        except Exception:
+            pass
+    # 实测 1 只探索怪平均消耗 4~6 步（点怪+胜利结算+领奖+选章/翻页/小纸人/宝箱/退章），
+    # 按 8 步/怪 + 40 步缓冲动态放大，避免 60 只怪在 180 步上限处提前截断。
+    needed = min(2400, max(180, minions_cnt * 8 + 40))
+    return max(int(req_budget), needed)
+
+
 def main():
     ap=argparse.ArgumentParser()
     ap.add_argument('--task',required=True);ap.add_argument('--config',required=True)
@@ -584,7 +615,7 @@ def main():
                     _LONG_BUDGET_TASKS = {
                         'Secret', 'WantedQuests', 'Duel', 'RyouToppa', 'HeroTest',
                         'DraftDuel', 'OtherWorldTwilight', 'TrueOrochi', 'Nian',
-                        'Exploration',
+                        'Exploration', 'DemonEncounter', 'Hunt',
                     }
                     extended_budget = (
                         440.0
@@ -634,16 +665,25 @@ def main():
                                     r_kw = dict(r_kw, max_actions=max(req_budget, 120))
                                 elif args.task == 'RyouToppa' and req_budget >= 15:
                                     r_kw = dict(r_kw, max_actions=max(req_budget, 80))
+                                elif args.task == 'RealmRaid' and req_budget >= 15:
+                                    r_kw = dict(r_kw, max_actions=max(req_budget, 180))
                                 elif args.task == 'HeroTest' and req_budget >= 15:
                                     r_kw = dict(r_kw, max_actions=max(req_budget, 120))
                                 elif args.task == 'DraftDuel' and req_budget >= 15:
                                     r_kw = dict(r_kw, max_actions=max(req_budget, 120))
                                 elif args.task == 'Nian' and req_budget >= 15:
                                     r_kw = dict(r_kw, max_actions=max(req_budget, 45))
+                                elif args.task == 'DemonEncounter' and req_budget >= 15:
+                                    r_kw = dict(r_kw, max_actions=max(req_budget, 45))
+                                elif args.task == 'Hunt' and req_budget >= 15:
+                                    r_kw = dict(r_kw, max_actions=max(req_budget, 35))
                                 elif args.task == 'Secret' and req_budget >= 15:
                                     r_kw = dict(r_kw, max_actions=max(req_budget, 70))
                                 elif args.task == 'Exploration' and req_budget >= 15:
-                                    r_kw = dict(r_kw, max_actions=max(req_budget, 180))
+                                    r_kw = dict(
+                                        r_kw,
+                                        max_actions=_resolve_exploration_action_budget(inst, args, req_budget),
+                                    )
                                 elif req_budget >= 15:
                                     # Reserve up to 6 actions for returning cleanly to game courtyard (page_main)
                                     r_kw = dict(r_kw, max_actions=req_budget + 6)

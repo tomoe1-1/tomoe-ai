@@ -28,7 +28,7 @@ class ImageServerSettings:
     frame_cache_expire_seconds: float = 3.0
     frame_cache_max_count: int = 24
     template_cache_expire_seconds: int = 3600
-    template_cache_max_count: int = 200
+    template_cache_max_count: int = 600
     worker_count: int = 0
     cleanup_interval_seconds: float = 60.0
 
@@ -45,7 +45,7 @@ class ImageServerSettings:
             frame_cache_expire_seconds=float(data.get("frame_cache_expire_seconds", 3.0)),
             frame_cache_max_count=int(data.get("frame_cache_max_count", 24)),
             template_cache_expire_seconds=int(data.get("template_cache_expire_seconds", 3600)),
-            template_cache_max_count=int(data.get("template_cache_max_count", 200)),
+            template_cache_max_count=int(data.get("template_cache_max_count", 600)),
             worker_count=int(data.get("worker_count", 0)),
             cleanup_interval_seconds=float(data.get("cleanup_interval_seconds", 60.0)),
         )
@@ -149,8 +149,9 @@ class ImageRuntime:
         self._lock = threading.RLock()
         # 短生命周期截图缓存：按 frame_id 复用同一张截图的多次匹配请求。
         self._frames: dict[str, FrameEntry] = {}
-        # 每个脚本配置当前有效的截图帧；新截图注册时会替换同配置旧帧。
-        self._config_frames: dict[str, str] = {}
+        # 每个脚本配置保留最近 3 帧截图，避免高频截图下并发/延后匹配误触发过期重传。
+        self._config_frames: dict[str, list[str]] = {}
+        self._max_frames_per_config: int = 3
         # 长生命周期模板缓存：按文件指纹复用模板图与派生数据。
         self._templates: dict[str, TemplateEntry] = {}
         self._scheduler = ImageTaskScheduler(self.settings.worker_count)
@@ -239,12 +240,14 @@ class ImageRuntime:
             expire_seconds=expire_seconds,
         )
         with self._lock:
-            old_frame_id = self._config_frames.get(config_name)
-            if old_frame_id is not None and old_frame_id != frame_id:
-                if self._delete_frame(old_frame_id):
-                    self._cache_stats["frame_replacements"] += 1
             self._frames[frame_id] = entry
-            self._config_frames[config_name] = frame_id
+            ring = self._config_frames.setdefault(config_name, [])
+            if frame_id not in ring:
+                ring.append(frame_id)
+            while len(ring) > self._max_frames_per_config:
+                old_frame_id = ring.pop(0)
+                if old_frame_id != frame_id and self._delete_frame(old_frame_id):
+                    self._cache_stats["frame_replacements"] += 1
             self._cleanup_frames(now, reason="register")
         logger.debug(f"Register frame {frame_id} config={config_name} shape={entry.shape}")
         return {
@@ -503,8 +506,14 @@ class ImageRuntime:
         if entry is None:
             return False
 
-        if self._config_frames.get(entry.config_name) == frame_id:
-            self._config_frames.pop(entry.config_name, None)
+        ring = self._config_frames.get(entry.config_name)
+        if ring is not None:
+            try:
+                ring.remove(frame_id)
+            except ValueError:
+                pass
+            if not ring:
+                self._config_frames.pop(entry.config_name, None)
         self._cache_stats["frame_evictions"] += 1
         return True
 

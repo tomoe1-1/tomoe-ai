@@ -4,11 +4,85 @@
 import time
 
 import random
+import numpy as np
 
+from module.base.timer import Timer
+from module.exception import TaskRecoveryFailed
 from tasks.Component.Summon.assets import SummonAssets
 from tasks.base_task import BaseTask
 from module.logger import logger
 import re
+
+_SUMMON_PROMO_TITLE_OCR = None
+_SUMMON_PROMO_BTN_OCR = None
+
+
+def _get_summon_promo_ocrs():
+    global _SUMMON_PROMO_TITLE_OCR, _SUMMON_PROMO_BTN_OCR
+    if _SUMMON_PROMO_TITLE_OCR is None or _SUMMON_PROMO_BTN_OCR is None:
+        from module.ocr.base_ocr import BaseCor
+        _SUMMON_PROMO_TITLE_OCR = BaseCor(
+            roi=(80, 10, 200, 65),
+            area=(80, 10, 200, 65),
+            mode='Full',
+            method='Default',
+            keyword='',
+            name='summon_promo_title',
+        )
+        _SUMMON_PROMO_BTN_OCR = BaseCor(
+            roi=(830, 595, 220, 75),
+            area=(830, 595, 220, 75),
+            mode='Full',
+            method='Default',
+            keyword='',
+            name='summon_promo_btn',
+        )
+    return _SUMMON_PROMO_TITLE_OCR, _SUMMON_PROMO_BTN_OCR
+
+
+def is_summon_event_promo(image) -> bool:
+    """Detect the SSR/SP 召唤活动 promo screen overlaid when entering page_summon.
+
+    Gated strictly on 1280x720 frames where neither page_summon nor I_BLUE_TICKET
+    is present, and verified via top-left '召唤活动' title or bottom-right '前往召唤'.
+    """
+    if not isinstance(image, np.ndarray) or image.ndim != 3 or image.shape[:2] != (720, 1280):
+        return False
+    from tasks.GameUi.assets import GameUiAssets
+    from tasks.GlobalGame.assets import GlobalGameAssets
+    if SummonAssets.I_BLUE_TICKET.match(image) or GameUiAssets.I_CHECK_SUMMON.match(image):
+        return False
+    if not GlobalGameAssets.I_UI_BACK_YELLOW.match(image):
+        return False
+    title_ocr, btn_ocr = _get_summon_promo_ocrs()
+    try:
+        title_hits = title_ocr.detect_and_ocr(image)
+        if any('召唤活动' in (r.ocr_text or '') for r in title_hits):
+            return True
+    except Exception:
+        pass
+    try:
+        btn_hits = btn_ocr.detect_and_ocr(image)
+        if any('前往召唤' in (r.ocr_text or '') for r in btn_hits):
+            return True
+    except Exception:
+        pass
+    return False
+
+
+def dismiss_summon_event_promo(task) -> bool:
+    """Exit the 召唤活动 promo screen back to page_summon via top-left yellow back."""
+    image = getattr(getattr(task, 'device', None), 'image', None)
+    if not is_summon_event_promo(image):
+        return False
+    from tasks.GlobalGame.assets import GlobalGameAssets
+    back_rule = getattr(task, 'I_UI_BACK_YELLOW', GlobalGameAssets.I_UI_BACK_YELLOW)
+    if task.appear_then_click(back_rule, interval=1.5):
+        logger.info('Dismissed summon event promo (召唤活动) via I_UI_BACK_YELLOW')
+        time.sleep(0.5)
+        return True
+    return False
+
 
 class Summon(BaseTask, SummonAssets):
 
@@ -83,7 +157,18 @@ class Summon(BaseTask, SummonAssets):
         :return:
         """
         logger.info('Summon one')
-        self.wait_until_appear(self.I_BLUE_TICKET)
+        wait_timer = Timer(60).start()
+        promo_dismissed = 0
+        while True:
+            self.screenshot()
+            if self.appear(self.I_BLUE_TICKET):
+                break
+            if promo_dismissed < 2 and dismiss_summon_event_promo(self):
+                promo_dismissed += 1
+                wait_timer.reset()
+                continue
+            if wait_timer.reached():
+                raise TaskRecoveryFailed('Wait too long: I_BLUE_TICKET')
         while True:
             ticket_info = self.O_ONE_TICKET.ocr(self.device.image)
             # 处理 None 和空字符串
