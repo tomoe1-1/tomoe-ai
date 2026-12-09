@@ -644,6 +644,8 @@ class HybridTeacherPolicy:
         self._va_map_go_waits: int = 0
         self._va_courtyard_scan_tries: int = 0
         self._va_overview_swipes: int = 0
+        self._va_safe_event_inert_clicks: int = 0
+        self._va_last_safe_event_sig: Optional[tuple[str, tuple[int, int, int, int]]] = None
         self._va_frame_cache: Optional[tuple[tuple[Any, ...], dict[str, Any]]] = None
 
     def bind_live_runner(self, live_runner) -> "HybridTeacherPolicy":
@@ -12144,7 +12146,19 @@ class HybridTeacherPolicy:
             if va_page == "page_version_activity_map":
                 safe_ev = va_info.get("safe_map_event_action")
                 if isinstance(safe_ev, dict) and safe_ev.get("box"):
-                    return _va_click_box("C_VA_SAFE_MAP_EVENT", safe_ev["box"])
+                    ev_sig = (str(safe_ev.get("kind") or ""), tuple(int(v) for v in safe_ev["box"]))
+                    if last_changed is False and self._va_last_safe_event_sig == ev_sig:
+                        self._va_safe_event_inert_clicks += 1
+                    else:
+                        self._va_safe_event_inert_clicks = 0
+                    if self._va_safe_event_inert_clicks < 3:
+                        self._va_last_safe_event_sig = ev_sig
+                        self._va_map_go_clicked_at = 0.0
+                        self._va_map_go_waits = 0
+                        return _va_click_box("C_VA_SAFE_MAP_EVENT", safe_ev["box"])
+                else:
+                    self._va_safe_event_inert_clicks = 0
+                    self._va_last_safe_event_sig = None
                 if active_mode == "card_realm":
                     if (
                         self._va_map_go_clicked_at > 0

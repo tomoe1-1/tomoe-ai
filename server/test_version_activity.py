@@ -289,7 +289,30 @@ class VersionActivityTests(unittest.TestCase):
         self.assertEqual(tr_sliding["page"], "page_version_activity_trial")
         self.assertIsNone(tr_sliding["challenge_box"])
 
-        # 7. 购买/门票不足弹窗拦截
+        # 7. 换层确认弹窗（「本层还有未领取的宝箱或道具，是否前往下一层？」）-> 必须点右侧「确定」，绝不点正文或地图底部「下一层」
+        next_floor_confirm = analyze_version_activity_frame(
+            None,
+            ocr_items=[
+                _ocr_box("第一层", 150, 12, 102, 45),
+                _ocr_box("某某画出一个神秘符咒，召唤出了稀有SSR式神！", 480, 68, 420, 26),
+                _ocr_box("93", 1186, 16, 40, 27),
+                _ocr_box("探索牌中幻境", 33, 116, 143, 26),
+                _ocr_box("罪狱试炼", 83, 201, 94, 26),
+                _ocr_box("本层还有未领取的宝箱或道具，是否", 424, 286, 433, 29),
+                _ocr_box("前往下一层？", 426, 317, 148, 26),
+                _ocr_box("取消", 489, 417, 71, 40),
+                _ocr_box("确定", 717, 417, 71, 40),
+                _ocr_box("下一层", 332, 521, 68, 28),
+            ],
+        )
+        self.assertEqual(next_floor_confirm["page"], "page_version_activity_map")
+        self.assertFalse(next_floor_confirm["purchase_or_insufficient"])
+        self.assertEqual(
+            next_floor_confirm["safe_map_event_action"],
+            {"kind": "confirm_next_floor", "box": (717, 417, 71, 40), "text": "确定"},
+        )
+
+        # 8. 购买/门票不足弹窗拦截（含「确定」按钮也绝不可触发 safe_map_event_action）
         buy = analyze_version_activity_frame(
             None,
             ocr_items=[
@@ -299,6 +322,7 @@ class VersionActivityTests(unittest.TestCase):
             ],
         )
         self.assertTrue(buy["purchase_or_insufficient"])
+        self.assertIsNone(buy["safe_map_event_action"])
         self.assertEqual(buy["cancel_box"], (450, 430, 110, 44))
 
     def test_real_uploaded_screenshots_if_present(self):

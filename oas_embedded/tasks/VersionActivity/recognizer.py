@@ -51,7 +51,7 @@ _PURCHASE_OR_INSUFFICIENT_KEYWORDS: tuple[str, ...] = (
     "充值",
 )
 
-# 安全探索事件（非购买类）关键词
+# 安全探索事件（非购买类）禁用上下文词（仅校验弹窗/正文区 y>=130，避免顶部全服抽卡广播「召唤出了稀有SSR」误触发）
 _UNSAFE_EVENT_CONTEXT_KEYWORDS: tuple[str, ...] = (
     "购买",
     "商店",
@@ -61,12 +61,93 @@ _UNSAFE_EVENT_CONTEXT_KEYWORDS: tuple[str, ...] = (
     "礼包",
     "支付",
     "抽卡",
-    "召唤",
+    "消耗",
+    "花费",
+    "不足",
 )
+
+# 确认进入下一层/安全探索事件弹窗的正文关键词（与右侧「确定/确认」按钮配对）
+_SAFE_CONFIRM_PROMPT_KEYWORDS: tuple[str, ...] = (
+    "下一层",
+    "前往下一层",
+    "进入下一层",
+    "本层还有",
+    "未领取",
+    "继续探索",
+    "是否前往",
+    "是否进入",
+)
+
+_BUTTON_FORBIDDEN_PUNCT: tuple[str, ...] = ("？", "?", "，", ",", "。", "、", "：", ":", "!", "！")
 
 _FLOOR_TITLE_RE = re.compile(r"第[一二三四五六七八九十百零\d]+层")
 _REMAINING_RE = re.compile(r"剩余(?:挑战次数)?[:：]?\s*(\d+)\s*次?")
 _INT_ONLY_RE = re.compile(r"^\d{1,5}$")
+
+
+def _is_short_button_label(text: str, *, max_len: int = 8) -> bool:
+    t = str(text or "").strip()
+    if not t or len(t) > max_len:
+        return False
+    return not any(p in t for p in _BUTTON_FORBIDDEN_PUNCT)
+
+
+def _detect_safe_map_event_action(
+    items: list[dict[str, Any]],
+    *,
+    purchase_or_insufficient: bool,
+) -> Optional[dict[str, Any]]:
+    """识别牌中幻境地图/探索过程中的安全非战斗弹窗动作（绝不点击正文句或购买弹窗）。"""
+    if purchase_or_insufficient or not items:
+        return None
+    # 排除顶部 y<120 的全服抽卡走马灯广播（如「召唤出了稀有SSR...」），只校验正文与弹窗区
+    body_joined = " ".join(it["text"] for it in items if it["cy"] >= 120)
+    if any(u in body_joined for u in _UNSAFE_EVENT_CONTEXT_KEYWORDS):
+        return None
+
+    # 1. 中央安全确认弹窗（例如「本层还有未领取的宝箱或道具，是否前往下一层？」-> 必须点击右侧「确定/确认」按钮，绝不点正文）
+    dialog_prompt = " ".join(it["text"] for it in items if _in_rect(it, (340, 190, 600, 210)))
+    if dialog_prompt and any(k in dialog_prompt for k in _SAFE_CONFIRM_PROMPT_KEYWORDS):
+        for it in items:
+            t = it["text"]
+            if (
+                _in_rect(it, (560, 380, 360, 165))
+                and _is_short_button_label(t, max_len=6)
+                and any(k in t for k in ("确定", "确认", "前往", "进入", "继续"))
+            ):
+                return {"kind": "confirm_next_floor", "box": it["box"], "text": t}
+
+    # 2. 右上角剧情跳过按钮
+    for it in items:
+        t = it["text"]
+        if _in_rect(it, (1100, 10, 175, 75)) and _is_short_button_label(t, max_len=6) and "跳过" in t:
+            return {"kind": "skip", "box": it["box"], "text": t}
+
+    # 3. 独立短文本按钮（如「前往下一层」「进入下一层」「领取奖励」「开启宝箱」「收下」「继续探索」；
+    #    刻意排除裸「下一层」以避免误点地图底部的传送门标签，且要求无标点短文本）
+    for it in items:
+        t = it["text"]
+        if _in_rect(it, (380, 380, 520, 260)) and _is_short_button_label(t, max_len=6) and any(
+            k in t for k in ("前往下一层", "进入下一层")
+        ):
+            return {"kind": "next_floor", "box": it["box"], "text": t}
+
+    for it in items:
+        t = it["text"]
+        if _in_rect(it, (380, 400, 860, 250)) and _is_short_button_label(t, max_len=6) and any(
+            k in t for k in ("领取奖励", "开启宝箱", "领取", "开启", "打开", "收下", "继续探索")
+        ):
+            return {"kind": "claim", "box": it["box"], "text": t}
+
+    # 4. 奖励/探索结果「点击空白处继续」遮罩
+    for it in items:
+        t = it["text"]
+        if _in_rect(it, (300, 500, 680, 210)) and any(
+            k in t for k in ("点击空白处继续", "点击屏幕继续", "点击任意位置继续", "点击继续")
+        ):
+            return {"kind": "continue", "box": it["box"], "text": t}
+
+    return None
 
 
 def _normalize_image_1280(image: Any) -> Optional[np.ndarray]:
@@ -373,26 +454,15 @@ def analyze_version_activity_frame(
                 if _in_rect(it, (1120, 5, 135, 52)) and _INT_ONLY_RE.match(it["text"]):
                     info["card_remaining"] = int(it["text"])
                     break
-        full_joined = " ".join(it["text"] for it in items)
-        if not info["purchase_or_insufficient"] and not any(u in full_joined for u in _UNSAFE_EVENT_CONTEXT_KEYWORDS):
-            for it in items:
-                t = it["text"]
-                if _in_rect(it, (1100, 10, 175, 75)) and "跳过" in t:
-                    info["safe_map_event_action"] = {"kind": "skip", "box": it["box"], "text": t}
-                    break
-                if _in_rect(it, (360, 320, 560, 320)) and any(k in t for k in ("前往下一层", "进入下一层", "下一层")):
-                    info["safe_map_event_action"] = {"kind": "next_floor", "box": it["box"], "text": t}
-                    break
-                if _in_rect(it, (380, 400, 860, 260)) and any(
-                    k in t for k in ("领取奖励", "开启宝箱", "领取", "开启", "打开", "收下", "继续探索")
-                ):
-                    info["safe_map_event_action"] = {"kind": "claim", "box": it["box"], "text": t}
-                    break
-                if _in_rect(it, (300, 500, 680, 210)) and any(
-                    k in t for k in ("点击空白处继续", "点击屏幕继续", "点击任意位置继续", "点击继续")
-                ):
-                    info["safe_map_event_action"] = {"kind": "continue", "box": it["box"], "text": t}
-                    break
+        info["safe_map_event_action"] = _detect_safe_map_event_action(
+            items, purchase_or_insufficient=bool(info["purchase_or_insufficient"])
+        )
+        # 若中央确认弹窗覆盖导致背景变暗，避免误将残缺 OCR 读数当作剩余 0 次而提前收尾
+        if isinstance(info["safe_map_event_action"], dict) and info["safe_map_event_action"].get("kind") == "confirm_next_floor":
+            if info["card_remaining"] == 0:
+                info["card_remaining"] = None
+            if info["trial_remaining"] == 0:
+                info["trial_remaining"] = None
         return info
 
     # 6. 命局无归活动主页（page_version_activity_hub）
@@ -410,26 +480,9 @@ def analyze_version_activity_frame(
         return info
 
     # 7. 独立非战斗探索事件/剧情弹窗（page=None 时提供安全动作，严禁含购买词）
-    full_joined = " ".join(it["text"] for it in items)
-    if not info["purchase_or_insufficient"] and not any(u in full_joined for u in _UNSAFE_EVENT_CONTEXT_KEYWORDS):
-        for it in items:
-            t = it["text"]
-            if _in_rect(it, (1100, 10, 175, 75)) and "跳过" in t:
-                info["safe_map_event_action"] = {"kind": "skip", "box": it["box"], "text": t}
-                break
-            if _in_rect(it, (360, 320, 560, 320)) and any(k in t for k in ("前往下一层", "进入下一层", "下一层")):
-                info["safe_map_event_action"] = {"kind": "next_floor", "box": it["box"], "text": t}
-                break
-            if _in_rect(it, (380, 400, 860, 260)) and any(
-                k in t for k in ("领取奖励", "开启宝箱", "领取", "开启", "打开", "收下", "继续探索")
-            ):
-                info["safe_map_event_action"] = {"kind": "claim", "box": it["box"], "text": t}
-                break
-            if _in_rect(it, (300, 500, 680, 210)) and any(
-                k in t for k in ("点击空白处继续", "点击屏幕继续", "点击任意位置继续", "点击继续")
-            ):
-                info["safe_map_event_action"] = {"kind": "continue", "box": it["box"], "text": t}
-                break
+    info["safe_map_event_action"] = _detect_safe_map_event_action(
+        items, purchase_or_insufficient=bool(info["purchase_or_insufficient"])
+    )
 
     return info
 
