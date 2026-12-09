@@ -1,8 +1,8 @@
 {
   "version": 2,
-  "source": "tomoe-ai native + complete OAS ConfigMenu (61 entries: 43 runnable + 14 policy-excluded + 4 system/aux)",
-  "note": "43 runnable tasks (small model + OAS-guided LLM teacher distillation) + explicit excluded policy tasks + OAS Script/GlobalGame/Restart/AutoCheckinBigGod config entries.",
-  "updated": "2026-12-03T01:40:00+08:00",
+  "source": "tomoe-ai native + complete OAS ConfigMenu (62 entries: 44 runnable + 14 policy-excluded + 4 system/aux)",
+  "note": "44 runnable tasks (43 regular + VersionActivity) + explicit excluded policy tasks + OAS Script/GlobalGame/Restart/AutoCheckinBigGod config entries.",
+  "updated": "2026-12-10T01:00:00+08:00",
   "tasks": [
     {
       "id": "Script",
@@ -350,6 +350,13 @@
       "id": "DraftDuel",
       "name": "协同对弈",
       "group": "每周任务",
+      "excluded": false,
+      "depth": "oas_teacher_ready"
+    },
+    {
+      "id": "VersionActivity",
+      "name": "版本活动",
+      "group": "限时活动",
       "excluded": false,
       "depth": "oas_teacher_ready"
     },

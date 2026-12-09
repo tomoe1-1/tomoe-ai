@@ -17,11 +17,11 @@ WORKSPACE = Path(__file__).resolve().parents[1]
 
 
 class TaskScopeTests(unittest.TestCase):
-    def test_regular_43_allowed_and_policy_exclusions_blocked(self):
+    def test_regular_43_plus_version_activity_allowed_and_policy_exclusions_blocked(self):
         rows = registry.task_table()
         runnable = [r for r in rows if task_scope.is_task_allowed(r["task"])]
         excluded = [r for r in rows if not task_scope.is_task_allowed(r["task"])]
-        self.assertEqual(len(runnable), 43)
+        self.assertEqual(len(runnable), 44)
         self.assertGreaterEqual(len(excluded), 14)
 
         for must_exclude in (
@@ -38,7 +38,7 @@ class TaskScopeTests(unittest.TestCase):
             "Hunt", "Orochi", "Sougenbi", "FallenSun", "EternitySea",
             "EvoZone", "Exploration", "Pets", "TalismanPass", "Delegation",
             "SoulsTidy", "Dokan", "TrueOrochi", "Secret", "WeeklyTrifles",
-            "WeeklyPurchase", "Duel", "Chess", "DraftDuel",
+            "WeeklyPurchase", "Duel", "Chess", "DraftDuel", "VersionActivity",
         ):
             self.assertTrue(task_scope.is_task_allowed(must_allow), must_allow)
 
@@ -54,9 +54,9 @@ class OasKnowledgeTests(unittest.TestCase):
         for forbidden in oas_knowledge.EXCLUDED_PORTAL_ASSETS:
             self.assertNotIn(f"click:{forbidden}", cands)
 
-    def test_all_43_runnable_tasks_have_oas_guide_and_candidates(self):
+    def test_all_runnable_tasks_have_oas_guide_and_candidates(self):
         rows = [r["task"] for r in registry.task_table() if task_scope.is_task_allowed(r["task"])]
-        self.assertEqual(len(rows), 43)
+        self.assertEqual(len(rows), 44)
         for tid in rows:
             guide = oas_knowledge.oas_guide_summary(tid, "page_main")
             self.assertTrue(guide["allowed"], tid)

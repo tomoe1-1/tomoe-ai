@@ -516,6 +516,47 @@ def _resolve_exploration_action_budget(inst, args, req_budget: int) -> int:
     return max(int(req_budget), needed)
 
 
+def _resolve_version_activity_action_budget(inst, args, req_budget: int) -> int:
+    """Scale VersionActivity max_actions with configured card_realm_limit + prison_trial_limit."""
+    total_battles = 150
+    found = False
+    try:
+        runner_obj = getattr(inst, 'runner', None)
+        cfg_obj = getattr(runner_obj, 'config', None)
+        va_root = getattr(cfg_obj, 'version_activity', None) or getattr(getattr(cfg_obj, 'model', None), 'version_activity', None)
+        va_cfg = getattr(va_root, 'version_activity_config', None)
+        if va_cfg is not None:
+            modes = list(getattr(va_cfg, 'ordered_modes', []) or [])
+            total = 0
+            if 'card_realm' in modes:
+                total += max(0, int(getattr(va_cfg, 'card_realm_limit', 0) or 0))
+            if 'prison_trial' in modes:
+                total += max(0, int(getattr(va_cfg, 'prison_trial_limit', 0) or 0))
+            total_battles = total
+            found = True
+    except Exception:
+        pass
+    if not found:
+        try:
+            cfg_path = Path(args.oas) / 'config' / f'{args.config}.json'
+            if cfg_path.is_file():
+                raw_cfg = json.loads(cfg_path.read_text(encoding='utf-8-sig'))
+                vac = (raw_cfg.get('version_activity') or {}).get('version_activity_config') or {}
+                modes = vac.get('play_modes') or ['牌中幻境', '罪狱试炼']
+                total = 0
+                if '牌中幻境' in modes:
+                    total += max(0, int(vac.get('card_realm_limit', 100) or 0))
+                if '罪狱试炼' in modes:
+                    total += max(0, int(vac.get('prison_trial_limit', 50) or 0))
+                total_battles = total
+        except Exception:
+            pass
+    # 每场版本活动战斗约 4~6 步（地图 >> + 挑战 + 准备/结算/奖励），按 7 步/场 + 60 步导航缓冲放大。
+    needed = min(3000, max(120, total_battles * 7 + 60))
+    return max(int(req_budget), needed)
+
+
+
 def main():
     ap=argparse.ArgumentParser()
     ap.add_argument('--task',required=True);ap.add_argument('--config',required=True)
@@ -615,7 +656,7 @@ def main():
                     _LONG_BUDGET_TASKS = {
                         'Secret', 'WantedQuests', 'Duel', 'RyouToppa', 'HeroTest',
                         'DraftDuel', 'OtherWorldTwilight', 'TrueOrochi', 'Nian',
-                        'Exploration', 'DemonEncounter', 'Hunt',
+                        'Exploration', 'DemonEncounter', 'Hunt', 'VersionActivity',
                     }
                     extended_budget = (
                         440.0
@@ -683,6 +724,11 @@ def main():
                                     r_kw = dict(
                                         r_kw,
                                         max_actions=_resolve_exploration_action_budget(inst, args, req_budget),
+                                    )
+                                elif args.task == 'VersionActivity' and req_budget >= 15:
+                                    r_kw = dict(
+                                        r_kw,
+                                        max_actions=_resolve_version_activity_action_budget(inst, args, req_budget),
                                     )
                                 elif req_budget >= 15:
                                     # Reserve up to 6 actions for returning cleanly to game courtyard (page_main)

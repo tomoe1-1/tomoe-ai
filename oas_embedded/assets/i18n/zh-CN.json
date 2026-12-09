@@ -271,6 +271,8 @@
   "itachi_coin_shop": "鼬乐币购买",
   "itachi_coin_buy_jade": "鼬乐币是否购买勾玉",
   "itachi_coin_buy_jade_help": "启用后进入鼬乐园商店，购买右侧自动前移的鼬乐礼盒；商品只尝试打开一次，三秒内未出现购买框则认为本周已购买。",
+  "VersionActivity": "版本活动",
+  "version_activity": "版本活动",
   "MomentActivity": "拾此一瞬",
   "ActivityShikigami": "式神活动",
   "Moonlight": "月华流光",
@@ -390,5 +392,15 @@
   "trial_limit": "刹那试炼次数上限",
   "version_battle_selection_help": "分别勾选玩法，按古迹演武→刹那试炼执行；各自次数为0时跳过。不勾选不挑战，任务需单独启用。",
   "version_ruins_limit_help": "本次最多挑战次数，0跳过；保留游戏当前倍数，实际消耗以准备页为准。",
-  "version_trial_limit_help": "本次最多挑战次数，0跳过；当前单次100体力及1试炼道具。"
+  "version_trial_limit_help": "本次最多挑战次数，0跳过；当前单次100体力及1试炼道具。",
+  "version_activity_config": "版本活动设置（命局无归）",
+  "card_realm_battle_conf": "牌中幻境战斗设置",
+  "prison_trial_battle_conf": "罪狱试炼战斗设置",
+  "play_modes": "玩法选择",
+  "card_realm_limit": "牌中幻境挑战次数",
+  "prison_trial_limit": "罪狱试炼挑战次数",
+  "version_activity_play_modes_help": "勾选需要执行的玩法，按「牌中幻境 → 罪狱试炼」顺序执行；单玩法次数设为 0 自动跳过。",
+  "version_activity_card_realm_limit_help": "牌中幻境（探索）本次最多挑战次数，0 为跳过；每次消耗 1 张活动门票，耗尽后自动停止或切换至罪狱试炼。",
+  "version_activity_prison_trial_limit_help": "罪狱试炼（战斗）本次最多挑战次数，0 为跳过；保留游戏当前倍数（如五倍开关），耗尽剩余次数后自动停止。",
+  "version_activity_limit_time_help": "本次版本活动最长运行时间（格式 HH:MM:SS），超时将在当前战斗结算后安全返回庭院。"
 }

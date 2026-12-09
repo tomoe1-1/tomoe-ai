@@ -38,6 +38,7 @@ BATTLE_TASKS = frozenset({
     'Secret', 'HeroTest', 'RealmRaid', 'RyouToppa',
     'Hunt', 'DemonEncounter', 'Tako', 'ExperienceYoukai', 'GoldYoukai',
     'Nian', 'Duel', 'DraftDuel', 'Dokan', 'AbyssShadows', 'DemonRetreat',
+    'VersionActivity',
 })
 
 
@@ -333,11 +334,17 @@ def verify_record(rec, *, expected_id, expected_task, expected_config='tomoe1',
             )
         )
         if stats.get('task_completed') is True and not has_battle_settlement:
-            return result(
-                'needs_verification',
-                '战斗任务缺少胜利/失败战斗结算弹窗证据；不能仅凭进出界面判定完成',
-                'battle_settlement_missing',
-            )
+            if expected_task == 'VersionActivity' and out.get('terminal_reason') in (
+                'version_activity_no_attempts',
+                'version_activity_nothing_enabled',
+            ):
+                pass
+            else:
+                return result(
+                    'needs_verification',
+                    '战斗任务缺少胜利/失败战斗结算弹窗证据；不能仅凭进出界面判定完成',
+                    'battle_settlement_missing',
+                )
         if stats.get('task_completed') is not True:
             if not has_battle_settlement:
                 bt_reason = (

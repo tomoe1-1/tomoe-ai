@@ -97,6 +97,7 @@ _FALLBACK = {
     "Tako": "石距",
     "TalismanPass": "花合战",
     "TrueOrochi": "真八岐大蛇",
+    "VersionActivity": "版本活动",
     "WantedQuests": "悬赏封印",
     "WeeklyPurchase": "每周购买",
     "WeeklyTrifles": "每周琐事",

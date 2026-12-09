@@ -36,7 +36,8 @@ ALLOW_PATTERNS: tuple[tuple[str, str], ...] = (
     (r"CLAIM|领取|REWARDS_GET|收取|HARVEST", "claim"),
     (r"(?:^|_)(?:G_)?ACCEPT(?:_|$)|ACCEPT_WANTED|接受悬赏", "cooperate_accept"),
     (r"AREA_BOSS|DELEGATION|AWAKED?_ZONE|SOUL_ZONE|OROCHI|探索|EXPLORATION", "pve_entry"),
-    (r"FIRE|START|挑战|开战|BATTLE", "pve_start"),
+    (r"FIRE|START|CHALLENGE|挑战|开战|BATTLE", "pve_start"),
+    (r"(?:^|[_:])(?:I|C)_VA_(?:COURTYARD_ACTIVITY|GOTO_ACTIVITY|HUB_|MAP_|EVENT_|TRIAL_)", "pve_entry"),
 )
 
 _COMPILED_DENY = tuple((re.compile(p, re.I), tag) for p, tag in DENY_PATTERNS)

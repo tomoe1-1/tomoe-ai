@@ -12,7 +12,7 @@ from .bot_permissions import (
     self_heal_screen,
     set_permissions as set_bot_permissions,
 )
-from .task_scope import order_runnable_tasks
+from .task_scope import activity_group_tasks, order_runnable_tasks
 
 
 _TASK_ALIASES = (
@@ -89,6 +89,10 @@ _TASK_ALIASES = (
     ('超鬼王', 'MetaDemon'),
     ('当期爬塔', 'ActivityShikigami'),
     ('对弈竞猜', 'FrogBoss'),
+    ('版本活动', 'VersionActivity'),
+    ('命局无归', 'VersionActivity'),
+    ('牌中幻境', 'VersionActivity'),
+    ('罪狱试炼', 'VersionActivity'),
 )
 
 
@@ -173,6 +177,12 @@ class GroundedChat:
             target_list = negated if is_neg else positive
             if task_id not in target_list:
                 target_list.append(task_id)
+        # 若用户在否定分句中明确提到「限时活动」（如「限时活动的任务不跑」），将限时活动组任务纳入排除集
+        valid_ids = {r['task'] for r in rows if isinstance(r, dict) and r.get('task')}
+        if any(entry[3] and '限时活动' in entry[2] for entry in clause_ranges):
+            for act_tid in activity_group_tasks():
+                if act_tid in valid_ids and act_tid not in positive and act_tid not in negated:
+                    negated.append(act_tid)
         return positive, negated
 
     def _compact_context(self, snap):

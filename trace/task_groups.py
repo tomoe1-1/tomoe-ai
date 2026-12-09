@@ -48,10 +48,10 @@ _FALLBACK_MENU = (
     ("Weekly Task", ["TrueOrochi", "WeeklyPurchase", "Secret",
                      "WeeklyTrifles", "MysteryShop", "Duel", "Chess",
                      "DraftDuel"]),
-    ("Activity Task", ["Moonlight", "MomentActivity", "ActivityShikigami",
-                       "MartialArts", "MetaDemon", "FrogBoss", "FloatParade",
-                       "LBS", "Quiz", "KittyShop", "DyeTrials",
-                       "GuguArtStudio"]),
+    ("Activity Task", ["VersionActivity", "Moonlight", "MomentActivity",
+                       "ActivityShikigami", "MartialArts", "MetaDemon",
+                       "FrogBoss", "FloatParade", "LBS", "Quiz", "KittyShop",
+                       "DyeTrials", "GuguArtStudio"]),
 )
 
 _FALLBACK_NAMES = {

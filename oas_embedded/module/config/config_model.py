@@ -56,6 +56,7 @@ from tasks.DemonRetreat.config import DemonRetreat
 from tasks.GuildActivityMonitor.config import GuildActivityMonitor
 
 # 这一部分是活动的配置-----------------------------------------------------------------------------------------------------
+from tasks.VersionActivity.config import VersionActivity
 from tasks.ActivityShikigami.config import ActivityShikigami, GeneralConfig, VersionExplorationConfig
 from tasks.MomentActivity.config import MomentActivity
 from tasks.Moonlight.config import Moonlight
@@ -127,6 +128,7 @@ class ConfigModel(ConfigBase):
     other_world_twilight : OtherWorldTwilight = Field(default_factory=OtherWorldTwilight)
 
     # 这些是活动的
+    version_activity: VersionActivity = Field(default_factory=VersionActivity)
     activity_shikigami: ActivityShikigami = Field(default_factory=ActivityShikigami)
     moment_activity: MomentActivity = Field(default_factory=MomentActivity)
     moonlight: Moonlight = Field(default_factory=Moonlight)

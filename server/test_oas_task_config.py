@@ -47,19 +47,19 @@ class OasTaskConfigTests(unittest.TestCase):
         shutil.copy2(OAS_EMBEDDED / "assets" / "i18n" / "zh-CN.json", root / "assets" / "i18n" / "zh-CN.json")
         return td, root
 
-    def test_native_catalog_includes_all_61_oas_menu_tasks_while_keeping_43_runnable(self):
+    def test_native_catalog_includes_all_62_oas_menu_tasks_while_keeping_44_runnable(self):
         rows = registry.task_table()
         ids = {r["task"] for r in rows}
-        self.assertGreaterEqual(len(ids), 61)
-        for required in ("Script", "GlobalGame", "Restart", "AutoCheckinBigGod", "Orochi", "Sougenbi", "DailyTrifles"):
+        self.assertGreaterEqual(len(ids), 62)
+        for required in ("Script", "GlobalGame", "Restart", "AutoCheckinBigGod", "Orochi", "Sougenbi", "DailyTrifles", "VersionActivity"):
             self.assertIn(required, ids)
         runnable = [r for r in rows if task_scope.is_task_allowed(r["task"])]
-        self.assertEqual(len(runnable), 43)
+        self.assertEqual(len(runnable), 44)
 
-    def test_all_61_oas_tasks_load_schema_and_localize_cleanly(self):
+    def test_all_62_oas_tasks_load_schema_and_localize_cleanly(self):
         summary = oas_task_config.summarize_all_task_configs(profile="tomoe1", oas_repo=OAS_EMBEDDED)
         self.assertTrue(summary["ok"])
-        self.assertEqual(summary["task_count"], 61)
+        self.assertEqual(summary["task_count"], 62)
 
         orochi = summary["tasks"]["Orochi"]
         self.assertTrue(orochi["has_switch_soul"])

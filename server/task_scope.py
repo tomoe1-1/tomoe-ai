@@ -35,6 +35,11 @@ SYSTEM_NON_TASKS = frozenset({
     "MetaDemonTicket",
 })
 
+# 用户明确启用并接入实机执行的当期限时活动白名单
+ALLOWED_ACTIVITY_TASKS = frozenset({
+    "VersionActivity",       # 版本活动（命局无归：牌中幻境 / 罪狱试炼）
+})
+
 # 静态兜底的限时活动任务集合（同时会动态合并 OAS config_menu 中的 Activity Task 组）
 STATIC_ACTIVITY_TASKS = frozenset({
     "Moonlight",
@@ -66,6 +71,7 @@ GROUP_RUN_ORDER = (
     "Soul Zones",
     "Liver Emperor Exclusive",
     "Weekly Task",
+    "Activity Task",
 )
 
 PRIORITY_FIRST = (
@@ -106,6 +112,8 @@ def exclusion_reason(task: str, oas_repo: str | Path | None = None) -> str | Non
     """若任务按策略不跑，返回中文排除原因；允许运行则返回 None。"""
     if not task or not isinstance(task, str):
         return "无效任务标识"
+    if task in ALLOWED_ACTIVITY_TASKS:
+        return None
     if task == "SixRealms":
         return "按策略排除：六道之门不跑"
     if task == "GuildActivityMonitor":

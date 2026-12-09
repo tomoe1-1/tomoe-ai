@@ -24,10 +24,10 @@ from trace.task_names import task_name
 
 try:
     from . import action_policy
-    from .task_scope import is_task_allowed
+    from .task_scope import ALLOWED_ACTIVITY_TASKS, is_task_allowed
 except ImportError:
     import action_policy
-    from task_scope import is_task_allowed
+    from task_scope import ALLOWED_ACTIVITY_TASKS, is_task_allowed
 
 WORKSPACE = Path(__file__).resolve().parents[1]
 EMBEDDED_OAS = WORKSPACE / "oas_embedded"
@@ -148,6 +148,12 @@ FALLBACK_ENTRY_PAGES: dict[str, tuple[str, ...]] = {
     "AbyssShadows": ("page_guild",),
     "FindJade": ("page_exploration", "page_main"),
     "MemoryScrolls": ("page_summon", "page_main"),
+    "VersionActivity": (
+        "page_version_activity_hub",
+        "page_version_activity_map",
+        "page_version_activity_event",
+        "page_version_activity_trial",
+    ),
 }
 
 
@@ -243,7 +249,8 @@ def load_page_graph(oas_root_str: str) -> dict[str, list[dict]]:
 
 
 def shortest_page_route(current_page: str | None, target_pages: Iterable[str],
-                        oas_repo: str | Path | None = None) -> list[dict]:
+                        oas_repo: str | Path | None = None,
+                        *, allow_activity_portals: bool = False) -> list[dict]:
     """在 OAS 页面图上 BFS 求 current_page 到任一 target_page 的最短转移边序列。"""
     if not current_page:
         return []
@@ -256,13 +263,17 @@ def shortest_page_route(current_page: str | None, target_pages: Iterable[str],
     target_set = set(targets)
     queue = deque([(current_page, [])])
     visited = {current_page}
+    allowed_act_pages = frozenset({"page_act_list", "page_activity"}) if allow_activity_portals else frozenset()
+    allowed_act_assets = frozenset({"I_ACT_LIST_EXPAND", "I_MAIN_GOTO_ACTIVITY"}) if allow_activity_portals else frozenset()
     while queue:
         node, path = queue.popleft()
         if len(path) >= 6:
             continue
         for edge in graph.get(node, ()):
             dst = edge["dst"]
-            if dst in EXCLUDED_PORTAL_PAGES or edge["asset"] in EXCLUDED_PORTAL_ASSETS:
+            if (dst in EXCLUDED_PORTAL_PAGES and dst not in allowed_act_pages) or (
+                edge["asset"] in EXCLUDED_PORTAL_ASSETS and edge["asset"] not in allowed_act_assets
+            ):
                 continue
             # 式神录/阴阳术是上下文返回的辅助页（点返回只能回到来源页），绝不可作为跨页中转虫洞
             if dst in ("page_shikigami_records", "page_onmyodo") and dst not in target_set:
@@ -446,12 +457,15 @@ def candidate_labels_for_page(task: str, page: Optional[str],
     graph = load_page_graph(str(root))
     out: list[str] = []
 
+    allow_act = task in ALLOWED_ACTIVITY_TASKS
+    allowed_act_assets = frozenset({"I_ACT_LIST_EXPAND", "I_MAIN_GOTO_ACTIVITY"}) if allow_act else frozenset()
+
     def add(lab: str):
         if not lab or not isinstance(lab, str):
             return
         norm = lab if ":" in lab else f"click:{lab}"
         bare = norm.split(":", 1)[-1]
-        if bare in EXCLUDED_PORTAL_ASSETS:
+        if bare in EXCLUDED_PORTAL_ASSETS and bare not in allowed_act_assets:
             return
         if action_policy.classify(norm) == "deny":
             return
@@ -470,9 +484,12 @@ def candidate_labels_for_page(task: str, page: Optional[str],
     # 2. 若当前页还没到任务入口页，优先放 OAS 页面图的最短导航下一步！
     entry_pages = info["entry_pages"]
     if page and page not in entry_pages:
-        route = shortest_page_route(page, entry_pages, root)
+        route = shortest_page_route(page, entry_pages, root, allow_activity_portals=allow_act)
         if route:
             add(f"click:{route[0]['asset']}")
+        elif allow_act and page == "page_main":
+            add("click:I_VA_COURTYARD_ACTIVITY")
+            add("click:I_ACT_LIST_EXPAND")
 
     # 3. 若已在任务入口页 / 子页面 / 未知页（或庭院直达型任务），加入任务专属 OAS 动作
     if page in entry_pages or page is None or page == "unknown" or "page_main" in entry_pages:
@@ -501,7 +518,8 @@ def oas_guide_summary(task: str, current_page: Optional[str] = None,
     """生成供大模型 Teacher 阅读的 OAS 做法结构化指南。"""
     info = extract_task_knowledge(task, oas_repo)
     entry_pages = info["entry_pages"]
-    route = shortest_page_route(current_page, entry_pages, oas_repo) if current_page else []
+    allow_act = task in ALLOWED_ACTIVITY_TASKS
+    route = shortest_page_route(current_page, entry_pages, oas_repo, allow_activity_portals=allow_act) if current_page else []
     route_desc = " -> ".join(
         f"{e['src']} --(click:{e['asset']})--> {e['dst']}" for e in route
     )
@@ -537,6 +555,12 @@ def oas_guide_summary(task: str, current_page: Optional[str] = None,
             "英杰试炼闭环要求：按配置 herotest.layer（鬼兵演武/兵藏秘境/传承试炼/梦虚秘境）切换对应英杰并进入模式页，"
             "按 limit_count、limit_time 与门票/满级状态连续挑战，战后祝福 4 选 1 弹窗先按 skill_mode 选卡再点确定，"
             "绝不可打 1 场或在挑战入口未消耗次数前草率退出，满足收尾条件后安全返回庭院（page_main）。"
+        )
+    if task == "VersionActivity":
+        lines.append(
+            "版本活动（命局无归）闭环要求：从庭院右侧「活动」进入活动总览 -> 选择左侧「版本活动」并点击「前往活动」进入命局无归主页；"
+            "按用户勾选玩法依次执行「牌中幻境」（点左上角探索牌中幻境 >> 打开战斗事件并点挑战）与「罪狱试炼」（从主页或牌中幻境左上角战斗罪狱试炼 >> 进入并点挑战）；"
+            "严禁点击商店/礼包/购买/勾玉补票按钮，达成设定次数、剩余次数为 0 或超时后安全逐级返回庭院（page_main）。"
         )
     lines.append("通用原则：遇准备页点准备鼓（I_PREPARE_HIGHLIGHT），遇结算/奖励页点继续领取，次数耗尽/已完成则安全返回庭院。")
 

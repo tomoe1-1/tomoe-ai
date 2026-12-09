@@ -30,6 +30,9 @@ _GROUP_TITLE_FALLBACK: dict[str, str] = {
     "scheduler": "调度器",
     "restart_config": "重启设置",
     "racing_battle_conf": "竞速战斗设置",
+    "version_activity_config": "版本活动设置（命局无归）",
+    "card_realm_battle_conf": "牌中幻境战斗设置",
+    "prison_trial_battle_conf": "罪狱试炼战斗设置",
     "switch_soul": "执行任务前切换御魂",
     "switch_soul_config": "执行任务前切换御魂",
     "switch_soul_config_1": "换御魂（阵容一）",
@@ -104,6 +107,9 @@ _ARG_LABEL_FALLBACK: dict[str, str] = {
     "recheck_interval": "复查间隔",
     "run_days": "运行星期",
     "use_ocr": "启用 OCR 识别",
+    "play_modes": "玩法选择",
+    "card_realm_limit": "牌中幻境挑战次数",
+    "prison_trial_limit": "罪狱试炼挑战次数",
 }
 
 # Friendly Chinese labels for common English enum values in OAS
@@ -234,6 +240,7 @@ _HIGHLIGHT_ARG_KEYS: tuple[str, ...] = (
     "role",
     "scroll_number",
     "limit_count",
+    "play_modes",
 )
 
 

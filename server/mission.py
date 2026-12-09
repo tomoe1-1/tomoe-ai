@@ -892,7 +892,7 @@ def attach_routes(app, manager, rows, oas, path):
     def catalog():
         return {
             'tasks': service.catalog(),
-            'limits': '除限时活动、六道之门、寮活动监控外，其余43项常规任务均可多窗口并行保存并确认执行；缺数据任务自动采用OAS知识+大模型带教蒸馏。',
+            'limits': '支持 43 项常规任务与当期版本活动（命局无归）多窗口并行保存并确认执行；其余旧限时活动、六道之门、寮活动监控按策略排除。',
         }
 
     @app.get('/tomoe-ai/goals/{goal_id}/reconcile')
