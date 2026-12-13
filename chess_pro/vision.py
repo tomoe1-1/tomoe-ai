@@ -1673,7 +1673,13 @@ class ChessVision:
     # --- Master observation snapshot -----------------------------------------
 
     def observe(
-        self, rgb: np.ndarray, *, read_hp: bool = False, read_board: bool = False, read_bonds: bool = True
+        self,
+        rgb: np.ndarray,
+        *,
+        read_hp: bool = False,
+        read_board: bool = False,
+        read_bonds: bool = True,
+        read_econ: bool = True,
     ) -> ChessObservation:
         obs = ChessObservation()
         obs.specifics_open = self.is_specifics_open(rgb)
@@ -1732,11 +1738,12 @@ class ChessVision:
             return obs
         obs.screen = "in_game"
         obs.shop_open = self.is_shop_open(rgb)
-        obs.gold = self.read_gold(rgb)
-        obs.level = self.read_level(rgb)
-        obs.exp_cur, obs.exp_max = self.read_exp(rgb)
-        if obs.shop_open:
-            obs.free_refresh = self.read_free_refresh(rgb)
+        if read_econ:
+            obs.gold = self.read_gold(rgb)
+            obs.level = self.read_level(rgb)
+            obs.exp_cur, obs.exp_max = self.read_exp(rgb)
+            if obs.shop_open:
+                obs.free_refresh = self.read_free_refresh(rgb)
         if read_hp and not obs.shop_open:
             obs.own_hp, obs.alive_players, obs.own_rank_live = self.read_sidebar_hp(rgb)
             obs.streak = self.read_streak(rgb)

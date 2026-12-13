@@ -321,6 +321,147 @@ class TestRealmRaidZeroTicketGuard(unittest.TestCase):
         self.assertEqual(lab, "click:I_SOUL_RAID")
         self.assertEqual(src, "oas_modal_action")
 
+    def test_deterministic_entry_navigation_skips_llm(self):
+        adapter, _runner, _live = _make_adapter(
+            visible_rules={"I_MAIN_GOTO_EXPLORATION", "I_EXPLORATION_GOTO_REALM_RAID"},
+        )
+        lab1, _, src1 = adapter.predict_with_backoff(_DummyState(page="page_main"))
+        self.assertEqual(lab1, "click:I_MAIN_GOTO_EXPLORATION")
+        self.assertEqual(src1, "oas_modal_action")
+
+        lab2, _, src2 = adapter.predict_with_backoff(_DummyState(page="page_exploration"))
+        self.assertEqual(lab2, "click:I_EXPLORATION_GOTO_REALM_RAID")
+        self.assertEqual(src2, "oas_modal_action")
+
+    def test_exit_four_partition1_exits_four_times_then_fights_normally(self):
+        ocr = _FakeOcr([(10, 20, 30), (9, 21, 30)])
+        adapter, runner, live = _make_adapter(
+            visible_rules={"I_MEDAL_5", "I_UI_BACK_RED"},
+            o_number=ocr,
+        )
+        runner.config = types.SimpleNamespace(
+            realm_raid=types.SimpleNamespace(
+                raid_config=types.SimpleNamespace(
+                    number_attack=30,
+                    number_base=0,
+                    exit_four=True,
+                    order_attack="5 > 4 > 3 > 2 > 1 > 0",
+                    three_refresh=False,
+                    when_attack_fail="Refresh",
+                )
+            )
+        )
+        # Put I_MEDAL_5 inside C_PARTITION_1 (233, 147, 229, 120) -> top-left #1
+        runner.I_MEDAL_5 = types.SimpleNamespace(roi_front=(238, 205, 212, 53), name="RES_MEDAL_5")
+        runner.C_PARTITION_1 = types.SimpleNamespace(roi_front=(233, 147, 229, 120))
+        runner.C_PARTITION_2 = types.SimpleNamespace(roi_front=(566, 148, 237, 115))
+        live._resolve_rule = lambda name: getattr(runner, name, None)
+        live._battle_exit_confirm_visible = lambda: True
+        adapter.bind_live_runner(live)
+        # Exercise the REAL _handle_battle_phase (do not use _make_adapter's no-op stub)
+        del adapter._handle_battle_phase
+        adapter._generic_battle_entered = False
+        adapter._ab = types.SimpleNamespace(
+            in_active_fight=False,
+            current_fight_prepare_clicked=False,
+            current_fight_saw_combat=False,
+            current_fight_saw_win_or_reward=False,
+            current_fight_saw_defeat=False,
+            last_settlement_label=None,
+        )
+
+        # 1) Select partition #1 medal -> records _rr_pending_target_index == 1
+        lab, _, src = adapter.predict_with_backoff(_DummyState(page="page_realm_raid"))
+        self.assertEqual(lab, "click:I_MEDAL_5")
+        self.assertEqual(src, "oas_modal_action")
+        self.assertEqual(adapter._rr_pending_target_index, 1)
+
+        # 2) Click I_FIRE -> arms 4 quick-exits
+        cur_rules = {"I_FIRE", "I_MEDAL_5"}
+        adapter._rule_appears = lambda *names: any(n in cur_rules for n in names)
+        lab, _, _ = adapter.predict_with_backoff(_DummyState(page="page_realm_raid"))
+        self.assertEqual(lab, "click:I_FIRE")
+        self.assertEqual(adapter._rr_exit_four_remaining, 4)
+        self.assertTrue(adapter._rr_exit_four_active())
+        # Auto-cancel guard MUST stay suppressed while exit_four is active
+        self.assertFalse(live._battle_exit_confirm_visible())
+
+        # 3) Perform 4 quick exits + fire_again loops
+        for step_idx in range(4):
+            # In battle prepare: MUST click I_EXIT, NOT I_PREPARE_HIGHLIGHT
+            cur_rules = {"I_EXIT", "I_PREPARE_HIGHLIGHT"}
+            lab, _, src = adapter.predict_with_backoff(_DummyState(page="page_battle_prepare"))
+            self.assertEqual(lab, "click:I_EXIT")
+            self.assertEqual(src, "realm_raid_exit_four")
+
+            # Exit confirmation modal: MUST confirm, NOT cancel
+            cur_rules = {"I_EXIT_DIALOG_NEW", "I_EXIT_ENSURE_NEW"}
+            lab, _, src = adapter.predict_with_backoff(_DummyState(page="page_battle_prepare"))
+            self.assertEqual(lab, "click:I_EXIT_ENSURE_NEW")
+            self.assertEqual(src, "realm_raid_exit_four")
+
+            # Defeat screen with I_FIRE_AGAIN: MUST click I_FIRE_AGAIN (NOT SETTLEMENT_CONTINUE)
+            cur_rules = {"I_FALSE", "I_FIRE_AGAIN"}
+            lab, _, src = adapter.predict_with_backoff(_DummyState(page="page_battle_result"))
+            self.assertEqual(lab, "click:I_FIRE_AGAIN")
+            self.assertEqual(src, "realm_raid_exit_four")
+            self.assertEqual(adapter._rr_exit_four_remaining, 3 - step_idx)
+            self.assertTrue(adapter._rr_exit_four_reentry_pending)
+
+            # Simulate new "是否再次挑战?" modal overlaid on I_FIRE_AGAIN on exit #2
+            if step_idx == 1:
+                cur_rules = {"I_RAID_CONFIRM_Q", "I_RAID_CONFIRM_ENSURE", "I_FIRE_AGAIN"}
+                lab, _, src = adapter.predict_with_backoff(_DummyState(page=None))
+                self.assertEqual(lab, "click:I_RAID_CONFIRM_ENSURE")
+                self.assertEqual(src, "realm_raid_exit_four")
+                # Must not double-decrement remaining
+                self.assertEqual(adapter._rr_exit_four_remaining, 3 - step_idx)
+
+        # 4) 5th battle entry: exit_four completes -> falls through to click I_PREPARE_HIGHLIGHT!
+        self.assertEqual(adapter._rr_exit_four_remaining, 0)
+        self.assertTrue(adapter._rr_exit_four_reentry_pending)
+        cur_rules = {"I_EXIT", "I_PREPARE_HIGHLIGHT"}
+        runner.I_PREPARE_HIGHLIGHT = types.SimpleNamespace(name="GB_PREPARE_HIGHLIGHT", match=lambda *_a, **_k: True)
+        runner.appear = lambda r: r is runner.I_PREPARE_HIGHLIGHT
+        lab, _, src = adapter.predict_with_backoff(_DummyState(page="page_battle_prepare"))
+        self.assertEqual(lab, "click:I_PREPARE_HIGHLIGHT")
+        self.assertFalse(adapter._rr_exit_four_active())
+        self.assertEqual(adapter._rr_exit_four_done_count, 4)
+
+    def test_exit_four_skips_non_partition1_target(self):
+        ocr = _FakeOcr([(10, 20, 30)])
+        adapter, runner, live = _make_adapter(
+            visible_rules={"I_MEDAL_5"},
+            o_number=ocr,
+        )
+        runner.config = types.SimpleNamespace(
+            realm_raid=types.SimpleNamespace(
+                raid_config=types.SimpleNamespace(
+                    number_attack=30,
+                    number_base=0,
+                    exit_four=True,
+                    order_attack="5 > 4 > 3 > 2 > 1 > 0",
+                    three_refresh=False,
+                    when_attack_fail="Refresh",
+                )
+            )
+        )
+        # Put I_MEDAL_5 inside C_PARTITION_2 (566, 148, 237, 115) -> NOT top-left #1
+        runner.I_MEDAL_5 = types.SimpleNamespace(roi_front=(580, 205, 200, 50), name="RES_MEDAL_5")
+        runner.C_PARTITION_1 = types.SimpleNamespace(roi_front=(233, 147, 229, 120))
+        runner.C_PARTITION_2 = types.SimpleNamespace(roi_front=(566, 148, 237, 115))
+        live._resolve_rule = lambda name: getattr(runner, name, None)
+
+        lab1, _, _ = adapter.predict_with_backoff(_DummyState(page="page_realm_raid"))
+        self.assertEqual(lab1, "click:I_MEDAL_5")
+        self.assertEqual(adapter._rr_pending_target_index, 2)
+
+        adapter._rule_appears = lambda *names: "I_FIRE" in names
+        lab2, _, _ = adapter.predict_with_backoff(_DummyState(page="page_realm_raid"))
+        self.assertEqual(lab2, "click:I_FIRE")
+        self.assertEqual(adapter._rr_exit_four_remaining, 0)
+        self.assertFalse(adapter._rr_exit_four_active())
+
 
 if __name__ == "__main__":
     unittest.main()

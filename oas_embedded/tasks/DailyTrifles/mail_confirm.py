@@ -191,6 +191,24 @@ def showcase_close_roi(task, image):
     return None
 
 
+def wanhua_overlay_roi(image):
+    """Detect the 2026 万华牌 pack-opening overlay after claiming mail rewards."""
+    from tasks.DailyTrifles.courtyard_claim import _wanhua_popup
+    res = _wanhua_popup(image)
+    if res is None:
+        return None
+    kind, pos = res
+    if kind == 'wanhua_open' and pos is not None:
+        cx, cy = int(pos[0]), int(pos[1])
+        return ('wanhua_open', (max(0, cx - 24), max(0, cy - 11), 48, 22), 'MAIL_WANHUA_OPEN_CLOSE')
+    if kind == 'wanhua_result' and pos is not None:
+        cx, cy = int(pos[0]), int(pos[1])
+        return ('wanhua_result', (max(0, cx - 12), max(0, cy - 12), 24, 24), 'MAIL_WANHUA_RESULT_CLOSE')
+    if kind == 'wanhua_result_wait':
+        return ('wanhua_result_wait', None, None)
+    return None
+
+
 def _post_claim_overlay(task):
     """Identify an active post-claim mail overlay: (kind, roi, control_name) or None."""
     img = getattr(task.device, 'image', None)
@@ -204,6 +222,9 @@ def _post_claim_overlay(task):
         return ('illustration', ILLUSTRATION_SAFE_ROI, 'MAIL_ILLUSTRATION_DISMISS_ONCE')
     if task.appear(task.I_UI_REWARD, threshold=.6):
         return ('reward', tuple(task.C_UI_REWARD.roi_front), None)
+    wanhua = wanhua_overlay_roi(img)
+    if wanhua is not None:
+        return wanhua
     sc_roi = showcase_close_roi(task, img)
     if sc_roi is not None:
         return ('showcase', sc_roi, 'MAIL_SHOWCASE_CLOSE')
@@ -214,6 +235,7 @@ def _drained(task):
     img = getattr(task.device, 'image', None)
     return (illustration_state(img) == 'none'
             and enable_prompt_cancel_roi(img) is None
+            and wanhua_overlay_roi(img) is None
             and showcase_close_roi(task, img) is None
             and not confirmation_visible(task)
             and not task.appear(task.I_UI_REWARD, threshold=.6)
@@ -299,7 +321,7 @@ def confirm_mail_once(task):
         if confirmation_visible(task):
             return False
         ov = _post_claim_overlay(task)
-        reached = _drained(task) or (ov is not None and ov[0] != 'illustration_partial')
+        reached = _drained(task) or (ov is not None and ov[0] not in ('illustration_partial', 'wanhua_result_wait'))
         owned()
         return reached and device.image_frame_id == current_frame and device.image is current_image
 
@@ -315,15 +337,16 @@ def confirm_mail_once(task):
         if _drained(task):
             break
         ov = _post_claim_overlay(task)
-        if ov is None:
-            wait_until = min(transaction_deadline, monotonic() + device.performance.timeout(3))
+        if ov is None or ov[0] == 'wanhua_result_wait':
+            wait_sec = 5 if (ov is not None and ov[0] == 'wanhua_result_wait') else 3
+            wait_until = min(transaction_deadline, monotonic() + device.performance.timeout(wait_sec))
             while monotonic() < wait_until:
                 task.screenshot()
                 owned()
                 if _drained(task):
                     break
                 ov = _post_claim_overlay(task)
-                if ov is not None:
+                if ov is not None and ov[0] != 'wanhua_result_wait':
                     break
                 if isinstance(device.image, np.ndarray):
                     sleep(0.25)
@@ -332,6 +355,9 @@ def confirm_mail_once(task):
         ov_kind, ov_roi, ov_ctrl_name = ov
         if ov_kind == 'illustration_partial':
             raise TaskRecoveryFailed('Mail illustration identity is incomplete')
+        if ov_kind == 'wanhua_result_wait':
+            ov_roi = (1173, 52, 24, 24)
+            ov_ctrl_name = 'MAIL_WANHUA_RESULT_CLOSE'
 
         task.screenshot()
         owned()
@@ -342,7 +368,8 @@ def confirm_mail_once(task):
             if _drained(task):
                 break
             continue
-        ov_roi = cur_ov[1]
+        if cur_ov[1] is not None:
+            ov_roi = cur_ov[1]
         ox, oy, ow, oh = ov_roi
 
         def overlay_guard(point, _kind=ov_kind, _frame=src_frame, _image=src_image,
@@ -381,7 +408,7 @@ def confirm_mail_once(task):
                 reached = True
             else:
                 nxt = _post_claim_overlay(task)
-                if nxt is None or nxt[0] == 'illustration_partial':
+                if nxt is None or nxt[0] in ('illustration_partial', 'wanhua_result_wait'):
                     reached = False
                 elif nxt[0] != _prev_kind:
                     reached = True

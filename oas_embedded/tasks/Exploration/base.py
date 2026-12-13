@@ -31,9 +31,15 @@ from module.atom.animate import RuleAnimate
 from typing import Optional
 
 
-# 刷新怪/狗粮时允许的最大滑动次数。必须**小于** performance.click_limit(=4)，
+# 刷新怪时允许的最大滑动次数。必须**小于** performance.click_limit(=4)，
 # 否则第 4 次滑动就先被防连点拦死，"滑够了就退出" 的分支永远执行不到。
 EXPLORATION_SCROLL_LIMIT = 3
+
+# 自动填充候补式神的独立参数（与探索地图刷怪滑动计数完全解耦）
+SHIKIGAMI_FILL_TARGET = 40
+SHIKIGAMI_FILL_MAX_SWIPES = 24
+SHIKIGAMI_FILL_MAX_NO_PROGRESS_SWIPES = 12
+SHIKIGAMI_FILL_TIMEOUT_S = 45.0
 
 
 class BaseExploration(GameUi, GeneralBattle, GeneralRoom, GeneralInvite, ReplaceShikigami, SwitchSoul, ExplorationAssets):
@@ -177,60 +183,230 @@ class BaseExploration(GameUi, GeneralBattle, GeneralRoom, GeneralInvite, Replace
 
         return True
 
-    def fill_shikigami(self):
-        """填充式神(最后回到探索主界面)"""
-        # 候补出战数量识别
-        cu, res, total = self.O_E_ALTERNATE_NUMBER.ocr(self.device.image)
-        if cu >= 40:
-            logger.info("Alternate number is enough")
+    def _is_standby_team_selected(self) -> bool:
+        """检查「候补出战」区域上方紫色选中边框是否已激活（避免重复点击误下已有狗粮）。"""
+        image = getattr(self.device, 'image', None)
+        if image is None or getattr(image, 'shape', None) != (720, 1280, 3):
+            return False
+        # device.image 为 RGB 通道顺序；激活态紫色高亮边条特征：高 B、低 G、中高 R
+        strip = image[158:172, 550:1050]
+        r = strip[:, :, 0].astype(np.int16)
+        g = strip[:, :, 1].astype(np.int16)
+        b = strip[:, :, 2].astype(np.int16)
+        purple_ratio = float(((b > 150) & ((b - g) > 50) & ((r - g) > 20)).mean())
+        return purple_ratio >= 0.15
+
+    def _read_alternate_count(self) -> tuple[int, int]:
+        """读取候补出战数量 (cur, total)，遇到瞬时 OCR 漏读（total==0）自动补截重读一次。"""
+        cu, _, total = self.O_E_ALTERNATE_NUMBER.ocr(self.device.image)
+        if int(total or 0) <= 0:
+            time.sleep(0.25)
+            self.screenshot()
+            if self.appear(self.I_E_OPEN_SETTINGS):
+                cu, _, total = self.O_E_ALTERNATE_NUMBER.ocr(self.device.image)
+        return int(cu or 0), int(total or 0)
+
+    def _find_standby_badge_xs(self) -> list[int]:
+        """返回底部式神栏中所有「补」角标的左边缘 x 坐标列表。"""
+        image = getattr(self.device, 'image', None)
+        frame_id = getattr(self.device, 'image_frame_id', None)
+        if image is not None and callable(getattr(self.I_E_RATATE_EXSIT, 'match_all', None)):
+            try:
+                matches = self.I_E_RATATE_EXSIT.match_all(image=image, frame_id=frame_id)
+                if matches:
+                    return sorted(int(m[1]) for m in matches if len(m) >= 3)
+            except Exception:
+                pass
+        xs: list[int] = []
+        if self.appear(self.I_E_ROTATE_EXIST_RIGHT):
+            xs.append(int(self.I_E_ROTATE_EXIST_RIGHT.roi_front[0]))
+        elif self.appear(self.I_E_RATATE_EXSIT):
+            xs.append(int(self.I_E_RATATE_EXSIT.roi_front[0]))
+        return xs
+
+    def _pick_clean_rotate_slot(self, badge_xs: list[int], tried_slots: set[str]):
+        """挑选当前视野内未被标记「补」且本屏尚未试过的长按槽位；若全被占用则返回 None 触发左滑。"""
+        slots = [self.L_ROTATE_1, self.L_ROTATE_2, self.L_ROTATE_3, self.L_ROTATE_4]
+        if badge_xs:
+            max_bu_x = max(badge_xs)
+            # 单张卡宽约 125px、间距 ~10px；「补」在卡左缘，L_ROTATE 中心在卡右半区（+95px），
+            # 下一张干净卡的 L_ROTATE 中心在 max_bu_x + 228px 左右，+160px 为严格安全界。
+            for slot in slots:
+                rf = slot.roi_front
+                cx = float(rf[0]) + float(rf[2]) / 2.0
+                if cx >= max_bu_x + 160.0 and slot.name not in tried_slots:
+                    return slot
+            return None
+        # 视野内无「补」标记：先试 L_ROTATE_1（第 3 张），若遇到满级/不可上阵则再试右侧 L_ROTATE_4（第 6 张，等级更低）
+        for slot in (self.L_ROTATE_1, self.L_ROTATE_4):
+            if slot.name not in tried_slots:
+                return slot
+        return None
+
+    def _bottom_shiki_bar_crop(self):
+        image = getattr(self.device, 'image', None)
+        if image is None or getattr(image, 'shape', None) != (720, 1280, 3):
+            return None
+        return image[480:670, 150:1100].copy()
+
+    @staticmethod
+    def _bottom_shiki_bar_unchanged(prev_crop, cur_crop) -> bool:
+        if prev_crop is None or cur_crop is None or prev_crop.shape != cur_crop.shape:
+            return False
+        diff = np.abs(cur_crop.astype(np.int16) - prev_crop.astype(np.int16)).mean()
+        return bool(float(diff) < 3.0)
+
+    def fill_shikigami(self, raise_on_empty: bool = True):
+        """填充候补式神（最后回到探索主界面）。
+
+        修复要点：
+        1. 使用局部滑动计数器，彻底脱离探索地图刷怪的 `_exp_scroll_count` / `EXPLORATION_SCROLL_LIMIT(=3)`；
+        2. 识别全部「补」角标并直接长按右侧首个干净槽位，避免无意义小滑导致 10/50 提前中止；
+        3. 遇到满级/不可上阵式神时自动大滑跳过，并结合底栏像素差分判断是否到达列表末尾；
+        4. 每次滑动/长按前清理 `click_record`，避免长列表翻页触发防连点 60s 暂停与 ESC。
+        """
+        start_cur, _ = self._read_alternate_count()
+        self._last_fill_result = {
+            'before': start_cur,
+            'after': start_cur,
+            'added': 0,
+            'enough': start_cur >= SHIKIGAMI_FILL_TARGET,
+            'aborted': False,
+        }
+        if start_cur >= SHIKIGAMI_FILL_TARGET:
+            logger.info(f"Alternate number is enough: {start_cur}")
             self.goto_page(pages.page_exp_main)
-            return
+            return self._last_fill_result
+
         choose_rarity = self._config.exploration_config.choose_rarity
         rarity = ShikigamiClass.N if choose_rarity == ChooseRarity.N else ShikigamiClass.MATERIAL
-        self.click(self.C_CLICK_STANDBY_TEAM)  # 先点击候补出战区域
-        self.switch_shikigami_class(rarity)  # 切换式神类别
-        pre = -1
-        while True:
-            time.sleep(0.5)
+
+        # 仅在候补区未激活时点击候补区，避免重复点击误把已有候补式神点下来
+        for attempt in range(2):
+            if self._is_standby_team_selected():
+                break
+            if hasattr(self.device, 'click_record_clear'):
+                self.device.click_record_clear()
+            self.click(self.C_CLICK_STANDBY_TEAM)
+            time.sleep(0.25)
             self.screenshot()
             if not self.appear(self.I_E_OPEN_SETTINGS):
-                logger.warning('Opening settings failed')
-                return
-            cur, res, total = self.O_E_ALTERNATE_NUMBER.ocr(self.device.image)
-            if cur >= 40:
-                logger.info(f'Alternate number is enough, exit')
+                logger.warning('Opening settings failed after selecting standby team')
+                self._last_fill_result['aborted'] = True
+                return self._last_fill_result
+            img_cur = getattr(self.device, 'image', None)
+            if attempt == 0 and (img_cur is None or getattr(img_cur, 'shape', None) != (720, 1280, 3)):
                 break
-            # 连续向后滑动超过上限还能识别到候补狗粮(1. 滑动的不够× 2. 没新狗粮了)
-            if (self._exp_scroll_count() >= EXPLORATION_SCROLL_LIMIT
-                    or self.device.click_record.count(self.S_SWIPE_SHIKI_TO_LEFT_ONE.name) >= EXPLORATION_SCROLL_LIMIT):
-                if cur > 0: # 上了一部分狗粮, 先用着
-                    logger.warning(f'Alternate number is not enough, current: {cur}')
-                    break
-                # 滑动很多次了, 结果也没成功上狗粮, 要么滑的不够(基本不可能)要么没狗粮(大概率)
-                # TODO: 1. 增加选项狗粮不够时继续打 2. 去召唤界面换狗粮(这里还有问题是否去商店买厕纸)
-                raise GameStuckError(f"Alternate number is not enough")
-            # 识别到右侧候补狗粮, 则大幅度向右移动
-            if self.appear(self.I_E_ROTATE_EXIST_RIGHT):
-                self._exp_scroll_add(self.S_SWIPE_SHIKI_TO_LEFT.name)
-                self.swipe(self.S_SWIPE_SHIKI_TO_LEFT)
+
+        switched = self.switch_shikigami_class(
+            rarity,
+            keep_alive=lambda: self.appear(self.I_E_OPEN_SETTINGS),
+        )
+        if switched is False:
+            logger.warning('Switch shikigami class aborted in fill_shikigami')
+            self._last_fill_result['aborted'] = True
+            return self._last_fill_result
+
+        cur = start_cur
+        total_swipes = 0
+        no_progress_swipes = 0
+        unchanged_swipes = 0
+        tried_slots: set[str] = set()
+        deadline = time.monotonic() + SHIKIGAMI_FILL_TIMEOUT_S
+        need_refresh = True
+
+        while True:
+            if need_refresh:
+                time.sleep(0.35)
+                self.screenshot()
+            need_refresh = False
+            if not self.appear(self.I_E_OPEN_SETTINGS):
+                logger.warning('Opening settings failed')
+                self._last_fill_result['after'] = cur
+                self._last_fill_result['added'] = max(0, cur - start_cur)
+                self._last_fill_result['enough'] = cur >= SHIKIGAMI_FILL_TARGET
+                self._last_fill_result['aborted'] = True
+                return self._last_fill_result
+
+            cur, _ = self._read_alternate_count()
+            if cur >= SHIKIGAMI_FILL_TARGET:
+                logger.info(f'Alternate number is enough ({cur}), exit')
+                break
+
+            if time.monotonic() >= deadline:
+                logger.warning(f'fill_shikigami timeout, current: {cur}')
+                break
+
+            badge_xs = self._find_standby_badge_xs()
+            target_slot = self._pick_clean_rotate_slot(badge_xs, tried_slots)
+
+            if target_slot is not None:
+                before_click_cur = cur
+                if hasattr(self.device, 'click_record_clear'):
+                    self.device.click_record_clear()
+                self.click(target_slot)
+                time.sleep(0.45)
+                self.screenshot()
+                if not self.appear(self.I_E_OPEN_SETTINGS):
+                    logger.warning('Settings modal closed during long-click')
+                    self._last_fill_result['aborted'] = True
+                    return self._last_fill_result
+                new_cur, _ = self._read_alternate_count()
+                if new_cur > before_click_cur:
+                    cur = new_cur
+                    no_progress_swipes = 0
+                    unchanged_swipes = 0
+                    tried_slots.clear()
+                    if cur >= SHIKIGAMI_FILL_TARGET:
+                        logger.info(f'Alternate number is enough ({cur}), exit')
+                        break
+                    continue
+                # 长按未增加数量（例如命中满级式神/空位/锁卡），记录该槽位，后续尝试右侧槽位或大滑跳过
+                tried_slots.add(target_slot.name)
                 continue
-            # 识别到候补狗粮, 则滑动一部分
-            if self.appear(self.I_E_RATATE_EXSIT):
-                self._exp_scroll_add(self.S_SWIPE_SHIKI_TO_LEFT_ONE.name)
-                self.swipe(self.S_SWIPE_SHIKI_TO_LEFT_ONE)
-                continue
-            # 没识别到候补狗粮(没狗粮/已经全满级)导致不滑动了, 但是上狗粮后数量又没变
-            if pre == cur:
-                if cur > 0:  # 上了一部分狗粮, 先用着
-                    logger.warning(f'Alternate number is not enough, current: {cur}')
-                    break
-                # TODO: 同上一个todo
-                raise GameStuckError(f"Alternate number is not enough")
-            pre = cur
-            # 长按上狗粮
-            self.click(self.L_ROTATE_1)
-            self.device.click_record_clear()
+
+            # 当前视野无可点干净槽位 -> 向左大幅滑动展示下一批式神
+            if (
+                total_swipes >= SHIKIGAMI_FILL_MAX_SWIPES
+                or no_progress_swipes >= SHIKIGAMI_FILL_MAX_NO_PROGRESS_SWIPES
+                or unchanged_swipes >= 2
+            ):
+                logger.warning(
+                    f'Alternate number is not enough, current: {cur} '
+                    f'(swipes={total_swipes}, no_progress={no_progress_swipes}, unchanged={unchanged_swipes})'
+                )
+                break
+
+            prev_bar = self._bottom_shiki_bar_crop()
+            if hasattr(self.device, 'click_record_clear'):
+                self.device.click_record_clear()
+            self.swipe(self.S_SWIPE_SHIKI_TO_LEFT)
+            total_swipes += 1
+            no_progress_swipes += 1
+            tried_slots.clear()
+            time.sleep(0.45)
+            self.screenshot()
+            if not self.appear(self.I_E_OPEN_SETTINGS):
+                logger.warning('Settings modal closed during swipe')
+                self._last_fill_result['aborted'] = True
+                return self._last_fill_result
+            cur_bar = self._bottom_shiki_bar_crop()
+            if self._bottom_shiki_bar_unchanged(prev_bar, cur_bar):
+                unchanged_swipes += 1
+            else:
+                unchanged_swipes = 0
+
+        self._last_fill_result = {
+            'before': start_cur,
+            'after': cur,
+            'added': max(0, cur - start_cur),
+            'enough': cur >= SHIKIGAMI_FILL_TARGET,
+            'aborted': False,
+        }
+        if cur <= 0 and raise_on_empty:
+            raise GameStuckError("Alternate number is not enough")
         self.goto_page(pages.page_exp_main)
+        return self._last_fill_result
 
     # 找up按钮
     def search_up_fight(self, up_type: UpType = None) -> Optional[RuleImage | RuleGif]:
@@ -431,7 +607,7 @@ class BaseExploration(GameUi, GeneralBattle, GeneralRoom, GeneralInvite, Replace
                     self.click(self.C_CLICK_SETTINGS, interval=2)
                     return True
             case AutoRotate.no:  # 不是自动添加候补式神则关闭轮换
-                if self.appear_then_click(self.I_E_AUTO_ROTATE_ON, interval=0.8):
+                if self.appear_then_click(self.I_E_AUTO_ROTATE_ON, action=self.C_AUTO_ROTATE_TOGGLE, interval=0.8):
                     return True
         return False
 

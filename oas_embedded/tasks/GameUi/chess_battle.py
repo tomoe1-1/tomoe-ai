@@ -309,6 +309,15 @@ class ChessBattleNavigationMixin:
                 if self.appear(ChessAssets.I_SHARE):
                     exit_clicked = True
                     share_seen = True
+                    if time.monotonic() >= next_rank_safe_click_at:
+                        # 阶段二结算页（「第X名 — 点击空白处继续」，仅有右下角分享键而无返回大厅键）：安全点击空白处推进至积分榜
+                        logger.info(
+                            'Global Chess result flow: advance share rank banner with safe click'
+                        )
+                        self.click(GeneralBattleAssets.C_RANDOM_LEFT)
+                        safe_clicks += 1
+                        next_rank_safe_click_at = time.monotonic() + 1.5
+                    time.sleep(self.CHESS_EXIT_SCREENSHOT_INTERVAL)
                     continue
                 time.sleep(self.CHESS_EXIT_SCREENSHOT_INTERVAL)
                 continue
@@ -317,6 +326,16 @@ class ChessBattleNavigationMixin:
                 share_seen = True
 
             if not share_seen:
+                time.sleep(self.CHESS_EXIT_SCREENSHOT_INTERVAL)
+                continue
+
+            if self.appear(ChessAssets.I_SHARE) and time.monotonic() >= next_rank_safe_click_at:
+                logger.info(
+                    'Global Chess result flow: share rank banner still visible; safe click to advance'
+                )
+                self.click(GeneralBattleAssets.C_RANDOM_LEFT)
+                safe_clicks += 1
+                next_rank_safe_click_at = time.monotonic() + 1.5
                 time.sleep(self.CHESS_EXIT_SCREENSHOT_INTERVAL)
                 continue
 

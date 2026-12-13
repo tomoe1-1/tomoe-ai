@@ -100,6 +100,19 @@ def _auto_enter_courtyard_if_login(inst, args, stop_event, sink, *, game_launche
         cur_key = getattr(cur_page, 'key', None) or getattr(cur_page, 'name', None)
         if cur_key and cur_key not in ('page_login', 'page_unknown'):
             return
+        # When the game was NOT freshly launched, also check rule-based in-game pages
+        # (e.g. page_guild_realm_growth / page_guild_realm / page_wanted where get_current_page()
+        # returns None) so we never mistake an in-game subpage for the login screen (dbe26904 / 5c059e07).
+        if not game_launched:
+            latch_fn = getattr(inst, '_rule_page_latch', None)
+            if callable(latch_fn):
+                latched = latch_fn()
+                if latched and latched not in ('page_login', 'page_unknown'):
+                    return
+            for back_attr in ('I_UI_BACK_RED', 'I_UI_BACK_BLUE', 'I_UI_BACK_YELLOW'):
+                b_rule = getattr(task, back_attr, None)
+                if b_rule is not None and callable(getattr(task, 'appear', None)) and task.appear(b_rule):
+                    return
     except Exception:
         if not game_launched:
             return
@@ -556,7 +569,6 @@ def _resolve_version_activity_action_budget(inst, args, req_budget: int) -> int:
     return max(int(req_budget), needed)
 
 
-
 def main():
     ap=argparse.ArgumentParser()
     ap.add_argument('--task',required=True);ap.add_argument('--config',required=True)
@@ -654,7 +666,7 @@ def main():
                         sys.modules.pop('server', None)
                     from server.teacher_student import HybridTeacherPolicy
                     _LONG_BUDGET_TASKS = {
-                        'Secret', 'WantedQuests', 'Duel', 'RyouToppa', 'HeroTest',
+                        'Secret', 'WantedQuests', 'Duel', 'RyouToppa', 'RealmRaid', 'HeroTest',
                         'DraftDuel', 'OtherWorldTwilight', 'TrueOrochi', 'Nian',
                         'Exploration', 'DemonEncounter', 'Hunt', 'VersionActivity',
                     }
@@ -707,7 +719,7 @@ def main():
                                 elif args.task == 'RyouToppa' and req_budget >= 15:
                                     r_kw = dict(r_kw, max_actions=max(req_budget, 80))
                                 elif args.task == 'RealmRaid' and req_budget >= 15:
-                                    r_kw = dict(r_kw, max_actions=max(req_budget, 180))
+                                    r_kw = dict(r_kw, max_actions=max(req_budget, 260))
                                 elif args.task == 'HeroTest' and req_budget >= 15:
                                     r_kw = dict(r_kw, max_actions=max(req_budget, 120))
                                 elif args.task == 'DraftDuel' and req_budget >= 15:
@@ -716,6 +728,10 @@ def main():
                                     r_kw = dict(r_kw, max_actions=max(req_budget, 45))
                                 elif args.task == 'DemonEncounter' and req_budget >= 15:
                                     r_kw = dict(r_kw, max_actions=max(req_budget, 45))
+                                elif args.task == 'KekkaiUtilize' and req_budget >= 15:
+                                    r_kw = dict(r_kw, max_actions=max(req_budget, 48))
+                                elif args.task == 'KekkaiActivation' and req_budget >= 15:
+                                    r_kw = dict(r_kw, max_actions=max(req_budget, 36))
                                 elif args.task == 'Hunt' and req_budget >= 15:
                                     r_kw = dict(r_kw, max_actions=max(req_budget, 35))
                                 elif args.task == 'Secret' and req_budget >= 15:

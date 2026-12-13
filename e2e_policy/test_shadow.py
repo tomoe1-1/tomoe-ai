@@ -9,7 +9,12 @@ import numpy as np
 
 from e2e_policy import MODEL_ROOT, TRAJECTORY_ROOT
 from e2e_policy.recorder import TrajectoryRecorder
-from e2e_policy.shadow import ShadowEvaluator, aggregate_shadow, resolve_shadow_checkpoint
+from e2e_policy.shadow import (
+    ShadowEvaluator,
+    aggregate_shadow,
+    aggregate_shadow_for_gate,
+    resolve_shadow_checkpoint,
+)
 
 
 def _real_frame() -> np.ndarray:
@@ -96,6 +101,128 @@ class ShadowEvaluatorTests(unittest.TestCase):
         self.assertEqual(ev._step_idx, 2)
         self.assertEqual(ev._same_streak, 1)
         self.assertIn("error", ev.summary())
+
+
+class ShadowGateAggregationTests(unittest.TestCase):
+    @staticmethod
+    def _write_steps(root: Path, task: str, run_id: str, rows: list[dict]) -> None:
+        ep_dir = root / task / run_id
+        ep_dir.mkdir(parents=True, exist_ok=True)
+        (ep_dir / "steps.jsonl").write_text(
+            "\n".join(json.dumps(r) for r in rows) + "\n",
+            encoding="utf-8",
+        )
+
+    @staticmethod
+    def _step_row(task: str, ts: float, model: str, ckpt_id: str, hit: bool) -> dict:
+        return {
+            "task": task,
+            "ts": ts,
+            "kind": "click",
+            "changed": True,
+            "shadow_model": model,
+            "shadow_ckpt_id": ckpt_id,
+            "shadow_kind": "click",
+            "shadow_kind_match": True,
+            "shadow_conf": 0.9,
+            "shadow_err_px": 15.0 if hit else 180.0,
+            "shadow_hit60": hit,
+        }
+
+    def test_gate_prefers_current_ckpt_ignores_stale_72h_drag(self):
+        import time
+
+        now = time.time()
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            # 48h ago weak old ckpt: 40 steps @ 25% hit
+            old_rows = [self._step_row("KekkaiUtilize", now - 48 * 3600, "KekkaiUtilize", "old11111", i < 10) for i in range(40)]
+            # 1h ago current ckpt: 12 steps @ 100% hit (meets min_shadow_steps=10)
+            new_rows = [self._step_row("KekkaiUtilize", now - 3600, "KekkaiUtilize", "new22222", True) for _ in range(12)]
+            self._write_steps(root, "KekkaiUtilize", "ep_old", old_rows)
+            self._write_steps(root, "KekkaiUtilize", "ep_new", new_rows)
+
+            agg = aggregate_shadow_for_gate(
+                root=root,
+                ckpt_id_by_model={"KekkaiUtilize": "new22222"},
+                min_shadow_steps=10,
+            )
+            ku = agg["tasks"]["KekkaiUtilize"]
+            self.assertEqual(ku["shadow_scope"], "current_ckpt")
+            self.assertEqual(ku["spatial_steps"], 12)
+            self.assertEqual(ku["changed_true_hit60"], 1.0)
+
+    def test_gate_falls_back_to_24h_when_new_ckpt_has_few_steps(self):
+        import time
+
+        now = time.time()
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            # 50h ago very bad ckpt (should be excluded by 24h fallback)
+            stale_rows = [self._step_row("WantedQuests", now - 50 * 3600, "WantedQuests", "stale000", False) for _ in range(30)]
+            # 4h ago prior ckpt within 24h: 10 steps @ 90%
+            prev24_rows = [self._step_row("WantedQuests", now - 4 * 3600, "WantedQuests", "prev1111", i < 9) for i in range(10)]
+            # 10m ago brand-new ckpt: only 3 steps @ 100%
+            cur_rows = [self._step_row("WantedQuests", now - 600, "WantedQuests", "curr2222", True) for _ in range(3)]
+            self._write_steps(root, "WantedQuests", "ep_stale", stale_rows)
+            self._write_steps(root, "WantedQuests", "ep_prev24", prev24_rows)
+            self._write_steps(root, "WantedQuests", "ep_curr", cur_rows)
+
+            agg = aggregate_shadow_for_gate(
+                root=root,
+                ckpt_id_by_model={"WantedQuests": "curr2222"},
+                min_shadow_steps=10,
+                regression_guard_steps=5,
+            )
+            wq = agg["tasks"]["WantedQuests"]
+            self.assertEqual(wq["shadow_scope"], "recent_24h")
+            self.assertEqual(wq["spatial_steps"], 13)
+            self.assertGreaterEqual(wq["changed_true_hit60"], 0.9)
+            self.assertEqual(wq["current_ckpt_spatial_steps"], 3)
+
+    def test_gate_regression_guard_blocks_degraded_new_ckpt(self):
+        import time
+
+        now = time.time()
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            # 5h ago older ckpt: 20 steps @ 95%
+            prev24 = [self._step_row("RyouToppa", now - 5 * 3600, "RyouToppa", "good1111", i < 19) for i in range(20)]
+            # 20m ago degraded new ckpt: 6 steps @ 50% (>= regression_guard_steps=5, < min_shadow_steps=15)
+            bad_cur = [self._step_row("RyouToppa", now - 1200, "RyouToppa", "bad22222", i < 3) for i in range(6)]
+            self._write_steps(root, "RyouToppa", "ep_prev", prev24)
+            self._write_steps(root, "RyouToppa", "ep_bad", bad_cur)
+
+            agg = aggregate_shadow_for_gate(
+                root=root,
+                ckpt_id_by_model={"RyouToppa": "bad22222"},
+                min_shadow_steps=15,
+                regression_guard_steps=5,
+            )
+            rt = agg["tasks"]["RyouToppa"]
+            self.assertEqual(rt["shadow_scope"], "current_ckpt_guard")
+            self.assertEqual(rt["spatial_steps"], 6)
+            self.assertAlmostEqual(rt["changed_true_hit60"], 0.5, places=3)
+
+    def test_gate_multi_isolated_from_specialist_steps(self):
+        import time
+
+        now = time.time()
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            spec_rows = [self._step_row("RyouToppa", now - 1800, "RyouToppa", "spec1111", True) for _ in range(20)]
+            multi_rows = [self._step_row("Pets", now - 1800, "multi", "mult2222", i < 6) for i in range(12)]
+            self._write_steps(root, "RyouToppa", "ep_spec", spec_rows)
+            self._write_steps(root, "Pets", "ep_multi", multi_rows)
+
+            agg = aggregate_shadow_for_gate(
+                root=root,
+                ckpt_id_by_model={"RyouToppa": "spec1111", "multi": "mult2222"},
+                min_shadow_steps=10,
+            )
+            self.assertEqual(agg["multi"]["shadow_scope"], "current_ckpt")
+            self.assertEqual(agg["multi"]["spatial_steps"], 12)
+            self.assertAlmostEqual(agg["multi"]["changed_true_hit60"], 0.5, places=3)
 
 
 if __name__ == "__main__":

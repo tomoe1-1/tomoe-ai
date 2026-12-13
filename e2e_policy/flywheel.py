@@ -379,10 +379,16 @@ class E2EFlywheel:
         shared_frame_cache: dict = {}
         all_episodes = discover_episodes([self.trajectory_root], tasks=None, include_unchanged=True)
         try:
-            from .shadow import aggregate_shadow
-            shadow_agg = aggregate_shadow(root=self.trajectory_root, since_hours=72.0)
+            from .shadow import aggregate_shadow_for_gate
+            shadow_agg = aggregate_shadow_for_gate(
+                root=self.trajectory_root,
+                registry_path=self.registry_path,
+                ckpt_since_hours=72.0,
+                fallback_since_hours=24.0,
+                min_shadow_steps=60,
+            )
         except Exception:
-            shadow_agg = {"tasks": {}, "overall": {}}
+            shadow_agg = {"tasks": {}, "multi": {}, "overall": {}}
 
         results: dict[str, dict] = {}
         try:
@@ -429,7 +435,7 @@ class E2EFlywheel:
                 sh_metrics = (
                     (shadow_agg.get("tasks") or {}).get(m_key)
                     if m_key != "multi"
-                    else shadow_agg.get("overall")
+                    else (shadow_agg.get("multi") or shadow_agg.get("overall"))
                 )
                 rep = train_e2e_policy(
                     tasks=t_list,
@@ -504,6 +510,13 @@ class E2EFlywheel:
                         "warm_started": bool(v.get("warm_started", False)),
                         "promoted": bool(v.get("promoted")),
                         "gate_reasons": v.get("gate_reasons") or [],
+                        "shadow_scope": (v.get("shadow_metrics") or {}).get("shadow_scope"),
+                        "shadow_steps": (v.get("shadow_metrics") or {}).get("spatial_steps"),
+                        "shadow_hit60": (
+                            (v.get("shadow_metrics") or {}).get("changed_true_hit60")
+                            if (v.get("shadow_metrics") or {}).get("changed_true_hit60") is not None
+                            else (v.get("shadow_metrics") or {}).get("hit60")
+                        ),
                     }
                     for k, v in results.items()
                 },

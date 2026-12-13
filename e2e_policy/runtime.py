@@ -60,12 +60,31 @@ def resolve_e2e_checkpoint(
         else:
             forced = task in {x.strip() for x in raw_env.split(",") if x.strip()}
 
+    # Check live demotion sidecar before promoted_by_task (fail-closed even while an
+    # in-flight flywheel cycle runs with an older gate in memory).
+    demoted_path = registry_path.with_name("demoted_tasks.json")
+    demoted_entry = None
+    if not forced and demoted_path.is_file():
+        try:
+            demoted_map = json.loads(demoted_path.read_text(encoding="utf-8"))
+            if isinstance(demoted_map, dict) and isinstance(demoted_map.get(task), dict):
+                demoted_entry = demoted_map[task]
+        except Exception:
+            demoted_entry = None
+
     # Check registry promoted entry first
     if registry_path.is_file():
         try:
             reg = json.loads(registry_path.read_text(encoding="utf-8"))
             p_str = (reg.get("promoted_by_task") or {}).get(task)
             if p_str and Path(p_str).is_file():
+                if demoted_entry is not None:
+                    if demoted_entry.get("block_all"):
+                        return None, "demoted_live_failure"
+                    cur_ckpt_id = str(((reg.get("models") or {}).get(task) or {}).get("ckpt_id") or "")
+                    blocked_ids = set(demoted_entry.get("ckpt_ids") or ())
+                    if cur_ckpt_id and cur_ckpt_id in blocked_ids:
+                        return None, "demoted_ckpt"
                 return Path(p_str), "promoted_registry"
         except Exception:
             pass
@@ -117,6 +136,8 @@ class E2EPolicyRuntime:
         self.safety = SafetyGuard(
             min_conf=min_conf,
             min_spatial_conf=min_spatial_conf,
+            min_done_conf=(max(min_conf, 0.85) if min_conf > 0 else 0.0),
+            min_actions_before_done=(4 if min_conf > 0 else 0),
             forbidden_rects=forbidden_rects,
         )
         self.reset()
@@ -146,6 +167,8 @@ class E2EPolicyRuntime:
     def observe_outcome(self, changed: Optional[bool]) -> None:
         if self._last_action is not None:
             self.safety.observe_outcome(self._last_action, changed)
+        elif changed is True:
+            self.safety.clear_unchanged_streak()
         self._apply_last_outcome(changed)
 
     def observe_external_action(
@@ -170,6 +193,7 @@ class E2EPolicyRuntime:
         self._prev_y2 = float(y1 if y2 is None else y2)
         self._last_action = None
         self._outcome_observed = False
+        self.safety.observe_external_step(changed=changed)
 
     def rollback_last_step(self) -> None:
         """Undo committed hidden/prev-action state if physical execution failed or was rejected."""

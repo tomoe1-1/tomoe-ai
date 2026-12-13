@@ -1,6 +1,7 @@
 # This Python file uses the following encoding: utf-8
 # @author runhey
 # github https://github.com/runhey
+from module.atom.click import RuleClick
 from module.atom.ocr import RuleOcr
 from module.atom.image import RuleImage
 from module.base.timer import Timer
@@ -22,13 +23,40 @@ class ReplaceShikigami(BaseTask, ReplaceShikigamiAssets):
             self.screenshot()
         return self.appear(self.I_RS_RECORDS_SHIKI, interval=0.5)
 
-    def switch_shikigami_class(self, shikigami_class: ShikigamiClass = ShikigamiClass.N):
+    def _click_centered_rule(self, target) -> bool:
+        """Click the inner center 50% of a matched RuleImage/RuleClick to avoid edge misses."""
+        rf = getattr(target, 'roi_front', None)
+        if rf is not None and len(rf) >= 4:
+            x, y, w, h = int(rf[0]), int(rf[1]), int(rf[2]), int(rf[3])
+            inset_x = min(max(0, w // 4), max(0, (w - 8) // 2))
+            inset_y = min(max(0, h // 4), max(0, (h - 8) // 2))
+            box = (x + inset_x, y + inset_y, max(1, w - 2 * inset_x), max(1, h - 2 * inset_y))
+            centered = RuleClick(roi_front=box, roi_back=box, name=getattr(target, 'name', 'rs_centered_click'))
+            return bool(self.click(centered))
+        return bool(self.click(target))
+
+    def _find_current_shikigami_class_button(self, match_selected: dict):
+        """Find whichever rarity filter icon is currently shown in the bottom-left corner."""
+        if self.appear(self.I_RS_ALL_SELECTED):
+            return self.I_RS_ALL_SELECTED
+        for rule in match_selected.values():
+            if self.appear(rule):
+                return rule
+        return None
+
+    def switch_shikigami_class(
+        self,
+        shikigami_class: ShikigamiClass = ShikigamiClass.N,
+        timeout: float = 25.0,
+        keep_alive=None,
+    ) -> bool:
         """
-        要求在式神育成的界面
-        切换分类
-        :param shikigami_class:
-        :param shikigami_order:
-        :return:
+        要求在式神育成 / 探索自动轮换阵容界面
+        切换分类（支持从任意当前分类切换到目标分类，带超时与防连点清理）
+        :param shikigami_class: 目标式神稀有度/素材分类
+        :param timeout: 最长等待秒数
+        :param keep_alive: 可选回调，返回 False 时说明宿主弹窗已关闭，提前中止
+        :return: 是否切换成功
         """
         match_selected = {ShikigamiClass.MATERIAL: self.I_RS_MATERIAL_SELECTED,
                           ShikigamiClass.N: self.I_RS_N_SELECTED,
@@ -46,18 +74,41 @@ class ReplaceShikigami(BaseTask, ReplaceShikigamiAssets):
                        ShikigamiClass.UR: self.I_RS_UR}
         check_selected = match_selected[shikigami_class]
         check_click = match_click[shikigami_class]
+        perf = getattr(self.device, 'performance', None)
+        budget = perf.timeout(timeout) if perf is not None and callable(getattr(perf, 'timeout', None)) else timeout
+        timeout_timer = Timer(budget).start()
+        open_wheel_timer = Timer(1.8)  # 首次直接达到，避免空等
         # 选择式神的种类
-        while 1:
+        while True:
             self.screenshot()
-            if self.appear(check_selected, interval=1):
-                break
-            if self.appear(check_click, interval=3):
-                if self.wait_until_pos_stable(check_click, stable_time=0.8, timeout=2.5):
-                    self.click(check_click)
+            if self.appear(check_selected):
+                logger.info('Select shikigami class: %s' % shikigami_class)
+                return True
+            if keep_alive is not None and not keep_alive():
+                logger.warning('Switch shikigami class aborted: host screen disappeared')
+                return False
+            if timeout_timer.reached():
+                raise GameStuckError(f'Switch shikigami class {shikigami_class} timeout')
+            # 轮盘已展开时，直接稳定后点击目标分类中心（不设长 interval，避免落回重点左下角把轮盘关掉）
+            if self.appear(check_click):
+                if self.wait_until_pos_stable(check_click, stable_time=0.4, timeout=2.0):
+                    if hasattr(self.device, 'click_record_clear'):
+                        self.device.click_record_clear()
+                    self._click_centered_rule(check_click)
+                    open_wheel_timer.reset()
+                    time.sleep(0.35)
                 continue
-            if self.appear_then_click(self.I_RS_ALL_SELECTED, interval=5):
-                continue
-        logger.info('Select shikigami class: %s' % shikigami_class)
+            # 轮盘未展开时，点击左下角当前任意分类图标展开轮盘（不限于“全部”）
+            if open_wheel_timer.reached():
+                cur_btn = self._find_current_shikigami_class_button(match_selected)
+                if cur_btn is not None:
+                    if hasattr(self.device, 'click_record_clear'):
+                        self.device.click_record_clear()
+                    self._click_centered_rule(cur_btn)
+                    open_wheel_timer.reset()
+                    time.sleep(0.4)
+                    continue
+            time.sleep(0.2)
 
     def unset_shikigami_max_lv(self):
         """

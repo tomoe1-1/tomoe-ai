@@ -91,6 +91,7 @@ def _update_registry(
     *,
     ckpt_id: str = "",
     promoted_checkpoint_path: Optional[Path] = None,
+    shadow_metrics: Optional[dict] = None,
 ) -> dict:
     registry_path.parent.mkdir(parents=True, exist_ok=True)
     if registry_path.is_file():
@@ -102,7 +103,7 @@ def _update_registry(
         reg = {}
 
     models_map = reg.setdefault("models", {})
-    models_map[model_key] = {
+    entry = {
         "checkpoint": str(checkpoint_path),
         "ckpt_id": ckpt_id,
         "tasks": tasks_covered,
@@ -112,6 +113,9 @@ def _update_registry(
         "benchmark": bench,
         "updated_at": time.strftime("%Y-%m-%dT%H:%M:%S"),
     }
+    if isinstance(shadow_metrics, dict) and shadow_metrics:
+        entry["shadow_metrics"] = shadow_metrics
+    models_map[model_key] = entry
 
     promoted_by_task = reg.setdefault("promoted_by_task", {})
     prom_path = str(promoted_checkpoint_path or checkpoint_path)
@@ -421,6 +425,7 @@ def train_e2e_policy(
         "gate_reasons": gate_reasons,
         "best_val": best_val,
         "prev_val_on_same_split": prev_val_on_same_split,
+        "shadow_metrics": shadow_metrics,
         "benchmark": bench,
         "elapsed_s": round(time.perf_counter() - t_start, 2),
         "history_tail": history[-5:],
@@ -437,6 +442,7 @@ def train_e2e_policy(
         bench,
         ckpt_id=ckpt_id,
         promoted_checkpoint_path=promoted_path,
+        shadow_metrics=shadow_metrics,
     )
     return report
 

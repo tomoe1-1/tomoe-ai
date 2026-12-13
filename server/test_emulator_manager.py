@@ -458,6 +458,36 @@ class TestEmulatorManager(unittest.TestCase):
         self.assertEqual(devs, [("127.0.0.1:16384", "device")])
         self.assertEqual(set(disconnected), {"127.0.0.1:5555", "127.0.0.1:7555"})
 
+    def test_adb_offline_disconnects_before_reconnect_and_never_reports_not_installed(self) -> None:
+        calls: list[list[str]] = []
+        state = {"dev": "offline"}
+
+        def fake_runner(cmd: list[str], *, timeout: float = 15.0) -> subprocess.CompletedProcess:
+            calls.append(list(cmd))
+            if cmd[1] == "devices":
+                return _cp(f"List of devices attached\n127.0.0.1:16448\t{state['dev']}\n")
+            if cmd[1] == "disconnect":
+                state["dev"] = "gone"
+                return _cp("disconnected 127.0.0.1:16448")
+            if cmd[1] == "connect":
+                if state["dev"] == "gone":
+                    state["dev"] = "device"
+                    return _cp("connected to 127.0.0.1:16448")
+                return _cp("failed to connect", rc=1)
+            if cmd[1] == "-s" and cmd[3] == "shell":
+                return _cp("", stderr="adb.exe: device offline", rc=1)
+            return _cp("")
+
+        # 1) Offline serial triggers disconnect -> connect recovery
+        ok = em.adb_connect("127.0.0.1:16448", adb_path="adb.exe", runner=fake_runner)
+        self.assertTrue(ok)
+        self.assertIn(["adb.exe", "disconnect", "127.0.0.1:16448"], calls)
+
+        # 2) When pm list packages fails with device offline, inspect_game_state returns adb_offline (NOT not_installed!)
+        g = em.inspect_game_state("127.0.0.1:16448", adb_path="adb.exe", runner=fake_runner)
+        self.assertEqual(g["game_state"], "adb_offline")
+        self.assertIn("device offline", g.get("adb_shell_error", ""))
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

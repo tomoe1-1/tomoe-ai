@@ -586,6 +586,12 @@ def adb_connect(
     if not adb or not serial:
         return False
     if re.fullmatch(r"127\.0\.0\.1:\d+", serial):
+        cur_state = adb_devices(adb, runner=runner).get(serial)
+        if cur_state == "offline":
+            try:
+                runner([adb, "disconnect", serial], timeout=6.0)
+            except Exception:
+                pass
         try:
             runner([adb, "connect", serial], timeout=8.0)
         except Exception:
@@ -625,12 +631,12 @@ def choose_onmyoji_package(packages: list[str], preferred: Optional[str] = None)
     return cleaned[0]
 
 
-def detect_onmyoji_packages(
+def _detect_onmyoji_packages_checked(
     serial: str,
     adb_path: Optional[str] = None,
     *,
     runner: Callable[..., subprocess.CompletedProcess] = _run_hidden,
-) -> list[str]:
+) -> tuple[list[str], bool, str]:
     rc, text = adb_shell(serial, "pm", "list", "packages", "onmyoji", adb_path=adb_path, timeout=8.0, runner=runner)
     pkgs: list[str] = []
     if rc == 0:
@@ -640,16 +646,29 @@ def detect_onmyoji_packages(
                 pkg = line.split("package:", 1)[1].strip()
                 if pkg and pkg not in pkgs:
                     pkgs.append(pkg)
-    if not pkgs:
-        rc2, text2 = adb_shell(serial, "pm", "list", "packages", adb_path=adb_path, timeout=10.0, runner=runner)
-        if rc2 == 0:
-            for line in text2.splitlines():
-                line = line.strip()
-                if line.startswith("package:"):
-                    pkg = line.split("package:", 1)[1].strip()
-                    low = pkg.lower()
-                    if ("onmyoji" in low or pkg == "com.tencent.tmgp.yys.zqb") and pkg not in pkgs:
-                        pkgs.append(pkg)
+    if pkgs:
+        return pkgs, True, ""
+    rc2, text2 = adb_shell(serial, "pm", "list", "packages", adb_path=adb_path, timeout=10.0, runner=runner)
+    if rc2 == 0:
+        for line in text2.splitlines():
+            line = line.strip()
+            if line.startswith("package:"):
+                pkg = line.split("package:", 1)[1].strip()
+                low = pkg.lower()
+                if ("onmyoji" in low or pkg == "com.tencent.tmgp.yys.zqb") and pkg not in pkgs:
+                    pkgs.append(pkg)
+    shell_ok = (rc == 0) or (rc2 == 0)
+    err = "" if shell_ok else (text2 or text or f"adb_shell_rc={rc2}")
+    return pkgs, shell_ok, err
+
+
+def detect_onmyoji_packages(
+    serial: str,
+    adb_path: Optional[str] = None,
+    *,
+    runner: Callable[..., subprocess.CompletedProcess] = _run_hidden,
+) -> list[str]:
+    pkgs, _, _ = _detect_onmyoji_packages_checked(serial, adb_path=adb_path, runner=runner)
     return pkgs
 
 
@@ -670,9 +689,19 @@ def inspect_game_state(
     adb_path: Optional[str] = None,
     runner: Callable[..., subprocess.CompletedProcess] = _run_hidden,
 ) -> dict[str, Any]:
-    pkgs = detect_onmyoji_packages(serial, adb_path=adb_path, runner=runner)
+    pkgs, shell_ok, shell_err = _detect_onmyoji_packages_checked(serial, adb_path=adb_path, runner=runner)
     pkg = choose_onmyoji_package(pkgs, preferred=preferred_package)
     if not pkg:
+        if not shell_ok:
+            return {
+                "game_package": None,
+                "installed_onmyoji_packages": [],
+                "game_alive": False,
+                "game_foreground": False,
+                "game_pids": [],
+                "game_state": "adb_offline",
+                "adb_shell_error": shell_err,
+            }
         return {
             "game_package": None,
             "installed_onmyoji_packages": [],
@@ -1502,6 +1531,25 @@ def _ensure_single_instance(
 
         pkg = game.get("game_package")
         if not pkg:
+            if game.get("game_state") == "adb_offline":
+                shell_err = str(game.get("adb_shell_error") or "device offline").strip()
+                return {
+                    "ok": False,
+                    "profile": profile,
+                    "name": name,
+                    "provider": provider,
+                    "vm_index": vm_index,
+                    "serial": serial,
+                    "emulator_running": True,
+                    "android_ready": False,
+                    "adb_online": False,
+                    "emulator_launched": emulator_launched,
+                    "game_launched": False,
+                    "already_ready": False,
+                    "elapsed_s": round(time.monotonic() - t0, 2),
+                    "error": f"adb_offline: 模拟器 {name}({serial}) ADB 已离线或无响应（{shell_err}），请重启模拟器",
+                    **game,
+                }
             return {
                 "ok": False,
                 "profile": profile,

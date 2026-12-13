@@ -249,6 +249,150 @@ class ShadowEvaluator:
         return out
 
 
+def _empty_shadow_bucket() -> dict:
+    return {
+        "steps": 0,
+        "kind_match": 0,
+        "spatial": 0,
+        "hit60": 0,
+        "hc_spatial": 0,
+        "hc_hit60": 0,
+        "chg_spatial": 0,
+        "chg_hit60": 0,
+        "errs": [],
+        "latest_ckpt_id": "",
+        "latest_ts": 0.0,
+    }
+
+
+def _record_shadow_step(bucket: dict, rec: dict, ts: float) -> None:
+    bucket["steps"] += 1
+    bucket["kind_match"] += int(bool(rec.get("shadow_kind_match")))
+    cid = str(rec.get("shadow_ckpt_id") or "")
+    if cid and ts >= bucket["latest_ts"]:
+        bucket["latest_ts"] = ts
+        bucket["latest_ckpt_id"] = cid
+    if "shadow_err_px" in rec:
+        hit = int(bool(rec.get("shadow_hit60")))
+        bucket["spatial"] += 1
+        bucket["hit60"] += hit
+        if float(rec.get("shadow_conf") or 0.0) >= SHADOW_HIGH_CONF:
+            bucket["hc_spatial"] += 1
+            bucket["hc_hit60"] += hit
+        if rec.get("changed") is True:
+            bucket["chg_spatial"] += 1
+            bucket["chg_hit60"] += hit
+        bucket["errs"].append(float(rec["shadow_err_px"]))
+
+
+def _finalize_shadow_bucket(d: dict) -> dict:
+    errs = sorted(d["errs"])
+    out = {
+        "steps": d["steps"],
+        "spatial_steps": d["spatial"],
+        "kind_acc": round(d["kind_match"] / d["steps"], 4) if d["steps"] else None,
+        "hit60": round(d["hit60"] / d["spatial"], 4) if d["spatial"] else None,
+        "high_conf_steps": d["hc_spatial"],
+        "high_conf_hit60": round(d["hc_hit60"] / d["hc_spatial"], 4) if d["hc_spatial"] else None,
+        "changed_true_hit60": round(d["chg_hit60"] / d["chg_spatial"], 4) if d["chg_spatial"] else None,
+        "median_err_px": round(errs[len(errs) // 2], 1) if errs else None,
+    }
+    if d.get("latest_ckpt_id"):
+        out["latest_ckpt_id"] = d["latest_ckpt_id"]
+    return out
+
+
+def _effective_shadow_hit60(metrics: Optional[dict]) -> float:
+    if not metrics:
+        return 0.0
+    val = metrics.get("changed_true_hit60")
+    if val is None:
+        val = metrics.get("hit60")
+    return float(val or 0.0)
+
+
+def _select_gate_shadow(
+    cur: Optional[dict],
+    rec24: Optional[dict],
+    *,
+    target_ckpt_id: str = "",
+    min_shadow_steps: int = 60,
+    regression_guard_steps: int = 20,
+) -> dict:
+    """Choose promotion-gate shadow metrics: prefer current ckpt, fallback to recent 24h.
+
+    Prevents 2-3 day old weak checkpoints from dragging down a strong current model,
+    while guarding against a regressing new checkpoint riding on an older 24h average.
+    """
+    cur_sp = int((cur or {}).get("spatial_steps") or 0)
+    rec_sp = int((rec24 or {}).get("spatial_steps") or 0)
+
+    if cur and cur_sp >= min_shadow_steps:
+        out = dict(cur)
+        out["shadow_scope"] = "current_ckpt"
+        if target_ckpt_id:
+            out["target_ckpt_id"] = target_ckpt_id
+        if rec24 and rec_sp > 0:
+            out["recent_24h_spatial_steps"] = rec_sp
+            out["recent_24h_hit60"] = round(_effective_shadow_hit60(rec24), 4)
+        return out
+
+    if rec24 and rec_sp >= min_shadow_steps:
+        if cur and cur_sp >= regression_guard_steps and _effective_shadow_hit60(cur) < _effective_shadow_hit60(rec24):
+            out = dict(cur)
+            out["shadow_scope"] = "current_ckpt_guard"
+            if target_ckpt_id:
+                out["target_ckpt_id"] = target_ckpt_id
+            out["recent_24h_spatial_steps"] = rec_sp
+            out["recent_24h_hit60"] = round(_effective_shadow_hit60(rec24), 4)
+            return out
+        out = dict(rec24)
+        out["shadow_scope"] = "recent_24h"
+        if target_ckpt_id:
+            out["target_ckpt_id"] = target_ckpt_id
+        out["current_ckpt_spatial_steps"] = cur_sp
+        if cur and cur_sp > 0:
+            out["current_ckpt_hit60"] = round(_effective_shadow_hit60(cur), 4)
+        return out
+
+    # Neither window reached min_shadow_steps: report whichever has richer coverage.
+    if cur and cur_sp >= rec_sp and (cur_sp > 0 or int(cur.get("steps") or 0) > 0):
+        out = dict(cur)
+        out["shadow_scope"] = "current_ckpt"
+        if target_ckpt_id:
+            out["target_ckpt_id"] = target_ckpt_id
+        return out
+    if rec24 and (rec_sp > 0 or int(rec24.get("steps") or 0) > 0):
+        out = dict(rec24)
+        out["shadow_scope"] = "recent_24h"
+        if target_ckpt_id:
+            out["target_ckpt_id"] = target_ckpt_id
+        out["current_ckpt_spatial_steps"] = cur_sp
+        if cur and cur_sp > 0:
+            out["current_ckpt_hit60"] = round(_effective_shadow_hit60(cur), 4)
+        return out
+    out = _finalize_shadow_bucket(_empty_shadow_bucket())
+    out["shadow_scope"] = "none"
+    if target_ckpt_id:
+        out["target_ckpt_id"] = target_ckpt_id
+    return out
+
+
+def _load_ckpt_ids_from_registry(registry_path: Path) -> dict[str, str]:
+    if not registry_path.is_file():
+        return {}
+    try:
+        reg = json.loads(registry_path.read_text(encoding="utf-8"))
+        models = reg.get("models") or {}
+        return {
+            str(k): str(v.get("ckpt_id") or "")
+            for k, v in models.items()
+            if isinstance(v, dict) and v.get("ckpt_id")
+        }
+    except Exception:
+        return {}
+
+
 def aggregate_shadow(
     root: Path = TRAJECTORY_ROOT,
     since_hours: float = 72.0,
@@ -267,66 +411,136 @@ def aggregate_shadow(
                 if '"shadow_kind"' not in line:
                     continue
                 rec = json.loads(line)
-                if float(rec.get("ts") or 0) < cutoff:
+                ts = float(rec.get("ts") or 0)
+                if ts < cutoff:
                     continue
                 task_name = str(rec.get("task"))
                 if ckpt_id_by_task and task_name in ckpt_id_by_task:
                     want_id = ckpt_id_by_task[task_name]
                     if want_id and str(rec.get("shadow_ckpt_id") or "") != want_id:
                         continue
-                t = by_task.setdefault(
-                    task_name,
-                    {
-                        "steps": 0, "kind_match": 0, "spatial": 0, "hit60": 0,
-                        "hc_spatial": 0, "hc_hit60": 0, "chg_spatial": 0, "chg_hit60": 0,
-                        "errs": [], "latest_ckpt_id": "",
-                    },
-                )
-                t["steps"] += 1
-                t["kind_match"] += int(bool(rec.get("shadow_kind_match")))
-                if rec.get("shadow_ckpt_id"):
-                    t["latest_ckpt_id"] = str(rec["shadow_ckpt_id"])
-                if "shadow_err_px" in rec:
-                    hit = int(bool(rec.get("shadow_hit60")))
-                    t["spatial"] += 1
-                    t["hit60"] += hit
-                    if float(rec.get("shadow_conf") or 0.0) >= SHADOW_HIGH_CONF:
-                        t["hc_spatial"] += 1
-                        t["hc_hit60"] += hit
-                    if rec.get("changed") is True:
-                        t["chg_spatial"] += 1
-                        t["chg_hit60"] += hit
-                    t["errs"].append(float(rec["shadow_err_px"]))
+                t = by_task.setdefault(task_name, _empty_shadow_bucket())
+                _record_shadow_step(t, rec, ts)
         except Exception:
             continue
 
-    def _fin(d: dict) -> dict:
-        errs = sorted(d["errs"])
-        out = {
-            "steps": d["steps"],
-            "spatial_steps": d["spatial"],
-            "kind_acc": round(d["kind_match"] / d["steps"], 4) if d["steps"] else None,
-            "hit60": round(d["hit60"] / d["spatial"], 4) if d["spatial"] else None,
-            "high_conf_steps": d["hc_spatial"],
-            "high_conf_hit60": round(d["hc_hit60"] / d["hc_spatial"], 4) if d["hc_spatial"] else None,
-            "changed_true_hit60": round(d["chg_hit60"] / d["chg_spatial"], 4) if d["chg_spatial"] else None,
-            "median_err_px": round(errs[len(errs) // 2], 1) if errs else None,
-        }
-        if d.get("latest_ckpt_id"):
-            out["latest_ckpt_id"] = d["latest_ckpt_id"]
-        return out
-
-    total = {
-        "steps": 0, "kind_match": 0, "spatial": 0, "hit60": 0,
-        "hc_spatial": 0, "hc_hit60": 0, "chg_spatial": 0, "chg_hit60": 0,
-        "errs": [],
-    }
+    total = _empty_shadow_bucket()
     for d in by_task.values():
         for k in ("steps", "kind_match", "spatial", "hit60", "hc_spatial", "hc_hit60", "chg_spatial", "chg_hit60"):
             total[k] += d[k]
         total["errs"].extend(d["errs"])
     return {
         "since_hours": since_hours,
-        "tasks": {k: _fin(v) for k, v in sorted(by_task.items())},
-        "overall": _fin(total),
+        "tasks": {k: _finalize_shadow_bucket(v) for k, v in sorted(by_task.items())},
+        "overall": _finalize_shadow_bucket(total),
+    }
+
+
+def aggregate_shadow_for_gate(
+    root: Path = TRAJECTORY_ROOT,
+    *,
+    registry_path: Optional[Path] = None,
+    ckpt_id_by_model: Optional[dict[str, str]] = None,
+    ckpt_since_hours: float = 72.0,
+    fallback_since_hours: float = 24.0,
+    min_shadow_steps: int = 60,
+    regression_guard_steps: int = 20,
+) -> dict:
+    """Single-pass shadow aggregation for promotion gates and live monitoring.
+
+    For each model (specialist task or ``multi``), prefers on-policy shadow metrics
+    recorded by the model's current ``ckpt_id`` (up to ``ckpt_since_hours``) once it
+    reaches ``min_shadow_steps``. Before enough steps accumulate on the new checkpoint,
+    falls back to a shorter ``fallback_since_hours`` (default 24h) window—unless the
+    current checkpoint already shows a regression over ``regression_guard_steps``.
+    """
+    reg_p = Path(registry_path) if registry_path is not None else REGISTRY_PATH
+    ckpt_map = dict(ckpt_id_by_model) if ckpt_id_by_model is not None else _load_ckpt_ids_from_registry(reg_p)
+    want_multi = str(ckpt_map.get("multi") or "")
+
+    now = time.time()
+    cutoff_ckpt = now - ckpt_since_hours * 3600.0
+    cutoff_24h = now - fallback_since_hours * 3600.0
+    cutoff_scan = min(cutoff_ckpt, cutoff_24h)
+
+    cur_by_task: dict[str, dict] = {}
+    cur_multi = _empty_shadow_bucket()
+    rec24_by_task: dict[str, dict] = {}
+    rec24_multi = _empty_shadow_bucket()
+    rec24_overall = _empty_shadow_bucket()
+
+    if Path(root).is_dir():
+        for steps_file in Path(root).glob("*/*/steps.jsonl"):
+            try:
+                if steps_file.stat().st_mtime < cutoff_scan:
+                    continue
+                for line in steps_file.read_text(encoding="utf-8", errors="ignore").splitlines():
+                    if '"shadow_kind"' not in line:
+                        continue
+                    rec = json.loads(line)
+                    ts = float(rec.get("ts") or 0)
+                    if ts < cutoff_scan:
+                        continue
+                    task_name = str(rec.get("task"))
+                    sh_model = str(rec.get("shadow_model") or "")
+                    sh_ckpt = str(rec.get("shadow_ckpt_id") or "")
+
+                    if ts >= cutoff_ckpt:
+                        want_task = str(ckpt_map.get(task_name) or "")
+                        if want_task and sh_ckpt == want_task and sh_model in ("", task_name):
+                            _record_shadow_step(cur_by_task.setdefault(task_name, _empty_shadow_bucket()), rec, ts)
+                        if want_multi and sh_ckpt == want_multi and sh_model in ("", "multi"):
+                            _record_shadow_step(cur_multi, rec, ts)
+
+                    if ts >= cutoff_24h:
+                        _record_shadow_step(rec24_by_task.setdefault(task_name, _empty_shadow_bucket()), rec, ts)
+                        _record_shadow_step(rec24_overall, rec, ts)
+                        if sh_model == "multi":
+                            _record_shadow_step(rec24_multi, rec, ts)
+            except Exception:
+                continue
+
+    cur_tasks_fin = {k: _finalize_shadow_bucket(v) for k, v in sorted(cur_by_task.items())}
+    rec24_tasks_fin = {k: _finalize_shadow_bucket(v) for k, v in sorted(rec24_by_task.items())}
+    cur_multi_fin = _finalize_shadow_bucket(cur_multi)
+    rec24_multi_fin = _finalize_shadow_bucket(rec24_multi)
+    rec24_overall_fin = _finalize_shadow_bucket(rec24_overall)
+
+    all_tasks = sorted(set(cur_tasks_fin) | set(rec24_tasks_fin))
+    selected_tasks = {
+        t: _select_gate_shadow(
+            cur_tasks_fin.get(t),
+            rec24_tasks_fin.get(t),
+            target_ckpt_id=str(ckpt_map.get(t) or ""),
+            min_shadow_steps=min_shadow_steps,
+            regression_guard_steps=regression_guard_steps,
+        )
+        for t in all_tasks
+    }
+    multi_fallback = rec24_multi_fin if rec24_multi_fin["steps"] > 0 else rec24_overall_fin
+    selected_multi = _select_gate_shadow(
+        cur_multi_fin if cur_multi_fin["steps"] > 0 else None,
+        multi_fallback if multi_fallback["steps"] > 0 else None,
+        target_ckpt_id=want_multi,
+        min_shadow_steps=min_shadow_steps,
+        regression_guard_steps=regression_guard_steps,
+    )
+
+    return {
+        "since_hours": fallback_since_hours,
+        "ckpt_since_hours": ckpt_since_hours,
+        "fallback_since_hours": fallback_since_hours,
+        "min_shadow_steps": min_shadow_steps,
+        "tasks": selected_tasks,
+        "multi": selected_multi,
+        "overall": rec24_overall_fin,
+        "current_ckpt": {
+            "tasks": cur_tasks_fin,
+            "multi": cur_multi_fin,
+        },
+        "recent_24h": {
+            "tasks": rec24_tasks_fin,
+            "multi": rec24_multi_fin,
+            "overall": rec24_overall_fin,
+        },
     }

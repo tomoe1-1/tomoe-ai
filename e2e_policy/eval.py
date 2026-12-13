@@ -233,6 +233,7 @@ def check_promotion_gate(
     min_val_episodes: int = 5,
     min_val_steps: int = 60,
     min_action_acc: float = 0.90,
+    min_coord_hit_40px: float = 0.84,
     min_coord_hit_60px: float = 0.88,
     require_live_val: bool = True,
     shadow_metrics: Optional[dict] = None,
@@ -252,6 +253,12 @@ def check_promotion_gate(
         reasons.append(f"action_acc={val_metrics.get('action_acc', 0.0):.3f}<{min_action_acc}")
     if val_metrics.get("spatial_steps", 0) > 0 and val_metrics.get("coord_hit_60px", 0.0) < min_coord_hit_60px:
         reasons.append(f"coord_hit_60px={val_metrics.get('coord_hit_60px', 0.0):.3f}<{min_coord_hit_60px}")
+    if (
+        val_metrics.get("spatial_steps", 0) > 0
+        and "coord_hit_40px" in val_metrics
+        and float(val_metrics.get("coord_hit_40px") or 0.0) < min_coord_hit_40px
+    ):
+        reasons.append(f"coord_hit_40px={float(val_metrics.get('coord_hit_40px') or 0.0):.3f}<{min_coord_hit_40px}")
     if require_live_shadow:
         sh = shadow_metrics or {}
         sh_steps = int(sh.get("spatial_steps") or 0)
@@ -263,4 +270,6 @@ def check_promotion_gate(
             reasons.append(f"live_shadow_steps={sh_steps}<{min_shadow_steps}")
         if sh_hit_f < min_shadow_hit60:
             reasons.append(f"live_shadow_hit60={sh_hit_f:.3f}<{min_shadow_hit60}")
+        if "hit60" in sh and float(sh.get("hit60") or 0.0) < min_shadow_hit60:
+            reasons.append(f"live_shadow_overall_hit60={float(sh.get('hit60') or 0.0):.3f}<{min_shadow_hit60}")
     return (len(reasons) == 0), reasons

@@ -1226,9 +1226,9 @@ class TeacherStudentDistillationTests(unittest.TestCase):
         self.assertIsNone(l_de._queue_progress_stop(None))
         self.assertTrue(p_de._cr.pending)
         self.assertEqual(p_de._cr.trigger_reason, "battle_settled")
-        # 3) 返庭院时遇到退出确认框 + 取消按钮，安全点取消且无 UnboundLocalError
+        # 3) 结算后返庭院时遇到「确认退出」框：必须点确定离开集结大厅（点取消会与返回键无限循环，回归 cb1388b3），且无 UnboundLocalError
         lab_cancel, _, src_cancel = p_de._drive_generic_courtyard_return(None)
-        self.assertEqual((lab_cancel, src_cancel), ("click:I_UI_CANCEL", "return_to_courtyard"))
+        self.assertEqual((lab_cancel, src_cancel), ("click:I_EXIT_ENSURE", "return_to_courtyard"))
 
         # 2a) KekkaiActivation: 仅点 I_A_ACTIVATE_YELLOW 但未点公开寄养确认/未见 I_A_INVITE -> 拦截冻结早停，且不签发 task_completed
         vis_ka_dialog = {"I_CHECK_MAIN", "I_A_CHECK_CARD", "I_A_ACTIVATE_YELLOW", "I_UI_CONFIRM", "I_UI_CANCEL", "I_UI_BACK_YELLOW"}

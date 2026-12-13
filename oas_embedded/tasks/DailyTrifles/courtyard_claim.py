@@ -20,6 +20,9 @@ def _wanhua_popup(image):
     courtyard / receipt frames incur zero OCR cost.
     """
     global _WANHUA_TITLE_OCR, _WANHUA_SKIP_OCR, _WANHUA_CLOSE_RULE
+    if (not isinstance(image, np.ndarray) or image.ndim != 3
+            or abs(image.shape[1] - 1280) > 3 or abs(image.shape[0] - 720) > 3):
+        return None
     if float(image[10:110, 10:420].mean()) >= 55.0:
         return None
     if _WANHUA_TITLE_OCR is None or _WANHUA_SKIP_OCR is None:
@@ -68,7 +71,16 @@ def _wanhua_popup(image):
         if close_rule.match(image):
             rx, ry, rw, rh = [int(v) for v in close_rule.roi_front]
             return 'wanhua_result', (rx + rw // 2, ry + rh // 2)
-        return 'wanhua_result', (1185, 64)
+        try:
+            from tasks.GameUi.recovery_exit import modal_close_point
+            cross = modal_close_point(image)
+        except Exception:
+            cross = None
+        if cross is not None and cross[0] >= 1100 and cross[1] <= 140:
+            return 'wanhua_result', (int(cross[0]), int(cross[1]))
+        # Reveal animation plays ~1.5-2.5s after 跳过 before the top-right close
+        # X becomes visible/clickable (observed live on tomoe1/tomoe2 2026-12-10).
+        return 'wanhua_result_wait', None
     return None
 
 @lru_cache(maxsize=8)
@@ -167,6 +179,7 @@ def close_courtyard_claim_popups(task, on_success=None):
     receipt_rearm_ready=False
     sign_replays=0
     last_sign_card=None
+    wanhua_wait_frames=0
     invitation=getattr(task.device, '_accepted_invitation_generation', 0)
     frame=getattr(task.device, 'image_frame_id', None)
     layer_captures=0
@@ -221,6 +234,17 @@ def close_courtyard_claim_popups(task, on_success=None):
                     'COURTYARD_WANHUA_RESULT_CLOSE',
                 ])
             return handled
+        if kind == 'wanhua_result_wait':
+            wanhua_wait_frames += 1
+            if wanhua_wait_frames < 16:
+                if isinstance(getattr(task.device, 'image', None), np.ndarray):
+                    sleep(0.25)
+                continue
+            # Bounded fallback (~4s) if theme changed the close cross template.
+            kind = 'wanhua_result'
+            current = ('wanhua_result', (1185, 64))
+        else:
+            wanhua_wait_frames = 0
         if kind in clicked:
             # The fortune card or 万华牌 pack-opening overlay can pop above an
             # already-closed receipt, which then re-appears once those layers

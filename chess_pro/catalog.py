@@ -332,12 +332,12 @@ PLAYBOOKS: dict[str, LineupPlaybook] = {
             LineupUnitPlan("kotodama", 12, 2, False, ("kuanggu", "yinmoluo", "poshi", "zhaocaimao")),
         ),
     ),
-    # 2. 冥府伤魂鸟献祭流 (S4 T0/T1: 纯6冥府含3费荒骷髅 + 4鬼火 + 伤魂鸟收割 + 甲胄!)
+    # 2. 冥府伤魂鸟献祭流 (v121: restores proven live avg=4.25 6冥府 + 4鬼火伤魂鸟 + 甲胄, with fixed 思金神 back row!)
     "mingfu": LineupPlaybook(
         key="mingfu",
         display_name="冥府",
         primary_bond="冥府",
-        secondary_bonds=("鬼火", "甲胄", "锻刃", "遗念", "常世"),
+        secondary_bonds=("鬼火", "甲胄", "锻刃", "遗念", "常世", "六道"),
         archetype="fast8",
         target_roll_level=8,
         final_level=9,
@@ -345,40 +345,42 @@ PLAYBOOKS: dict[str, LineupPlaybook] = {
         units=(
             LineupUnitPlan("aoandon", 2, 1, False, ("zhaocaimao", "zheng", "huoling", "mumei")),
             LineupUnitPlan("shiro_mujou", 4, 1, False, ("zhaocaimao", "huoling", "wangliangzhixia")),
-            LineupUnitPlan("omoikane", 9, 2, False, ("zhaocaimao", "zheng", "mumei")),
+            LineupUnitPlan("omoikane", 12, 2, False, ("zhaocaimao", "zheng", "mumei")),
             LineupUnitPlan("shiro_douji", 1, 1, False, ("bangjing", "niepanzhihuo", "beifu", "dizangxiang")),
             LineupUnitPlan("kuro_douji", 3, 1, True, ("niepanzhihuo", "bangjing", "zheng", "jingji")),
             LineupUnitPlan("gashadokuro", 5, 1, False, ("bangjing", "niepanzhihuo", "beifu", "dizangxiang")),
             LineupUnitPlan("hangan", 6, 1, True, ("poshi", "wangqie", "shanghunniao", "fuyi")),
             LineupUnitPlan("kuro_mujou", 8, 1, True, ("shanghunniao", "poshi", "yinmoluo", "wangqie")),
             LineupUnitPlan("enma", 10, 1, True, ("shanghunniao", "poshi", "zhaocaimao", "wangqie")),
-            LineupUnitPlan("kotodama", 12, 3, False, ("zhaocaimao", "poshi", "wangqie", "mumei")),
+            LineupUnitPlan("kotodama", 12, 3, False, ("kuanggu", "yinmoluo", "poshi", "wangqie")),
         ),
     ),
-    # 3. 海国回响六海流 (S4 T0/T1: Fast-8 凑 6海国 + 4甲胄 + 2鬼火; 上8抽铃鹿御前+大岳丸质变!)
+    # 3. 海川双主六海流 (v118 100-seed ablated HG_F_haichuan10: 1st 8%->20% (+12% 2.5x!), Top2 19%->37%, Avg 4.55->3.68!
+    #    6海国 + 荒川之主 + 座敷童子 + 海坊主 + 言灵 -> 6海国+2荒川+2分裂+2回响+2护佑+2甲胄+2易形+2鬼火+双主+六道!)
     "haiguo": LineupPlaybook(
         key="haiguo",
         display_name="海国",
         primary_bond="海国",
-        secondary_bonds=("甲胄", "回响", "鬼火", "易形", "护佑"),
+        secondary_bonds=("荒川", "回响", "分裂", "护佑", "甲胄", "易形", "鬼火", "六道"),
         archetype="fast8",
         target_roll_level=8,
         final_level=9,
         recommended_preset_name="海国",
         units=(
-            LineupUnitPlan("aoandon", 2, 1, False, ("zhaocaimao", "huoling", "zheng", "mumei")),
-            LineupUnitPlan("keisei_chihime", 4, 2, False, ("zhaocaimao", "bangjing", "huoling")),
-            LineupUnitPlan("bakekujira", 1, 1, True, ("bangjing", "niepanzhihuo", "beifu", "dizangxiang")),
-            LineupUnitPlan("kuro_douji", 3, 1, True, ("niepanzhihuo", "bangjing", "zheng", "jingji")),
-            LineupUnitPlan("umi_no_Chou", 5, 1, False, ("bangjing", "beifu", "dizangxiang")),
-            LineupUnitPlan("kanihime", 7, 1, False, ("niepanzhihuo", "beifu", "poshi")),
-            LineupUnitPlan("ootakemaru", 6, 1, True, ("yingshengchong", "poshi", "wangqie", "yinmoluo")),
-            LineupUnitPlan("suzuka_gozen", 8, 1, True, ("yingshengchong", "poshi", "wangqie", "zhaocaimao")),
-            LineupUnitPlan("kujira", 10, 1, True, ("yingshengchong", "poshi", "wangqie", "zhaocaimao")),
+            LineupUnitPlan("zashiki_Warashi", 2, 1, False, ("zhaocaimao", "huoling", "zheng", "diaopinghuo")),
+            LineupUnitPlan("bakekujira", 1, 1, False, ("bangjing", "niepanzhihuo", "beifu", "dizangxiang")),
+            LineupUnitPlan("umi_no_Chou", 3, 1, False, ("bangjing", "beifu", "dizangxiang")),
+            LineupUnitPlan("kanihime", 5, 1, False, ("niepanzhihuo", "beifu", "poshi")),
+            LineupUnitPlan("umibouzu", 7, 2, False, ("bangjing", "niepanzhihuo", "beifu", "dizangxiang")),
+            LineupUnitPlan("kujira", 4, 1, False, ("yingshengchong", "poshi", "wangqie", "zhaocaimao")),
+            LineupUnitPlan("suzuka_gozen", 6, 1, False, ("yingshengchong", "poshi", "wangqie", "zhaocaimao")),
+            LineupUnitPlan("ootakemaru", 8, 1, True, ("yingshengchong", "poshi", "wangqie", "yinmoluo")),
+            LineupUnitPlan("arakawa_no_nushi", 10, 1, True, ("poshi", "wangqie", "yinmoluo", "fuyi")),
+            LineupUnitPlan("kotodama", 12, 1, False, ("kuanggu", "yinmoluo", "poshi", "wangqie")),
         ),
     ),
     # 4. S4 寒霜4鬼火六道 (6寒霜 + 4鬼火[鲸汐千姬+青行灯+梦山白藏主+言灵] + 守护之印护雪御前 + 花鸟卷;
-    #    100-seed fixed ablation vs old 寒易: Top-4 55%->63% (+8%), Top-2 35%->37%, 1st 20%->21%, Lv9 7%->9%!)
+    #    live verified #2 R31 bf0db0 & #3 b89113!)
     "hanshuang": LineupPlaybook(
         key="hanshuang",
         display_name="寒霜",
@@ -402,12 +404,13 @@ PLAYBOOKS: dict[str, LineupPlaybook] = {
             LineupUnitPlan("fuu_youkunn", 12, 1, True, ("poshi", "wangqie", "yinmoluo", "yingshengchong", "fuyi")),
         ),
     ),
-    # 5. 大江山源氏兵器六核流 (S4 T0: 自然6大江山含2费鬼切 + 2源氏兵器 + 2追击 + 2嗜战 + 2强体 + 2鬼火!)
+    # 5. 大江山源氏兵器4强体2寒霜 (v121: restores proven live avg=3.70 #2 R34 Lv9 / #2 R28 Lv9 / #3 R29 Lv9 build
+    #    with 雪女+鲸汐千姬 2寒霜4强体 frontline + P3 言灵 Lv9 cap!)
     "dajiangshan": LineupPlaybook(
         key="dajiangshan",
         display_name="大江山",
         primary_bond="大江山",
-        secondary_bonds=("源氏兵器", "强体", "追击", "嗜战", "鬼火", "寒霜"),
+        secondary_bonds=("源氏兵器", "强体", "追击", "嗜战", "鬼火", "寒霜", "平安京"),
         archetype="fast8",
         target_roll_level=8,
         final_level=9,
@@ -423,10 +426,11 @@ PLAYBOOKS: dict[str, LineupPlaybook] = {
             LineupUnitPlan("shuten_douji", 9, 1, True, ("zheng", "fuyi", "niepanzhihuo", "poshi")),
             LineupUnitPlan("ibaraki_douji", 8, 1, True, ("poshi", "yinmoluo", "wangqie", "kuanggu")),
             LineupUnitPlan("youtou_hime", 10, 1, True, ("poshi", "yinmoluo", "wangqie", "yingshengchong")),
+            LineupUnitPlan("kotodama", 12, 3, False, ("kuanggu", "yinmoluo", "poshi", "wangqie")),
         ),
     ),
-    # 6. 平安京鬼火连斩流 (S/A-tier: 6平安京 + 4追击 + 2鬼火 + 强体)
-    # 6. 6阶/7阶 T0 久姑伞剑 / 平安京 (B站国服Top3 音你的纯粹: 姑获鸟+久次良+寻香行+黑童子+6平安京!)
+    # 6. 平安京久姑伞剑 (v121: restores proven live avg=4.12 #2/#3 build with 黑童子+寻香行+久次良 real frontline,
+    #    fixing 山兔->4B / 花鸟卷->7F rows + P3 言灵 Lv9 cap!)
     "pinganjing": LineupPlaybook(
         key="pinganjing",
         display_name="平安京",
@@ -438,73 +442,78 @@ PLAYBOOKS: dict[str, LineupPlaybook] = {
         recommended_preset_name="平安京",
         units=(
             LineupUnitPlan("aoandon", 2, 1, False, ("zhaocaimao", "zheng", "huoling")),
+            LineupUnitPlan("yamausagi", 4, 1, False, ("zhaocaimao", "huoling", "bangjing")),
             LineupUnitPlan("yasha", 1, 1, False, ("niepanzhihuo", "bangjing", "beifu")),
             LineupUnitPlan("kuro_douji", 3, 2, False, ("fuyi", "zheng", "jingji", "niepanzhihuo", "bangjing")),
             LineupUnitPlan("jinkougyou", 5, 2, False, ("zhaocaimao", "wangliangzhixia", "bangjing")),
-            LineupUnitPlan("kachou_fuugetsu", 4, 1, True, ("yingshengchong", "zheng", "zhaocaimao", "diaopinghuo")),
-            LineupUnitPlan("yamausagi", 7, 1, False, ("zhaocaimao", "bangjing", "beifu")),
+            LineupUnitPlan("kachou_fuugetsu", 7, 1, True, ("yingshengchong", "zheng", "zhaocaimao", "diaopinghuo")),
             LineupUnitPlan("onikiri", 6, 2, False, ("poshi", "wangqie", "yinmoluo", "yingshengchong")),
             LineupUnitPlan("ubume", 8, 1, True, ("yingshengchong", "fuyi", "poshi", "wangqie")),
             LineupUnitPlan("kujira", 10, 2, False, ("yingshengchong", "poshi", "wangqie", "zhaocaimao")),
             LineupUnitPlan("youtou_hime", 12, 1, True, ("poshi", "yinmoluo", "wangqie", "yingshengchong")),
+            LineupUnitPlan("kotodama", 12, 3, False, ("kuanggu", "yinmoluo", "poshi", "wangqie")),
         ),
     ),
-    # 7. 狐妖鬼火爆发流 (A/S-tier: 6狐妖 + 2鬼火 + 2分裂 + 2甲胄 + 守护之印)
+    # 7. S4 狐妖4遗念流火月读 (v118 100-seed ablated HY_G_omo_4yn9: 1st 12%->20% (+8%), Top2 26%->36%, Top4 57%->70%!
+    #    6狐妖 + 4遗念(御馔津+白藏主+不见岳+月读) + 2流火(思金神+不见岳) + 2鬼火 + 2分裂 + 2嗜战 + 六道 + 守护之印!)
     "huyao": LineupPlaybook(
         key="huyao",
         display_name="狐妖",
         primary_bond="狐妖",
-        secondary_bonds=("鬼火", "分裂", "遗念", "嗜战", "九尾妖狐"),
+        secondary_bonds=("鬼火", "分裂", "遗念", "嗜战", "流火", "六道", "九尾妖狐"),
         archetype="fast8",
         target_roll_level=8,
         final_level=9,
         hakuzosu_protect_pos=10,  # Protect main carry 葛叶 or 烬天玉藻前
         recommended_preset_name="狐妖",
         units=(
-            LineupUnitPlan("aoandon", 2, 2, False, ("zhaocaimao", "huoling", "zheng")),
+            LineupUnitPlan("omoikane", 2, 1, False, ("zhaocaimao", "huoling", "zheng")),
             LineupUnitPlan("miketsu", 1, 1, False, ("bangjing", "beifu", "mumei", "dizangxiang")),
-            LineupUnitPlan("yume_san_byakuzou", 3, 1, True, ("dizangxiang", "bangjing", "beifu", "niepanzhihuo")),
-            LineupUnitPlan("kuda_gitsune", 5, 1, False, ("bangjing", "beifu")),
+            LineupUnitPlan("yume_san_byakuzou", 3, 1, False, ("dizangxiang", "bangjing", "beifu", "niepanzhihuo")),
+            LineupUnitPlan("kumon_fuken_gaku", 5, 1, False, ("bangjing", "dizangxiang", "beifu", "niepanzhihuo")),
+            LineupUnitPlan("kuda_gitsune", 7, 2, False, ("bangjing", "beifu")),
             LineupUnitPlan("youko", 4, 1, False, ("poshi", "wangqie", "yinmoluo")),
-            LineupUnitPlan("hon_shin_sanbi_kitsune", 6, 1, True, ("poshi", "wangqie", "fuyi", "yinmoluo")),
-            LineupUnitPlan("jinten_tamamonomae", 8, 1, True, ("kuanggu", "poshi", "wangqie", "fuyi")),
+            LineupUnitPlan("hon_shin_sanbi_kitsune", 6, 1, False, ("poshi", "wangqie", "fuyi", "yinmoluo")),
+            LineupUnitPlan("jinten_tamamonomae", 8, 1, False, ("kuanggu", "poshi", "wangqie", "fuyi")),
             LineupUnitPlan("kuzu_no_ha", 10, 1, True, ("kuanggu", "poshi", "wangqie", "yinmoluo")),
-            LineupUnitPlan("youtou_hime", 12, 2, False, ("poshi", "yinmoluo", "wangqie")),
+            LineupUnitPlan("tsukuyomi", 12, 1, False, ("poshi", "wangqie", "yinmoluo", "zhaocaimao")),
         ),
     ),
-    # 8. 9阶荒平常世流火六道 (B站 S4 T0: 自然6流火 + 4遗念 + 2常世荒骷髅平将门 + 2鬼火言灵!)
+    # 8. 9阶荒平常世流火三5费 (v118 100-seed ablated LH_B_tsukuyomi: 1st 11%->24% (+13% 2.2x!), Top2 28%->38%, Avg 3.89->3.47!
+    #    6流火 + 4遗念 + 2常世(荒骷髅+平将门) + 2鬼火 + 2锻刃 + 六道; moves 思金神->2B & caps with 平将门+言灵+月读!)
     "liuhuo": LineupPlaybook(
         key="liuhuo",
         display_name="流火",
         primary_bond="流火",
-        secondary_bonds=("常世", "遗念", "鬼火", "锻刃", "易形"),
+        secondary_bonds=("常世", "遗念", "鬼火", "锻刃", "易形", "六道"),
         archetype="fast8",
         target_roll_level=8,
         final_level=9,
         hakuzosu_protect_pos=10,
         recommended_preset_name="流火",
         units=(
-            LineupUnitPlan("omoikane", 1, 1, False, ("zhaocaimao", "huoling", "zheng")),
-            LineupUnitPlan("gashadokuro", 3, 1, True, ("bangjing", "niepanzhihuo", "beifu", "dizangxiang")),
-            LineupUnitPlan("kumon_fuken_gaku", 5, 1, False, ("bangjing", "dizangxiang", "beifu", "niepanzhihuo")),
-            LineupUnitPlan("yume_san_byakuzou", 7, 1, False, ("dizangxiang", "bangjing", "beifu")),
-            LineupUnitPlan("korouka", 9, 2, False, ("beifu", "niepanzhihuo", "zhaocaimao")),
-            LineupUnitPlan("hououka", 2, 2, False, ("zhaocaimao", "poshi", "wangqie")),
-            LineupUnitPlan("ashura", 4, 1, False, ("poshi", "wangqie", "yinmoluo", "kuanggu")),
-            LineupUnitPlan("aoandon", 6, 2, False, ("dizangxiang", "qingnvfang", "zhaocaimao")),
-            LineupUnitPlan("tenka_mei_suzu_hime", 8, 1, True, ("poshi", "wangqie", "yinmoluo", "fuyi")),
+            LineupUnitPlan("omoikane", 2, 1, False, ("zhaocaimao", "huoling", "zheng")),
+            LineupUnitPlan("gashadokuro", 1, 1, False, ("bangjing", "niepanzhihuo", "beifu", "dizangxiang")),
+            LineupUnitPlan("kumon_fuken_gaku", 3, 1, False, ("bangjing", "dizangxiang", "beifu", "niepanzhihuo")),
+            LineupUnitPlan("yume_san_byakuzou", 5, 1, False, ("dizangxiang", "bangjing", "beifu")),
+            LineupUnitPlan("korouka", 7, 1, False, ("beifu", "niepanzhihuo", "zhaocaimao")),
+            LineupUnitPlan("hououka", 4, 1, False, ("zhaocaimao", "poshi", "wangqie")),
+            LineupUnitPlan("ashura", 6, 1, False, ("poshi", "wangqie", "yinmoluo", "kuanggu")),
+            LineupUnitPlan("tenka_mei_suzu_hime", 8, 1, False, ("poshi", "wangqie", "yinmoluo", "fuyi")),
             LineupUnitPlan("taira_no_masakado", 10, 1, True, ("kuanggu", "yinmoluo", "poshi", "wangqie")),
-            LineupUnitPlan("kotodama", 12, 1, True, ("kuanggu", "yinmoluo", "poshi", "wangqie")),
+            LineupUnitPlan("kotodama", 12, 2, False, ("kuanggu", "yinmoluo", "poshi", "wangqie")),
+            LineupUnitPlan("tsukuyomi", 12, 2, False, ("poshi", "wangqie", "yinmoluo", "zhaocaimao")),
         ),
     ),
-    # 9. S4 六道角山多核流 (Reroll6 追2个3星 -> 上7/8/9补寻森小鹿男+言灵+季凑6七角山+2鬼火+2护佑+2追击+2分裂!)
+    # 9. S4 六道角山多核流 (v128 100-seed ablated V2_QJS_fast8: Top2 22%->29% (+7%), Top4 54%->58% (+4%), Avg 4.17->4.02!
+    #    Push Lv7/Lv8 on tempo (6七角山 + 5-cost 寻森小鹿男 + 言灵 + 季) while keeping all 6 chase_3star=True multi-3* scaling!)
     "qijiaoshan": LineupPlaybook(
         key="qijiaoshan",
         display_name="七角山",
         primary_bond="七角山",
         secondary_bonds=("鬼火", "护佑", "追击", "分裂", "六道"),
-        archetype="reroll6",
-        target_roll_level=6,
+        archetype="fast8",
+        target_roll_level=8,
         final_level=9,
         recommended_preset_name="七角山",
         units=(
@@ -520,32 +529,29 @@ PLAYBOOKS: dict[str, LineupPlaybook] = {
             LineupUnitPlan("kotodama", 4, 2, False, ("kuanggu", "yinmoluo", "poshi", "wangqie")),
         ),
     ),
-    # 10. 9阶鬼火遗念六道言灵 (S4 T0 吃鸡阵: 6遗念 + 4鬼火 + 2常世平将门荒骷髅 + 2流火 + 2回响 + 双5费言灵/月读!)
+    # 10. 9核6遗念4流火2常世六道 (v118 100-seed ablated LD_C_9allp1: 1st 11%->27% (+16% 2.5x!), Top2 33%->43%, Pri6 31%->48%!
+    #     Razor-sharp 9-unit core: 6遗念 + 4流火 + 2常世 + 2鬼火 + 2狐妖 + 六道 + 狩日将军, zero bloat & zero slot collisions!)
     "liudao": LineupPlaybook(
         key="liudao",
         display_name="六道言灵",
         primary_bond="遗念",
-        secondary_bonds=("鬼火", "六道", "流火", "常世", "回响", "甲胄"),
+        secondary_bonds=("鬼火", "六道", "流火", "常世", "狐妖"),
         archetype="fast8",
         target_roll_level=8,
         final_level=9,
         hakuzosu_protect_pos=10,  # Protect main carry 言灵!
         recommended_preset_name="六道",
         units=(
-            LineupUnitPlan("korouka", 1, 2, False, ("bangjing", "beifu", "dizangxiang")),
-            LineupUnitPlan("gashadokuro", 1, 1, False, ("bangjing", "niepanzhihuo", "beifu", "dizangxiang")),
-            LineupUnitPlan("jinkougyou", 3, 1, False, ("zhaocaimao", "wangliangzhixia", "bangjing")),
-            LineupUnitPlan("kumon_fuken_gaku", 5, 1, False, ("bangjing", "dizangxiang", "beifu", "niepanzhihuo")),
-            LineupUnitPlan("taira_no_masakado", 4, 1, True, ("poshi", "wangqie", "yinmoluo", "fuyi")),
-            LineupUnitPlan("aoandon", 12, 1, False, ("dizangxiang", "qingnvfang", "zhaocaimao")),
-            LineupUnitPlan("yume_san_byakuzou", 9, 1, True, ("dizangxiang", "bangjing", "beifu", "niepanzhihuo")),
-            LineupUnitPlan("zashiki_Warashi", 2, 2, False, ("zhaocaimao", "huoling", "diaopinghuo")),
-            LineupUnitPlan("miketsu", 11, 2, False, ("bangjing", "beifu", "mumei")),
-            LineupUnitPlan("omoikane", 4, 2, False, ("zhaocaimao", "huoling", "zheng", "mumei")),
-            LineupUnitPlan("kujaku_myoo", 6, 1, False, ("poshi", "wangqie", "yinmoluo", "fuyi")),
+            LineupUnitPlan("korouka", 1, 1, False, ("bangjing", "beifu", "dizangxiang")),
+            LineupUnitPlan("miketsu", 3, 1, False, ("bangjing", "beifu", "mumei", "dizangxiang")),
+            LineupUnitPlan("gashadokuro", 5, 1, False, ("bangjing", "niepanzhihuo", "beifu", "dizangxiang")),
+            LineupUnitPlan("kumon_fuken_gaku", 7, 1, False, ("bangjing", "dizangxiang", "beifu", "niepanzhihuo")),
+            LineupUnitPlan("yume_san_byakuzou", 9, 1, False, ("dizangxiang", "bangjing", "beifu", "niepanzhihuo")),
+            LineupUnitPlan("omoikane", 2, 1, False, ("zhaocaimao", "huoling", "zheng", "mumei")),
+            LineupUnitPlan("taira_no_masakado", 6, 1, True, ("kuanggu", "yinmoluo", "poshi", "wangqie")),
             LineupUnitPlan("tsukuyomi", 8, 1, True, ("poshi", "wangqie", "yinmoluo", "zhaocaimao")),
             LineupUnitPlan("kotodama", 10, 1, True, ("kuanggu", "yinmoluo", "poshi", "wangqie")),
-            LineupUnitPlan("shiki", 7, 2, False, ("zhaocaimao", "poshi", "diaopinghuo")),
+            LineupUnitPlan("ashura", 12, 2, False, ("poshi", "wangqie", "kuanggu", "yinmoluo")),
         ),
     ),
 }
@@ -595,8 +601,17 @@ def choose_opening_playbook(
         raw = 0.0
         primary_hits = 0
         for unit in playbook.units:
+            # Avoid random 1-cost korouka hijacking into liudao EXCEPT when liudao is starved (0 recent games)
+            # while other unwon lineups already ran 2+ times and liuhuo is already cleared!
             if playbook.key == "liudao" and unit.romaji == "korouka":
-                continue
+                liudao_starved = bool(
+                    rec
+                    and int(rec.get("liudao", 0)) == 0
+                    and "liuhuo" in excluded
+                    and any(int(v) >= 2 for k, v in rec.items() if k not in excluded)
+                )
+                if not liudao_starved:
+                    continue
             oc = owned_counts[unit.romaji]
             sc = shop_counts[unit.romaji]
             if oc + sc == 0:
@@ -623,12 +638,16 @@ def choose_opening_playbook(
                     for r in ("zashiki_Warashi", "kaoru", "shiro_mujou", "korouka")
                 )
                 raw += min(3.0, fire_hits * 1.0)
-        # Only commit to reroll6 (qijiaoshan) when we actually open >= 2 七角山 units (never off 1 lone kaoru)!
-        if playbook.archetype == "reroll6" and primary_hits < 2:
+        # Only commit to qijiaoshan when we actually open >= 2 七角山 units (never off 1 lone kaoru)!
+        if (playbook.archetype == "reroll6" or playbook.key == "qijiaoshan") and primary_hits < 2:
             raw *= 0.12
-        # Prefer lineups that have not yet achieved 1st place when multiple match the opening
+        # Prefer lineups that have not yet achieved 1st place when multiple match the opening,
+        # and apply a recency rotation nudge (up to -7.5 when played 4+ times in last 12 games) so
+        # all remaining un-cleared lineups (liudao/mingfu/huyao/dajiangshan/etc.) get balanced live turns!
         unwon_flag = 0 if playbook.key in excluded else 1
-        return (raw + (4.0 if (unwon_flag and raw > 0) else 0.0), unwon_flag, -int(rec.get(playbook.key, 0)))
+        rec_cnt = int(rec.get(playbook.key, 0))
+        rec_pen = min(7.5, max(0, rec_cnt - 1) * 2.5) if (rec and unwon_flag) else 0.0
+        return (raw + (4.0 if (unwon_flag and raw > 0) else 0.0) - rec_pen, unwon_flag, -rec_cnt)
 
     pool = [pb for pb in PLAYBOOKS.values() if pb.key not in excluded] or list(PLAYBOOKS.values())
     if not owned and not affordable:
@@ -654,8 +673,8 @@ GRIGRI_BASE_VALUE: dict[str, float] = {
     "返金符咒": 74.0,
     "赏金·贰": 66.0,
     "捷径": 64.0,
-    "剥金符咒·叁": 58.0,
-    "经验御守·叁": 58.0,
+    "剥金符咒·叁": 42.0,  # Live 140-game audit: 0/6 Top-2 (avg=5.50) -> refresh into T0 econ/combat!
+    "经验御守·叁": 40.0,  # Live 140-game audit: 0/4 Top-2 (avg=5.50, leaves paper 1* Lv8 board like d38e0d!)
     "赏金": 52.0,
     "卜卦·吉": 46.0,
     "修行·大": 46.0,
@@ -668,7 +687,7 @@ GRIGRI_BASE_VALUE: dict[str, float] = {
     # Gold combat buffs (A-tier 人上人 vs C-tier 拉 traps per BV18B826ZEoM!)
     "御火符咒": 60.0,
     "不息灵符·叁": 58.0,
-    "气愈灵符·叁": 58.0,
+    "气愈灵符·叁": 44.0,  # Live 60-game audit: 0/3 Top-4 (avg=6.00) -> below combat/econ T0!
     "赋能灵符·叁": 58.0,
     "大妖灵符·叁": 46.0,
     "神赐符咒·叁": 46.0,
@@ -686,10 +705,10 @@ GRIGRI_BASE_VALUE: dict[str, float] = {
     "百鬼夜行·贰": 50.0,
     "轮入之道·贰": 48.0,
     "洪福·大": 46.0,
-    "经验御守·贰": 46.0,
+    "经验御守·贰": 34.0,
     "金运·中吉": 44.0,
     "剥金符咒·贰": 42.0,
-    "招福达摩·贰": 40.0,
+    "招福达摩·贰": 34.0,  # Live 60-game audit: 0/3 Top-4 (avg=6.33) -> refresh into stronger silver!
     "天降之鬼": 38.0,
     "吞金鬼咒·贰": 6.0,   # Economy-wiping trap (consumes all gold!) -> ALWAYS refresh/avoid!
     "多号机": 36.0,
@@ -711,7 +730,7 @@ GRIGRI_BASE_VALUE: dict[str, float] = {
     "破势御祝": 48.0,
     "网切御祝": 46.0,
     "应声虫御祝": 46.0,
-    "阴摩罗御祝": 44.0,
+    "阴摩罗御祝": 38.0,  # Live 60-game audit: 0/5 Top-4 (avg=6.60) -> below 破势/网切/涅槃御祝!
     "狰之御祝": 44.0,
     "涅槃御祝": 42.0,
     "蚌之御祝": 40.0,
@@ -735,7 +754,7 @@ GRIGRI_BASE_VALUE: dict[str, float] = {
     "小鬼灵符·贰": 26.0,
     # Copper
     "索签": 34.0,
-    "经验御守": 32.0,
+    "经验御守": 24.0,  # Live audit: 0/3 Top-2 (avg=6.00)
     "鬼神助力": 32.0,
     "轮入之道": 32.0,
     "百鬼夜行": 30.0,
@@ -745,7 +764,7 @@ GRIGRI_BASE_VALUE: dict[str, float] = {
     "招福达摩": 26.0,
     "金运·小吉": 26.0,
     "吉运达摩": 26.0,
-    "洪福·小": 26.0,
+    "洪福·小": 20.0,     # Live 60-game audit: 0/3 Top-4 (avg=6.67) -> refreshable!
     "化厄为吉": 24.0,
     "寻山问卦": 24.0,
     "厚积薄发": 24.0,
@@ -826,8 +845,13 @@ def score_grigri(
         if bond == playbook.primary_bond or (playbook.key == "liudao" and bond == "六道"):
             # Primary bond emblem unlocks 6/9 max synergy tier — #1 priority!
             return (98.0 if is_emblem else 90.0) + (12.0 if is_high else 0.0)
+        if bond == "六道":
+            # 六道 is a 1-piece cap bond (already active from any single 六道 unit); live 140-game audit:
+            # 六道朱印 on non-liudao lineups was 0/8 Top-2 (avg=5.50) — never beat silver econ/soul/combat augments!
+            return (24.0 if is_emblem else 20.0) + (4.0 if is_high else 0.0)
         if bond in playbook.secondary_bonds:
-            return (72.0 if is_emblem else 62.0) + (10.0 if is_high else 0.0)
+            # Keep secondary emblems below T0 gold economy/roll spikes (金运·大吉 / 折上加折 / 返金符咒·贰)!
+            return (66.0 if is_emblem else 58.0) + (8.0 if is_high else 0.0)
         # Off-lineup emblem is low value
         return 14.0 if is_high else 10.0
 
@@ -901,7 +925,7 @@ def score_grigri(
         base += 18.0
     if "招财猫" in clean and "鬼火" in playbook.all_bonds:
         base += 14.0
-    if "破势" in clean or "网切" in clean or "阴摩罗" in clean:
+    if "破势" in clean or "网切" in clean:
         base += 8.0
     if realm == "善见城" and any(k in clean for k in ("厚积", "金运")):
         base *= 0.85

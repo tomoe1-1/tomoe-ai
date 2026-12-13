@@ -1661,8 +1661,9 @@ class LiveRunner:
                     "click:I_WQ_SEAL", "click:WQ_WQ_SEAL",
                     "click:I_WQ_DONE", "click:WQ_WQ_DONE",
                     "click:I_WQ_BOX", "click:WQ_WQ_BOX",
-                    "click:C_SPECIAL_MAIN",
                 ]
+                if bool(getattr(self.runner, "special_main", False)):
+                    prefer.append("click:C_SPECIAL_MAIN")
             elif page == "page_wanted":
                 prefer = [
                     "click:I_WQC_FIRE", "click:I_WQSE_FIRE",
@@ -1680,7 +1681,8 @@ class LiveRunner:
             elif page in ("page_exploration", "page_guild", "page_daily",
                           "page_activity", "page_team", None):
                 # page=None often means board open but not yet latched — hunt
-                # GOTO/FIRE/TRACE/seal; do NOT list BACK (would dismiss board).
+                # GOTO/FIRE/TRACE/seal; do NOT list BACK (would dismiss board)
+                # and NEVER list blind RuleClick C_SPECIAL_MAIN on non-main/None pages!
                 prefer = [
                     "click:I_WQC_FIRE", "click:I_WQSE_FIRE",
                     "click:I_WQSE_SPECIAL_FIRE",
@@ -1689,7 +1691,6 @@ class LiveRunner:
                     "click:I_TRACE_ENABLE", "click:I_TRACE_DISABLE",
                     "click:I_WQ_SEAL", "click:WQ_WQ_SEAL",
                     "click:I_WQ_DONE", "click:WQ_WQ_DONE",
-                    "click:C_SPECIAL_MAIN",
                 ]
         if self.task == "AbyssShadows":
             # Entry short: 庭院→寮→神社→狭间；不开战。
@@ -3997,13 +3998,23 @@ class LiveRunner:
         return None
 
     def _pets_bind_house_template(self):
-        """Bind courtyard pet-house template. Screenshot first; keep skin
-        default if it appears; only accept costume hits inside yard ROI."""
+        """Bind courtyard pet-house template. Screenshot first; require courtyard
+        page_main before fallback CV/costume matching so non-courtyard screens
+        (e.g. page_duel) never false-match. Uses the unobstructed doorway sub-crop
+        so floating mail bubbles over the right roof never hide the pet house."""
         runner = self.runner
         try:
             runner.screenshot()
         except Exception:
             pass
+        # Guard: only bind pet house when actually on courtyard (page_main).
+        check_main = getattr(runner, "I_CHECK_MAIN", None)
+        if check_main is not None and hasattr(runner, "appear"):
+            try:
+                if not runner.appear(check_main):
+                    return False
+            except Exception:
+                pass
         house = getattr(runner, "I_PET_HOUSE", None)
         try:
             if house is not None and hasattr(runner, "appear") and runner.appear(house):
@@ -4019,23 +4030,51 @@ class LiveRunner:
         img = getattr(getattr(runner, "device", None), "image", None)
         if img is None:
             return False
-        # Fallback: raw match of Pets pet_pet_house.png in yard band.
+        # Fallback: match unobstructed lower-left doorway/paw sub-crop of pet_pet_house.png
+        # (avoids top-right '新' badge and floating courtyard mail envelope bubble!).
         try:
             import cv2
             from pathlib import Path as _P
+            from module.atom.click import RuleClick
             tpl_path = _P(self.oas_repo) / "tasks" / "Pets" / "pet" / "pet_pet_house.png"
-            tpl = cv2.imread(str(tpl_path))
-            if tpl is not None:
+            tpl_bgr = cv2.imread(str(tpl_path))
+            if tpl_bgr is not None:
+                tpl_rgb = cv2.cvtColor(tpl_bgr, cv2.COLOR_BGR2RGB)
                 x0, y0, bw, bh = 960, 360, 220, 160
                 h, w = img.shape[:2]
                 x1, y1 = min(w, x0 + bw), min(h, y0 + bh)
                 roi = img[y0:y1, x0:x1]
-                if roi.size and roi.shape[0] >= tpl.shape[0] and roi.shape[1] >= tpl.shape[1]:
-                    res = cv2.matchTemplate(roi, tpl, cv2.TM_CCOEFF_NORMED)
+                # 1) Unobstructed doorway/paw sub-crop [24:68, 4:52] (robust to mail bubble & '新' badge)
+                sub_rgb = tpl_rgb[24:68, 4:52]
+                if roi.size and roi.shape[0] >= sub_rgb.shape[0] and roi.shape[1] >= sub_rgb.shape[1]:
+                    roi_gray = cv2.cvtColor(roi, cv2.COLOR_RGB2GRAY)
+                    sub_gray = cv2.cvtColor(sub_rgb, cv2.COLOR_RGB2GRAY)
+                    _, mv_g, _, ml_g = cv2.minMaxLoc(cv2.matchTemplate(roi_gray, sub_gray, cv2.TM_CCOEFF_NORMED))
+                    _, mv_c, _, ml_c = cv2.minMaxLoc(cv2.matchTemplate(roi, sub_rgb, cv2.TM_CCOEFF_NORMED))
+                    if mv_g >= 0.85 and mv_c >= 0.72 and abs(int(ml_g[0]) - int(ml_c[0])) <= 12 and abs(int(ml_g[1]) - int(ml_c[1])) <= 12:
+                        fx, fy = x0 + int(ml_g[0]), y0 + int(ml_g[1])
+                        door_box = (fx + 6, fy + 8, 34, 30)
+                        setattr(
+                            runner,
+                            "C_PET_HOUSE_DOOR",
+                            RuleClick(roi_front=door_box, roi_back=door_box, name="pet_house_door"),
+                        )
+                        try:
+                            self._emit(type="pets", event="house_template",
+                                       template="C_PET_HOUSE_DOOR",
+                                       score_gray=round(float(mv_g), 4),
+                                       score_rgb=round(float(mv_c), 4),
+                                       at=[fx, fy], door_box=list(door_box))
+                        except Exception:
+                            pass
+                        return True
+                # 2) Full template RGB fallback (when doorway sub-crop didn't match, e.g. slight scale diff)
+                if roi.size and roi.shape[0] >= tpl_rgb.shape[0] and roi.shape[1] >= tpl_rgb.shape[1]:
+                    res = cv2.matchTemplate(roi, tpl_rgb, cv2.TM_CCOEFF_NORMED)
                     _mn, mv, _ml, ml = cv2.minMaxLoc(res)
                     if mv >= 0.55 and house is not None:
                         fx, fy = x0 + int(ml[0]), y0 + int(ml[1])
-                        th, tw = tpl.shape[:2]
+                        th, tw = tpl_rgb.shape[:2]
                         try:
                             house.roi_front = [fx, fy, tw, th]
                             house.roi_back = [x0, y0, bw, bh]

@@ -321,6 +321,42 @@ def verify_record(rec, *, expected_id, expected_task, expected_config='tomoe1',
                 '每日琐事存在失败子项或仅局部进展退出，与完成标记冲突',
                 'daily_trifles_postcondition_missing',
             )
+    if expected_task == 'Exploration':
+        exp_incomplete_reasons = {
+            'exploration_scrolls_threshold',
+            'exploration_budget_done',
+            'exploration_budget_exhausted',
+            'exploration_chapter_not_found',
+            'exploration_chapter_mismatch',
+            'exploration_invite_failed',
+            'exploration_member_wait_timeout',
+            'exploration_exit_chapter_failed',
+            'time_budget_courtyard_return',
+            'no_actionable_target_left',
+            'battle_settled',
+        }
+        exp_settled = int(stats.get('exp_battles_settled') or 0) if _number(stats.get('exp_battles_settled')) else 0
+        exp_target = int(stats.get('exp_minions_target') or 0) if _number(stats.get('exp_minions_target')) else 0
+        for ev in events:
+            if ev.get('type') == 'exploration_battle_done':
+                if _number(ev.get('battles_settled')):
+                    exp_settled = max(exp_settled, int(ev.get('battles_settled')))
+                if exp_target <= 0 and _number(ev.get('minions_cnt')):
+                    exp_target = int(ev.get('minions_cnt'))
+        term_low = str(out.get('terminal_reason') or '').strip().lower()
+        if term_low in exp_incomplete_reasons:
+            prog = f'（已打 {exp_settled}/{exp_target} 只）' if exp_target > 0 else (f'（已打 {exp_settled} 只）' if exp_settled > 0 else '')
+            return result(
+                'needs_verification',
+                f'探索未完成{prog}：终态原因 {term_low} 表示提前让路、步数耗尽或异常退出，不能判定为完成',
+                'exploration_incomplete',
+            )
+        if exp_target > 0 and exp_settled < exp_target and term_low != 'exploration_time_limit':
+            return result(
+                'needs_verification',
+                f'探索尚未打满目标次数（{exp_settled}/{exp_target}），不能判定为完成',
+                'exploration_target_not_reached',
+            )
     if expected_task in BATTLE_TASKS:
         has_battle_settlement = (
             stats.get('battle_settlement_verified') is True

@@ -167,6 +167,23 @@ class TestE2EPolicyCore(unittest.TestCase):
         guard3.observe_outcome(PixelAction("wait", conf=0.9, action_conf=0.95), True)
         self.assertTrue(guard3.check(PixelAction("click", 625, 222, conf=0.9, action_conf=0.95, spatial_conf=0.8)).allowed)
 
+        # Premature / low-confidence / post-unchanged `done` must be rejected to DAgger fallback
+        guard4 = SafetyGuard(min_conf=0.55, min_done_conf=0.85, min_actions_before_done=3)
+        v_low_done = guard4.check(PixelAction("done", conf=0.60, action_conf=0.60))
+        self.assertFalse(v_low_done.allowed)
+        self.assertIn("low_done_conf", v_low_done.reason)
+        v_early_done = guard4.check(PixelAction("done", conf=0.95, action_conf=0.95))
+        self.assertFalse(v_early_done.allowed)
+        self.assertIn("premature_done", v_early_done.reason)
+        for _ in range(3):
+            guard4.observe_outcome(PixelAction("click", 300, 300, conf=0.9, action_conf=0.95, spatial_conf=0.8), True)
+        guard4.observe_outcome(PixelAction("click", 400, 300, conf=0.9, action_conf=0.95, spatial_conf=0.8), False)
+        v_unch_done = guard4.check(PixelAction("done", conf=0.95, action_conf=0.95))
+        self.assertFalse(v_unch_done.allowed)
+        self.assertIn("done_after_unchanged", v_unch_done.reason)
+        guard4.observe_external_step(changed=True)
+        self.assertTrue(guard4.check(PixelAction("done", conf=0.95, action_conf=0.95)).allowed)
+
     def test_promotion_gate_requires_live_shadow_when_enabled(self):
         vm = {"episodes": 6, "live_episodes": 6, "steps": 120, "spatial_steps": 90, "action_acc": 0.96, "coord_hit_60px": 0.91}
         ok_off, _ = check_promotion_gate(vm, require_live_shadow=False)
@@ -564,6 +581,60 @@ class TestE2EPolicyCore(unittest.TestCase):
             self.assertTrue((spec_dir / "candidate.pt").is_file())
             self.assertTrue((spec_dir / "checkpoint.pt").is_file())
             self.assertTrue(bool(r_spec.get("ckpt_id")))
+
+    def test_promotion_gate_blocks_loose_40px_and_low_overall_shadow_hit60(self):
+        # Regression for 2026-12-13 KekkaiUtilize ec5e7917: coord_hit_40px=0.8185 and overall
+        # shadow hit60=0.8432 slipped through because only changed_true_hit60 (0.8503) was checked.
+        vm_loose = {
+            "episodes": 20, "live_episodes": 20, "steps": 562, "spatial_steps": 551,
+            "action_acc": 0.989, "coord_hit_40px": 0.8185, "coord_hit_60px": 0.8911,
+        }
+        sh_borderline = {"spatial_steps": 389, "hit60": 0.8432, "changed_true_hit60": 0.8503}
+        ok, reasons = check_promotion_gate(vm_loose, require_live_shadow=True, shadow_metrics=sh_borderline)
+        self.assertFalse(ok)
+        self.assertTrue(any("coord_hit_40px" in r for r in reasons), reasons)
+        self.assertTrue(any("live_shadow_overall_hit60" in r for r in reasons), reasons)
+
+        vm_tight = dict(vm_loose, coord_hit_40px=0.86)
+        sh_good = {"spatial_steps": 389, "hit60": 0.87, "changed_true_hit60": 0.88}
+        ok2, reasons2 = check_promotion_gate(vm_tight, require_live_shadow=True, shadow_metrics=sh_good)
+        self.assertTrue(ok2, reasons2)
+
+    def test_resolve_e2e_checkpoint_respects_demoted_tasks_sidecar(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            prom_pt = root / "KekkaiUtilize" / "promoted.pt"
+            prom_pt.parent.mkdir(parents=True, exist_ok=True)
+            prom_pt.write_bytes(b"fake")
+            reg_path = root / "registry.json"
+            reg_path.write_text(json.dumps({
+                "promoted_by_task": {"KekkaiUtilize": str(prom_pt)},
+                "models": {"KekkaiUtilize": {"ckpt_id": "ec5e7917"}},
+            }), encoding="utf-8")
+
+            # Without demoted sidecar -> resolves promoted checkpoint
+            with patch.dict("os.environ", {"TOMOE_E2E_PRIMARY_TASKS": ""}, clear=False):
+                ckpt, mode = resolve_e2e_checkpoint("KekkaiUtilize", registry_path=reg_path, model_root=root)
+            self.assertEqual(ckpt, prom_pt)
+            self.assertEqual(mode, "promoted_registry")
+
+            # With demoted sidecar blocking ckpt_id -> fails closed back to shadow mode
+            (root / "demoted_tasks.json").write_text(json.dumps({
+                "KekkaiUtilize": {"block_all": False, "ckpt_ids": ["ec5e7917"]}
+            }), encoding="utf-8")
+            with patch.dict("os.environ", {"TOMOE_E2E_PRIMARY_TASKS": ""}, clear=False):
+                ckpt2, mode2 = resolve_e2e_checkpoint("KekkaiUtilize", registry_path=reg_path, model_root=root)
+            self.assertIsNone(ckpt2)
+            self.assertEqual(mode2, "demoted_ckpt")
+
+            # With block_all=True -> fails closed even for a new ckpt_id
+            (root / "demoted_tasks.json").write_text(json.dumps({
+                "KekkaiUtilize": {"block_all": True, "ckpt_ids": ["ec5e7917"]}
+            }), encoding="utf-8")
+            with patch.dict("os.environ", {"TOMOE_E2E_PRIMARY_TASKS": ""}, clear=False):
+                ckpt3, mode3 = resolve_e2e_checkpoint("KekkaiUtilize", registry_path=reg_path, model_root=root)
+            self.assertIsNone(ckpt3)
+            self.assertEqual(mode3, "demoted_live_failure")
 
 
 if __name__ == "__main__":

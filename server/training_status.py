@@ -498,14 +498,20 @@ _SHADOW_CACHE: dict = {"ts": 0.0, "data": None}
 
 
 def _cached_live_shadow(ttl_s: float = 60.0) -> dict:
-    """On-policy shadow accuracy of the small model over the last 72h (cached 60s)."""
+    """On-policy shadow accuracy (current ckpt with 24h fallback, cached 60s)."""
     now = time.time()
     if _SHADOW_CACHE["data"] is not None and now - _SHADOW_CACHE["ts"] < ttl_s:
         return _SHADOW_CACHE["data"]
     try:
-        from e2e_policy.shadow import aggregate_shadow
+        from e2e_policy.shadow import aggregate_shadow_for_gate
 
-        data = aggregate_shadow(since_hours=72.0)
+        data = aggregate_shadow_for_gate(
+            root=E2E_TRAJ_DIR,
+            registry_path=E2E_REGISTRY_FILE,
+            ckpt_since_hours=72.0,
+            fallback_since_hours=24.0,
+            min_shadow_steps=60,
+        )
     except Exception as exc:
         data = {"error": f"{type(exc).__name__}: {exc}"[:200]}
     _SHADOW_CACHE.update(ts=now, data=data)

@@ -55,6 +55,8 @@ class SafetyGuard:
 
     min_conf: float = 0.55
     min_spatial_conf: float = 0.12
+    min_done_conf: float = 0.85
+    min_actions_before_done: int = 4
     min_drag_distance_px: float = 28.0
     same_spot_radius_px: float = 36.0
     max_same_spot_unchanged: int = 3
@@ -71,6 +73,7 @@ class SafetyGuard:
     _recent_spatial: list[tuple[str, int, int]] = field(default_factory=list, init=False)
     _last_point: Optional[tuple[str, int, int]] = field(default=None, init=False)
     _wait_streak: int = field(default=0, init=False)
+    _executed_steps: int = field(default=0, init=False)
 
     def reset(self) -> None:
         self._unchanged_streak = 0
@@ -78,8 +81,22 @@ class SafetyGuard:
         self._recent_spatial.clear()
         self._last_point = None
         self._wait_streak = 0
+        self._executed_steps = 0
+
+    def clear_unchanged_streak(self) -> None:
+        """Reset unchanged counters after a verified screen transition (e.g. DAgger recovery)."""
+        self._unchanged_streak = 0
+        self._any_unchanged_streak = 0
+
+    def observe_external_step(self, changed: Optional[bool] = None) -> None:
+        """Keep step/unchanged counters aligned when OAS teacher runs a DAgger step."""
+        self._executed_steps += 1
+        if changed is True:
+            self.clear_unchanged_streak()
 
     def observe_outcome(self, action: PixelAction, changed: Optional[bool]) -> None:
+        if action.kind != "done":
+            self._executed_steps += 1
         if action.kind == "wait":
             self._wait_streak += 1
             self._any_unchanged_streak = 0
@@ -139,9 +156,34 @@ class SafetyGuard:
             )
             return SafetyVerdict(True, "ok", sanitized)
 
-        if action.kind in ("back", "done"):
+        if action.kind == "done":
+            if action.action_conf < self.min_done_conf:
+                return SafetyVerdict(
+                    False,
+                    f"low_done_conf:{action.action_conf:.3f}<{self.min_done_conf}",
+                )
+            if self._any_unchanged_streak > 0:
+                return SafetyVerdict(
+                    False,
+                    f"done_after_unchanged:x{self._any_unchanged_streak}",
+                )
+            if self._executed_steps < self.min_actions_before_done:
+                return SafetyVerdict(
+                    False,
+                    f"premature_done:steps={self._executed_steps}<{self.min_actions_before_done}",
+                )
             sanitized = PixelAction(
-                kind=action.kind,
+                kind="done",
+                conf=action.conf,
+                action_conf=action.action_conf,
+                spatial_conf=1.0,
+                reason=action.reason,
+            )
+            return SafetyVerdict(True, "ok", sanitized)
+
+        if action.kind == "back":
+            sanitized = PixelAction(
+                kind="back",
                 conf=action.conf,
                 action_conf=action.action_conf,
                 spatial_conf=1.0,

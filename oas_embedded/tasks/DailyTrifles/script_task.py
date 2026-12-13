@@ -383,11 +383,59 @@ class ScriptTask(GameUi, Summon, DailyTriflesAssets):
                 drain_timer.reset()
                 drain_timer.start()
                 continue
+            if self.appear_then_click(self.I_FRIENDSHIP_UP, interval=1):
+                drain_timer.reset()
+                drain_timer.start()
+                continue
             if drain_timer.reached():
                 break
 
-        self.goto_page(page_main)
+        # Explicitly peel the 吉闻 modal (I_CLOSE_LUCK_RED) before goto_page(page_main):
+        # after blessings finish, I_LUCK_TITLE may stop matching while page_friends underneath
+        # still matches, causing goto_page(page_main) to mistake page_friends_luck for page_friends
+        # and click I_UI_BACK_RED at the outer edge of the circular close button (2026-12-11 495a2632).
+        close_timer = Timer(8)
+        close_timer.start()
+        gone_frames = 0
+        for _ in range(24):
+            self.screenshot()
+            if self.ui_reward_appear_click():
+                gone_frames = 0
+                if close_timer.reached():
+                    break
+                continue
+            if self.appear_then_click(self.I_FRIENDSHIP_UP, interval=1):
+                gone_frames = 0
+                if close_timer.reached():
+                    break
+                continue
+            if self.appear(self.I_CLOSE_LUCK_RED):
+                gone_frames = 0
+                x, y, w, h = self.I_CLOSE_LUCK_RED.roi_front
+                inset_x = max(2, min(6, w // 4))
+                inset_y = max(2, min(6, h // 4))
+                inner_roi = (x + inset_x, y + inset_y, max(4, w - 2 * inset_x), max(4, h - 2 * inset_y))
+                self.click(RuleClick(roi_front=inner_roi, roi_back=inner_roi, name='LUCK_MODAL_CLOSE'), interval=1.2)
+                if close_timer.reached():
+                    break
+                continue
+            if self.appear(self.I_LUCK_TITLE):
+                gone_frames = 0
+                if close_timer.reached():
+                    break
+                continue
+            gone_frames += 1
+            if gone_frames >= 2 or close_timer.reached():
+                break
+
+        # Blessing & drain already succeeded; persist done_record before leaving page_friends
+        # (matching run_store so a transient page_friends->page_main recovery doesn't lose progress).
         self.config.daily_trifles.done_record.luck_msg_dt = datetime.now()
+        self.config.save()
+        try:
+            self.goto_page(page_main)
+        except TaskRecoveryFailed as exc:
+            logger.warning(f'Luck msg business completed; page cleanup failed separately: {exc}')
 
     def run_store(self):
         if self.check_store_all_done():

@@ -46,6 +46,15 @@ def exit_candidates(image):
 def exit_point(image):
     candidates = exit_candidates(image)
     if not candidates:
+        # Full-screen 万华牌 pack-opening overlay has no back arrow or close X
+        # and ignores Android BACK; only top-right 「跳过」 advances out of it.
+        try:
+            from tasks.DailyTrifles.courtyard_claim import _wanhua_popup
+            wanhua = _wanhua_popup(image)
+        except Exception:
+            wanhua = None
+        if wanhua is not None and wanhua[0] == 'wanhua_open' and wanhua[1] is not None:
+            return int(wanhua[1][0]), int(wanhua[1][1]), 'wanhua_skip'
         return None
     best = candidates[0]
     # Multiple distinct matching exits are ambiguous: let normal navigation decide.

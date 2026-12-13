@@ -252,6 +252,15 @@ class Tomoe1Device:
         if rgb is None:
             rgb = self._capture_adb()
         if rgb is None or rgb.shape != (720, 1280, 3):
+            # v126: Single clean nemu reconnect + retry on transient MuMu renderer hiccup (`screencap fail`)!
+            if self.instance is not None:
+                self.close()
+                time.sleep(0.40)
+                self._init_nemu()
+                rgb = self._capture_nemu()
+            if rgb is None or rgb.shape != (720, 1280, 3):
+                rgb = self._capture_adb()
+        if rgb is None or rgb.shape != (720, 1280, 3):
             raise DeviceError(
                 f"Failed to capture 1280x720 RGB frame from {self.serial}: "
                 f"got {None if rgb is None else rgb.shape}"

@@ -138,7 +138,58 @@ class ItachiCoinShop(Buy, GameUi, WeeklyPurchaseAssets):
             seen.add(d.image_frame_id)
             if self.appear(self.I_BUY_PLUS):
                 return True
+        # Diagnostic only (no extra clicks): capture why the opened Itachi card did not match I_BUY_PLUS
+        try:
+            from pathlib import Path as _P
+            diag_img = getattr(d, 'image', None)
+            if isinstance(diag_img, np.ndarray) and diag_img.shape == (720, 1280, 3):
+                diag_ocr = RuleOcr(roi=(420, 130, 440, 470), area=(420, 130, 440, 470),
+                                   mode='Full', method='Default', keyword='', name='itachi_diag')
+                diag_items = diag_ocr.detect_and_ocr(diag_img, logDisplay=False) or []
+                diag_txt = ' | '.join(
+                    str(getattr(it, 'ocr_text', '') or '').strip()
+                    for it in diag_items if str(getattr(it, 'ocr_text', '') or '').strip()
+                )
+                logger.warning(
+                    f'Itachi card open miss ({title}): shop_check={self.appear(self.I_ITACHI_SHOP_CHECK)} '
+                    f'buy_add={self.appear(self.I_BUY_ADD)} buy_sub={self.appear(self.I_BUY_SUB)} '
+                    f'reward={self.appear(self.I_UI_REWARD, threshold=0.6)} ocr=[{diag_txt[:200]}]'
+                )
+                diag_dir = _P(__file__).resolve().parents[3] / 'data' / 'itachi_debug'
+                diag_dir.mkdir(parents=True, exist_ok=True)
+                cv2.imwrite(str(diag_dir / 'last_card_open_fail.png'), cv2.cvtColor(diag_img, cv2.COLOR_RGB2BGR))
+        except Exception:
+            pass
+        # New shop UI: tapping the gift opens a read-only detail tooltip ("可获得勾玉×50…")
+        # instead of the buy dialog. No payment was dispatched; close the tooltip on a
+        # blank panel spot so it cannot block later navigation, then report unsupported.
+        if self._itachi_detail_tooltip_visible():
+            for blank in ((230, 610), (700, 330)):
+                try:
+                    d.click(x=blank[0], y=blank[1], control_name='ITACHI_TOOLTIP_DISMISS')
+                except TypeError:
+                    d.click(blank[0], blank[1])
+                except Exception:
+                    break
+                time.sleep(0.6)
+                self.screenshot()
+                if not self._itachi_detail_tooltip_visible():
+                    break
+            raise TaskRecoveryFailed('Itachi gift opened detail tooltip only; purchase UI unsupported, skipped without payment')
         raise TaskRecoveryFailed('Itachi card did not open; purchase state remains unknown')
+
+    def _itachi_detail_tooltip_visible(self) -> bool:
+        img = getattr(self.device, 'image', None)
+        if not isinstance(img, np.ndarray) or img.shape != (720, 1280, 3):
+            return False
+        try:
+            rule = RuleOcr(roi=(540, 220, 330, 90), area=(540, 220, 330, 90), mode='Full',
+                           method='Default', keyword='', name='itachi_detail_tooltip')
+            items = rule.detect_and_ocr(img, logDisplay=False) or []
+            txt = ''.join(str(getattr(it, 'ocr_text', '') or '') for it in items)
+            return '可获得' in txt
+        except Exception:
+            return False
 
     def _read_itachi_coin(self) -> tuple[int, int] | None:
         result = self.O_ITACHI_COIN.ocr(self.device.image)
