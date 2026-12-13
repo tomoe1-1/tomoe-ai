@@ -569,6 +569,38 @@ def _resolve_version_activity_action_budget(inst, args, req_budget: int) -> int:
     return max(int(req_budget), needed)
 
 
+def _resolve_goryou_action_budget(inst, args, req_budget: int) -> int:
+    """Scale GoryouRealm max_actions with configured goryou_config.limit_count (~4-6 actions/battle)."""
+    limit_count = 30
+    found = False
+    try:
+        runner_obj = getattr(inst, 'runner', None)
+        cfg_obj = getattr(runner_obj, 'config', None)
+        gr_root = getattr(cfg_obj, 'goryou_realm', None) or getattr(
+            getattr(cfg_obj, 'model', None), 'goryou_realm', None
+        )
+        gr_cfg = getattr(gr_root, 'goryou_config', None)
+        raw_cnt = getattr(gr_cfg, 'limit_count', None)
+        if raw_cnt is not None:
+            limit_count = max(1, int(raw_cnt))
+            found = True
+    except Exception:
+        pass
+    if not found:
+        try:
+            cfg_path = Path(args.oas) / 'config' / f'{args.config}.json'
+            if cfg_path.is_file():
+                raw_cfg = json.loads(cfg_path.read_text(encoding='utf-8-sig'))
+                raw_cnt = ((raw_cfg.get('goryou_realm') or {}).get('goryou_config') or {}).get('limit_count')
+                if raw_cnt is not None:
+                    limit_count = max(1, int(raw_cnt))
+        except Exception:
+            pass
+    # 每场御灵实测约 4~5 步（I_GR_FIRE + 可选准备 + 2~3 次结算），按 6 步/场 + 30 步导航/返庭院缓冲放大。
+    needed = min(2400, max(90, limit_count * 6 + 30))
+    return max(int(req_budget), needed)
+
+
 def main():
     ap=argparse.ArgumentParser()
     ap.add_argument('--task',required=True);ap.add_argument('--config',required=True)
@@ -745,6 +777,11 @@ def main():
                                     r_kw = dict(
                                         r_kw,
                                         max_actions=_resolve_version_activity_action_budget(inst, args, req_budget),
+                                    )
+                                elif args.task == 'GoryouRealm' and req_budget >= 15:
+                                    r_kw = dict(
+                                        r_kw,
+                                        max_actions=_resolve_goryou_action_budget(inst, args, req_budget),
                                     )
                                 elif req_budget >= 15:
                                     # Reserve up to 6 actions for returning cleanly to game courtyard (page_main)

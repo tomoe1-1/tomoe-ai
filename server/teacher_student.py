@@ -612,6 +612,23 @@ class HybridTeacherPolicy:
         self._ht_zero_ticket_polls: int = 0
         self._ht_bless_card_clicked: bool = False
         self._ht_switch_tries: int = 0
+        # 御灵之境（GoryouRealm）确定性多场闭环状态：
+        # 对齐 OAS GoryouRealm/script_task.py，按配置 goryou_class / limit_count / limit_time / lock_team_enable
+        # 庭院 -> 探索 -> 御灵 -> 选对应御灵与三层 -> 对齐锁阵容 -> 连续开战并统计结算场次，
+        # 直到打满 limit_count / 达到 limit_time / 门票耗尽 / 动作预算留出返庭院余量后再安全返庭院。
+        self._gr_lifecycle_complete: bool = False
+        self._gr_battles_fought: int = 0
+        self._gr_battles_won: int = 0
+        self._gr_battles_settled: int = 0
+        self._gr_fire_clicked: bool = False
+        self._gr_fire_clicked_at: float = 0.0
+        self._gr_fire_wait_polls: int = 0
+        self._gr_fire_inert_retries: int = 0
+        self._gr_battle_entered_for_round: bool = False
+        self._gr_last_outcome: Optional[str] = None
+        self._gr_lock_clicks: int = 0
+        self._gr_enter_boss_tries: int = 0
+        self._gr_hit_configured_time_limit: bool = False
         # 探索（Exploration）确定性闭环状态：
         # 对齐 OAS Exploration/script_task.py，支持精准定向翻页选章（绝不误点当前屏其他章节）、
         # 入口章名二次校验、单刷/队长邀请好友/队员接邀、加成开关、打满 minions_cnt/limit_time、
@@ -2523,6 +2540,10 @@ class HybridTeacherPolicy:
                 self._ht_battle_entered_for_round = True
                 if norm in ("win", "lose") or self._ht_last_outcome is None:
                     self._ht_last_outcome = norm
+            if self.task == "GoryouRealm":
+                self._gr_battle_entered_for_round = True
+                if norm in ("win", "lose") or self._gr_last_outcome is None:
+                    self._gr_last_outcome = norm
             if self.task == "VersionActivity":
                 self._va_battle_entered_for_round = True
                 if norm in ("win", "lose") or self._va_last_outcome is None:
@@ -2566,6 +2587,8 @@ class HybridTeacherPolicy:
                 self._rt_battle_entered_for_target = True
             if self.task == "HeroTest":
                 self._ht_battle_entered_for_round = True
+            if self.task == "GoryouRealm":
+                self._gr_battle_entered_for_round = True
             if self.task == "VersionActivity":
                 self._va_battle_entered_for_round = True
         self._emit(type="battle_prepare", task=self.task, page=page, selected=selected)
@@ -3117,6 +3140,8 @@ class HybridTeacherPolicy:
                     self._rt_battle_entered_for_target = True
                 if self.task == "HeroTest":
                     self._ht_battle_entered_for_round = True
+                if self.task == "GoryouRealm":
+                    self._gr_battle_entered_for_round = True
                 if self.task == "VersionActivity":
                     self._va_battle_entered_for_round = True
                 if self.task == "Duel" and (page == "page_battle" or self._rule_appears("I_BATTLE_INFO")):
@@ -4903,6 +4928,15 @@ class HybridTeacherPolicy:
                     stats["hero_test_battles_fought"] = int(self._ht_battles_fought)
                     stats["hero_test_battles_won"] = int(self._ht_battles_won)
                     stats["hero_test_battles_settled"] = int(self._ht_battles_settled)
+                if self.task == "GoryouRealm":
+                    gr_lim_cnt, gr_lim_sec = self._gr_limits(
+                        getattr(self.live, "runner", None) if self.live is not None else None
+                    )
+                    stats["goryou_battles_fought"] = int(self._gr_battles_fought)
+                    stats["goryou_battles_won"] = int(self._gr_battles_won)
+                    stats["goryou_battles_settled"] = int(self._gr_battles_settled)
+                    stats["goryou_limit_count"] = int(gr_lim_cnt)
+                    stats["goryou_limit_seconds"] = int(round(gr_lim_sec))
                 if self.task == "VersionActivity":
                     stats["va_card_battles_settled"] = int(self._va_card_battles_settled)
                     stats["va_trial_battles_settled"] = int(self._va_trial_battles_settled)
@@ -4952,6 +4986,7 @@ class HybridTeacherPolicy:
                     or (self.task == "RyouToppa" and self._rt_battles_settled > 0)
                     or (self.task == "RealmRaid" and int(getattr(self, "_rr_battles_settled", 0) or 0) > 0)
                     or (self.task == "HeroTest" and self._ht_battles_settled > 0)
+                    or (self.task == "GoryouRealm" and self._gr_battles_settled > 0)
                     or (self.task == "Exploration" and self._exp_battles_settled > 0)
                     or (self.task == "VersionActivity" and self._va_battles_settled > 0)
                 )
@@ -4998,6 +5033,13 @@ class HybridTeacherPolicy:
                         "hero_test_tickets_exhausted",
                         "hero_test_level_max",
                         "hero_test_budget_done",
+                    )
+                elif self.task == "GoryouRealm":
+                    battle_done_reasons = (
+                        "goryou_limit_reached",
+                        "goryou_time_limit",
+                        "goryou_tickets_exhausted",
+                        "goryou_budget_done",
                     )
                 elif self.task == "Exploration":
                     # 探索严禁把「突破券满让路 / 动作步数预算耗尽 / 单场 battle_settled / 中途异常退出」误判为已完成：
@@ -5101,6 +5143,7 @@ class HybridTeacherPolicy:
         "Secret",
         "TrueOrochi",
         "HeroTest",
+        "GoryouRealm",
         "RyouToppa",
         "Exploration",
         "Hunt",
@@ -5184,7 +5227,7 @@ class HybridTeacherPolicy:
             battle_pages = ("page_battle_prepare", "page_battle_team", "page_battle", "page_battle_result", "page_reward", None)
             if (
                 self._generic_battle_saw_settlement
-                and self.task not in ("DraftDuel", "Secret", "WantedQuests", "RyouToppa", "HeroTest", "Exploration", "RealmRaid", "VersionActivity")
+                and self.task not in ("DraftDuel", "Secret", "WantedQuests", "RyouToppa", "HeroTest", "Exploration", "RealmRaid", "VersionActivity", "GoryouRealm")
                 and (
                     page not in battle_pages
                     or (self.task == "DemonEncounter" and page is None)
@@ -5363,6 +5406,12 @@ class HybridTeacherPolicy:
         #    在每日琐事按用户配置执行完全部已启用子项并返庭院前，一律拦截冻结早停！
         if self.task == "DailyTrifles" and hook_name in ("_dt_progress_stop", "_queue_progress_stop"):
             if not getattr(self, "_dt_lifecycle_complete", False):
+                return None
+
+        # 8) GoryouRealm: 冻结 trace/live.py 的 _backrow_progress_stop 在 I_GR_FIRE 单次点击未立刻切换时
+        #    会直接置 _backrow_account_blocked 强杀整轮任务；在御灵多场闭环确认真实收尾条件前，一律拦截！
+        if self.task == "GoryouRealm" and hook_name == "_backrow_progress_stop":
+            if not getattr(self, "_gr_lifecycle_complete", False):
                 return None
 
         # 若已在庭院且双帧确认无叠层，直接记录庭院回执并放行结束
@@ -6502,6 +6551,49 @@ class HybridTeacherPolicy:
 
     # ---- 通用软时间预算 & 秘闻副本（Secret）多层连打辅助 ----
 
+    def _gr_limits(self, runner=None) -> tuple[int, float]:
+        """读取御灵之境（GoryouRealm）的 limit_count 与 limit_time（秒）。"""
+        lim_cnt = 30
+        lim_sec = 1800.0
+        tcfg_gr = self._oas_task_cfg()
+        gcfg = getattr(tcfg_gr, "goryou_config", None) if tcfg_gr is not None else None
+        if gcfg is None and runner is not None:
+            try:
+                cfg_obj = getattr(runner, "config", None)
+                gr_root = getattr(cfg_obj, "goryou_realm", None) or getattr(
+                    getattr(cfg_obj, "model", None), "goryou_realm", None
+                )
+                gcfg = getattr(gr_root, "goryou_config", None)
+            except Exception:
+                gcfg = None
+        if gcfg is not None:
+            raw_cnt = getattr(gcfg, "limit_count", None)
+            if raw_cnt is not None:
+                try:
+                    lim_cnt = max(1, int(raw_cnt))
+                except (TypeError, ValueError):
+                    pass
+            raw_t = getattr(gcfg, "limit_time", None)
+            if raw_t is not None:
+                try:
+                    if hasattr(raw_t, "hour") and hasattr(raw_t, "minute"):
+                        sec_v = (
+                            int(raw_t.hour) * 3600
+                            + int(raw_t.minute) * 60
+                            + int(getattr(raw_t, "second", 0))
+                        )
+                        if sec_v > 0:
+                            lim_sec = float(sec_v)
+                    elif isinstance(raw_t, str) and ":" in raw_t:
+                        parts = [int(p) for p in raw_t.strip().split(":")]
+                        if len(parts) == 3:
+                            sec_v = parts[0] * 3600 + parts[1] * 60 + parts[2]
+                            if sec_v > 0:
+                                lim_sec = float(sec_v)
+                except (TypeError, ValueError):
+                    pass
+        return lim_cnt, lim_sec
+
     def _effective_time_budget_s(self) -> float:
         """返回与 isolated_model 硬超时匹配的软返庭院时间预算（留足非战斗页回庭院缓冲）。"""
         if self.task == "Chess":
@@ -6532,6 +6624,10 @@ class HybridTeacherPolicy:
             runner_va = getattr(self.live, "runner", None) if self.live is not None else None
             _, _, _, va_lim_s = self._va_config(runner_va)
             return max(self.time_budget_s, min(7000.0, max(1680.0, float(va_lim_s) + 60.0)))
+        if self.task == "GoryouRealm":
+            runner_gr = getattr(self.live, "runner", None) if self.live is not None else None
+            _, gr_lim_s = self._gr_limits(runner_gr)
+            return max(self.time_budget_s, min(7000.0, max(1080.0, float(gr_lim_s) + 60.0)))
         if self.task in ("OtherWorldTwilight", "TrueOrochi"):
             return max(self.time_budget_s, 1320.0)
         return self.time_budget_s
@@ -9228,24 +9324,149 @@ class HybridTeacherPolicy:
                     return _act(lock_act)
                 return _act("click:I_EVOZONE_FIRE")
 
-        # 1f. GoryouRealm（御灵之境）：按配置选择 暗神龙/暗白蔵主/暗黑豹/暗孔雀/随机 与三层再点挑战
-        if self.task == "GoryouRealm" and page == "page_goryou_realm":
-            if self._rule_appears("I_GR_FIRE"):
-                lock_act = self._sync_team_lock_once(
-                    runner, "I_GR_LOCK", "I_GR_UNLOCK", key="GoryouRealm:lock"
-                )
-                if lock_act:
-                    return _act(lock_act)
-                return _act("click:I_GR_FIRE")
-            gr_cls = self._oas_cfg_str("goryou_config", "goryou_class")
-            if gr_cls:
+        # 1f. GoryouRealm（御灵之境）：对齐 OAS GoryouRealm/script_task.py 完整多场闭环：
+        #     庭院 -> 探索 -> 御灵 -> 选择配置御灵（暗神龙/暗白蔵主/暗黑豹/暗孔雀/随机）与三层 ->
+        #     对齐锁阵容 -> 按 limit_count & limit_time 连续开战，直到打满次数/超时/门票耗尽/预算留足余量后再安全返庭院。
+        if self.task == "GoryouRealm":
+            if page == "page_main" and self._rule_appears("I_MAIN_GOTO_EXPLORATION"):
+                return _act("click:I_MAIN_GOTO_EXPLORATION")
+            if page == "page_exploration" and self._rule_appears("I_EXPLORATION_GOTO_GORYOU_REALM"):
+                return _act("click:I_EXPLORATION_GOTO_GORYOU_REALM")
+
+            # 开局或中途落入无关界面（如 page_act_list / 阴阳寮 / 町中 / 其他探索子页）直接确定性退回，避免 100s LLM 兜底
+            if (
+                page not in ("page_main", "page_exploration", "page_goryou_realm", None)
+                and page not in ("page_battle_prepare", "page_battle_team", "page_battle", "page_battle_result", "page_reward")
+                and not self._any_battle_or_settlement_visible()
+            ):
+                for b in ("I_UI_BACK_YELLOW", "UI_UI_BACK_YELLOW", "I_UI_BACK_RED", "UI_UI_BACK_RED", "I_UI_BACK_BLUE", "UI_UI_BACK_BLUE"):
+                    if self._rule_appears(b):
+                        return _act(f"click:{b}")
+
+            # 点完挑战后若弹出购买/门票不足弹窗（可能遮挡 I_GR_FIRE 或使 page=None），先关弹窗再返庭院结束
+            if (
+                self._gr_fire_clicked
+                and not self._gr_battle_entered_for_round
+                and not self._any_battle_or_settlement_visible()
+                and self._rule_appears("I_UI_CANCEL", "I_RED_CLOSE", "I_CLOSE_RED", "I_REAL_MONEY")
+            ):
+                self._gr_ticket_modal_seen = True
+                for close_btn in ("I_UI_CANCEL", "I_RED_CLOSE", "I_CLOSE_RED", "I_UI_BACK_RED"):
+                    if self._rule_appears(close_btn):
+                        self._gr_fire_clicked = False
+                        return _act(f"click:{close_btn}")
+                self._gr_lifecycle_complete = True
+                return _return_courtyard("goryou_tickets_exhausted")
+
+            on_gr_surface = (
+                page == "page_goryou_realm"
+                or (page is None and self._rule_appears("I_GR_FIRE"))
+            )
+            if on_gr_surface and not self._any_battle_or_settlement_visible():
+                lim_cnt, lim_sec = self._gr_limits(runner)
+                gr_cls = self._oas_cfg_str("goryou_config", "goryou_class")
+                if getattr(self, "_gr_ticket_modal_seen", False):
+                    self._gr_lifecycle_complete = True
+                    return _return_courtyard("goryou_tickets_exhausted")
+
+                # A) 刚打完一场落回御灵挑战界面：结清本场战果，清零单场标记，继续连打
+                if (
+                    (self._gr_fire_clicked and (self._gr_battle_entered_for_round or self._generic_battle_saw_settlement))
+                    or (not self._gr_fire_clicked and self._generic_battle_saw_settlement)
+                ):
+                    outcome_gr = self._gr_last_outcome
+                    self._gr_fire_clicked = False
+                    self._gr_fire_clicked_at = 0.0
+                    self._gr_fire_wait_polls = 0
+                    self._gr_fire_inert_retries = 0
+                    self._gr_battle_entered_for_round = False
+                    self._gr_last_outcome = None
+                    self._generic_battle_entered = False
+                    self._generic_battle_saw_settlement = False
+                    self._post_settlement_overlay_clicks = 0
+                    if self.live is not None:
+                        try:
+                            setattr(self.live, "_backrow_account_blocked", False)
+                        except Exception:
+                            pass
+                    self._gr_battles_fought += 1
+                    self._gr_battles_settled += 1
+                    if outcome_gr != "lose":
+                        self._gr_battles_won += 1
+                    self._emit(
+                        type="goryou_battle_done",
+                        goryou_class=gr_cls or "default",
+                        outcome=outcome_gr or "win",
+                        battles_fought=self._gr_battles_fought,
+                        battles_won=self._gr_battles_won,
+                        limit_count=lim_cnt,
+                    )
+
+                # B) 次数 / 时间 / 动作预算核验（与 OAS GoryouRealm/script_task.py 一致）
+                if self._gr_battles_fought >= lim_cnt:
+                    self._gr_lifecycle_complete = True
+                    return _return_courtyard("goryou_limit_reached")
+                elapsed_gr = time.monotonic() - self._started_monotonic
+                eff_gr_budget = min(lim_sec, max(90.0, self._effective_time_budget_s() - 25.0))
+                if elapsed_gr >= eff_gr_budget:
+                    self._gr_hit_configured_time_limit = bool(elapsed_gr >= lim_sec - 5.0)
+                    self._gr_lifecycle_complete = True
+                    return _return_courtyard(
+                        "goryou_time_limit" if self._gr_battles_settled > 0 else "time_budget_courtyard_return"
+                    )
+                max_budget_gr = int(getattr(self, "_run_max_actions", 0) or 0)
+                used_steps_gr = int(getattr(self, "_predict_calls", 0) or 0)
+                if max_budget_gr > 0 and (max_budget_gr - used_steps_gr) <= 8:
+                    self._gr_lifecycle_complete = True
+                    return _return_courtyard(
+                        "goryou_budget_done" if self._gr_battles_settled > 0 else "goryou_budget_exhausted"
+                    )
+
+                # C) 点完挑战后未切入战斗时的防死点与无门票检测（对齐 OAS enter_battle 2~4 次重试退出）
+                if self._gr_fire_clicked and not self._gr_battle_entered_for_round:
+                    elapsed_fire = time.monotonic() - float(self._gr_fire_clicked_at or 0.0)
+                    if last_changed is not False and self._gr_fire_wait_polls < 2 and elapsed_fire < 4.0:
+                        self._gr_fire_wait_polls += 1
+                        return _wait("goryou_battle_start_wait", sleep_s=1.0)
+                    if self._gr_fire_inert_retries < 3:
+                        self._gr_fire_inert_retries += 1
+                        self._gr_fire_clicked = False
+                        self._gr_fire_wait_polls = 0
+                    else:
+                        self._gr_lifecycle_complete = True
+                        return _return_courtyard("goryou_tickets_exhausted")
+
+                # D) 挑战按钮可见：先确保选定三层（若刚从四御灵总览切入）、同步锁阵容，再点挑战开下一场
+                if self._rule_appears("I_GR_FIRE"):
+                    if (
+                        getattr(self, "_goryou_boss_clicked", False)
+                        and not getattr(self, "_goryou_lv3_clicked", False)
+                        and hasattr(runner, "C_GR_LEVEL_3")
+                    ):
+                        self._goryou_lv3_clicked = True
+                        return _act("click:C_GR_LEVEL_3")
+                    if self._gr_lock_clicks < 2:
+                        want_lock = self._oas_cfg_bool("general_battle_config", "lock_team_enable", default=None)
+                        if want_lock is True and self._rule_appears("I_GR_UNLOCK") and not self._rule_appears("I_GR_LOCK"):
+                            self._gr_lock_clicks += 1
+                            return _act("click:I_GR_UNLOCK")
+                        if want_lock is False and self._rule_appears("I_GR_LOCK") and not self._rule_appears("I_GR_UNLOCK"):
+                            self._gr_lock_clicks += 1
+                            return _act("click:I_GR_LOCK")
+                    self._gr_fire_clicked = True
+                    self._gr_fire_clicked_at = time.monotonic()
+                    self._gr_fire_wait_polls = 0
+                    self._gr_battle_entered_for_round = False
+                    return _act("click:I_GR_FIRE")
+
+                # E) 四御灵总览页（I_GR_FIRE 尚未出现）：按配置选择 暗神龙/暗白蔵主/暗黑豹/暗孔雀/随机 与三层
                 gr_map = {
                     "暗神龙": "C_GR_C_1",
                     "暗白蔵主": "C_GR_C_2",
                     "暗黑豹": "C_GR_C_3",
                     "暗孔雀": "C_GR_C_4",
                 }
-                if gr_cls == "随机":
+                if gr_cls == "随机" or not gr_cls:
                     chosen_gr = getattr(self, "_goryou_random_rule", None)
                     if not chosen_gr:
                         chosen_gr = f"C_GR_C_{(datetime.now().weekday() % 4) + 1}"
@@ -9255,11 +9476,19 @@ class HybridTeacherPolicy:
                 if chosen_gr and hasattr(runner, chosen_gr):
                     if not getattr(self, "_goryou_boss_clicked", False):
                         self._goryou_boss_clicked = True
-                        self._emit(type="oas_stage_selected", task=self.task, stage=gr_cls, rule=chosen_gr)
+                        self._gr_enter_boss_tries += 1
+                        self._emit(type="oas_stage_selected", task=self.task, stage=gr_cls or "随机", rule=chosen_gr)
                         return _act(f"click:{chosen_gr}")
                     if not getattr(self, "_goryou_lv3_clicked", False) and hasattr(runner, "C_GR_LEVEL_3"):
                         self._goryou_lv3_clicked = True
                         return _act("click:C_GR_LEVEL_3")
+                    if self._gr_enter_boss_tries < 2:
+                        self._goryou_boss_clicked = False
+                        self._goryou_lv3_clicked = False
+                        return _act(f"click:{chosen_gr}")
+                    # 连续两次点击对应御灵仍未弹出 I_GR_FIRE（例如周一未开放或选定御灵当日未开）
+                    self._gr_lifecycle_complete = True
+                    return _return_courtyard("goryou_not_open")
 
         # 2. OtherWorldTwilight：町中 -> 逢魔之时 -> I_DE_TO_OTHER_WORLD -> page_owt -> I_OWT_FIRE
         if self.task == "OtherWorldTwilight":
@@ -10015,8 +10244,8 @@ class HybridTeacherPolicy:
                         self._exp_chapter_unavailable = False
                     else:
                         return _exp_finish("exploration_chapter_not_found")
-                # 若开局意外滞留在探索分支外的页面（如前一任务遗留的阴阳寮/结界/町中），立即确定性退回庭院，
-                # 避免走 2 轮外部 LLM 耗时 85s 才点返回（回归：2026-12-13 f36a7b82）。
+                # 若开局意外滞留在探索分支外的页面（如前一任务遗留的御灵/阴阳寮/结界/町中/其他探索子页），立即确定性退回，
+                # 避免走外部 LLM 耗时 40~85s 才点返回（回归：2026-12-13 f36a7b82 / ac3f7b08）。
                 if page in (
                     "page_guild",
                     "page_guild_realm",
@@ -10027,6 +10256,20 @@ class HybridTeacherPolicy:
                     "page_mall",
                     "page_daily",
                     "page_activity",
+                    "page_act_list",
+                    "page_summon",
+                    "page_goryou_realm",
+                    "page_soul_zones",
+                    "page_awake_zones",
+                    "page_realm_raid",
+                    "page_area_boss",
+                    "page_delegation",
+                    "page_hero_test",
+                    "page_hero_mode",
+                    "page_secret_zones",
+                    "page_six_gates",
+                    "page_bondling_fairyland",
+                    "page_wanted",
                 ):
                     for _eb in ("I_TOWN_GOTO_MAIN", "I_UI_BACK_YELLOW", "UI_UI_BACK_YELLOW", "I_UI_BACK_BLUE", "I_UI_BACK_RED"):
                         if self._rule_appears(_eb):
@@ -13244,7 +13487,7 @@ class HybridTeacherPolicy:
             )
             if (
                 self._generic_battle_saw_settlement
-                and self.task not in ("DraftDuel", "Secret", "WantedQuests", "RyouToppa", "HeroTest", "Exploration", "RealmRaid", "VersionActivity")
+                and self.task not in ("DraftDuel", "Secret", "WantedQuests", "RyouToppa", "HeroTest", "Exploration", "RealmRaid", "VersionActivity", "GoryouRealm")
                 and page not in battle_pages
                 and post_battle_ready
                 and not self._any_battle_or_settlement_visible()

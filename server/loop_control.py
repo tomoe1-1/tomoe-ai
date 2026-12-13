@@ -155,6 +155,141 @@ def device_owners(profile: str = "tomoe1"):
             and _cmd_belongs_to_profile(cmd, clean)]
 
 
+def _iter_python_pid_ppid_cmd() -> dict[int, tuple[int, str]]:
+    """Return {pid: (ppid, cmdline)} for all python.exe / pythonw.exe processes."""
+    rows: dict[int, tuple[int, str]] = {}
+    try:
+        import psutil  # type: ignore
+        for proc in psutil.process_iter(["pid", "ppid", "name", "cmdline"]):
+            name = (proc.info.get("name") or "").lower()
+            if name not in ("python.exe", "pythonw.exe"):
+                continue
+            pid = int(proc.info["pid"])
+            ppid = int(proc.info.get("ppid") or 0)
+            cmd = " ".join(proc.info.get("cmdline") or [])
+            rows[pid] = (ppid, cmd)
+        return rows
+    except Exception:
+        pass
+    try:
+        cmd = (
+            "Get-CimInstance Win32_Process -Filter "
+            "\"Name='python.exe' OR Name='pythonw.exe'\" | "
+            "ForEach-Object { \"{0}`t{1}`t{2}\" -f $_.ProcessId, $_.ParentProcessId, $_.CommandLine }"
+        )
+        raw = subprocess.check_output(
+            ["powershell.exe", "-NoLogo", "-NoProfile", "-NonInteractive",
+             "-WindowStyle", "Hidden", "-Command", cmd],
+            creationflags=CREATE_NO_WINDOW,
+            stderr=subprocess.DEVNULL,
+            timeout=8,
+        )
+        for line in raw.decode("utf-8", errors="replace").splitlines():
+            parts = line.split("\t", 2)
+            if len(parts) != 3:
+                continue
+            try:
+                rows[int(parts[0])] = (int(parts[1]), parts[2] or "")
+            except ValueError:
+                continue
+    except Exception:
+        pass
+    return rows
+
+
+def find_orphan_model_workers(procs: dict[int, tuple[int, str]] | None = None) -> list[dict]:
+    """Identify model_run_worker.py processes whose ancestor run_server.py is dead.
+
+    Never returns workers owned by any live run_server.py, and never touches
+    flywheel, start_model.py, or standalone chess_pro.runner processes.
+    """
+    table = procs if procs is not None else _iter_python_pid_ppid_cmd()
+    live_servers = {
+        pid for pid, (_, cmd) in table.items()
+        if "run_server.py" in cmd
+    }
+
+    def _has_live_server_ancestor(pid: int) -> bool:
+        cur = pid
+        seen: set[int] = set()
+        for _ in range(6):
+            if cur in seen or cur not in table:
+                return False
+            seen.add(cur)
+            ppid = table[cur][0]
+            if ppid in live_servers:
+                return True
+            if ppid <= 0 or ppid == cur:
+                return False
+            cur = ppid
+        return False
+
+    orphans: list[dict] = []
+    for pid, (ppid, cmd) in table.items():
+        if "model_run_worker.py" not in cmd:
+            continue
+        if _has_live_server_ancestor(pid):
+            continue
+        m_stop = re.search(r"--stop\s+(\"[^\"]+\"|'[^']+'|\S+)", cmd)
+        if not m_stop:
+            continue
+        stop_path = m_stop.group(1).strip("\"'").strip()
+        m_cfg = re.search(r"--config\s+(\"[^\"]+\"|'[^']+'|\S+)", cmd)
+        cfg = m_cfg.group(1).strip("\"'").strip() if m_cfg else ""
+        orphans.append({
+            "pid": pid,
+            "ppid": ppid,
+            "config": cfg,
+            "stop_path": stop_path,
+        })
+    return orphans
+
+
+def reap_orphan_model_workers(wait_s: float = 3.0) -> list[dict]:
+    """Cooperatively stop (via STOP file) and clean up orphaned model_run_worker.py processes.
+
+    Called once on run_server.py startup so restarting the service never leaves
+    stale workers from the dead previous run_server.py blocking devices with
+    `*_device_busy: 检测到该窗口仍有未退出的执行进程`.
+    """
+    orphans = find_orphan_model_workers()
+    if not orphans:
+        return []
+    written_stops: set[str] = set()
+    for item in orphans:
+        sp = item["stop_path"]
+        if sp and sp not in written_stops:
+            written_stops.add(sp)
+            try:
+                p = Path(sp)
+                if p.parent.is_dir():
+                    p.write_text("server_restart_orphan_cleanup\n", encoding="utf-8")
+            except OSError:
+                pass
+    deadline = time.monotonic() + max(0.0, float(wait_s))
+    remaining_pids = {item["pid"] for item in orphans}
+    while remaining_pids and time.monotonic() < deadline:
+        time.sleep(0.25)
+        alive = set(_iter_python_pid_ppid_cmd().keys())
+        remaining_pids &= alive
+    if remaining_pids:
+        for pid in sorted(remaining_pids):
+            try:
+                if os.name == "nt":
+                    subprocess.run(
+                        ["taskkill", "/PID", str(pid), "/T", "/F"],
+                        creationflags=CREATE_NO_WINDOW,
+                        stdout=subprocess.DEVNULL,
+                        stderr=subprocess.DEVNULL,
+                        timeout=5,
+                    )
+                else:
+                    os.kill(pid, 15)
+            except Exception:
+                pass
+    return orphans
+
+
 def device_status(profile: str = "tomoe1"):
     clean = str(profile or "tomoe1").strip() or "tomoe1"
     try:

@@ -1152,6 +1152,168 @@ class FastSettleAndOverlayGuardTests(unittest.TestCase):
         _auto_enter_courtyard_if_login(inst, args, threading.Event(), sink_events.append, game_launched=False)
         self.assertEqual(sink_events, [])
 
+    def test_goryou_realm_multi_battle_continues_past_first_settlement_and_respects_limits(self):
+        # Regression for 2026-12-13 406f2ee0 / 2fc720f6:
+        # GoryouRealm configured with limit_count=300 exited after 1 battle with battle_settled.
+        # Verify:
+        # 1) Exits stray page_act_list deterministically without LLM;
+        # 2) Continues past battle #1 instead of latching battle_settled;
+        # 3) Stops with goryou_limit_reached once battles_fought == limit_count;
+        # 4) Stops with goryou_tickets_exhausted after 3 inert I_GR_FIRE clicks (ignoring frozen _backrow_progress_stop);
+        # 5) _resolve_goryou_action_budget scales budget for limit_count=300.
+        import time
+        from types import SimpleNamespace
+        from tools.model_run_worker import _resolve_goryou_action_budget
+
+        def _make_gr(limit_count=3, limit_time="00:30:00", lock_team=True):
+            cfg = SimpleNamespace(
+                goryou_realm=SimpleNamespace(
+                    goryou_config=SimpleNamespace(
+                        limit_count=limit_count,
+                        limit_time=limit_time,
+                        goryou_class="暗黑豹",
+                    ),
+                    general_battle_config=SimpleNamespace(lock_team_enable=lock_team),
+                )
+            )
+            runner = SimpleNamespace(
+                config=cfg,
+                device=SimpleNamespace(image=None),
+                C_GR_C_3=SimpleNamespace(name="C_GR_C_3"),
+                C_GR_LEVEL_3=SimpleNamespace(name="C_GR_LEVEL_3"),
+            )
+            live = SimpleNamespace(runner=runner, stats={}, _backrow_account_blocked=False)
+            pol = HybridTeacherPolicy.__new__(HybridTeacherPolicy)
+            pol.task = "GoryouRealm"
+            pol.live = live
+            pol.oas_repo = Path(".")
+            pol.time_budget_s = 270.0
+            pol._time_budget_explicit = False
+            pol._started_monotonic = time.monotonic()
+            pol._run_max_actions = 1830
+            pol._predict_calls = 5
+            pol._recent_actions = []
+            pol._emitted = []
+            pol._emit = lambda **kw: pol._emitted.append(kw)
+            pol._unban_labels = lambda *a, **kw: None
+            pol._clear_device_click_history = lambda: None
+            pol._reset_device_stuck_timer = lambda: None
+            pol._any_battle_or_settlement_visible = lambda: False
+            pol._generic_battle_entered = False
+            pol._generic_battle_saw_settlement = False
+            pol._post_settlement_overlay_clicks = 0
+            pol._cr = SimpleNamespace(
+                pending=False,
+                completed_emitted=False,
+                trigger_reason=None,
+                trigger_hook=None,
+                steps=0,
+                max_steps=8,
+            )
+            pol._gr_lifecycle_complete = False
+            pol._gr_battles_fought = 0
+            pol._gr_battles_won = 0
+            pol._gr_battles_settled = 0
+            pol._gr_fire_clicked = False
+            pol._gr_fire_clicked_at = 0.0
+            pol._gr_fire_wait_polls = 0
+            pol._gr_fire_inert_retries = 0
+            pol._gr_battle_entered_for_round = False
+            pol._gr_last_outcome = None
+            pol._gr_lock_clicks = 0
+            pol._gr_enter_boss_tries = 0
+            pol._gr_hit_configured_time_limit = False
+            pol._gr_ticket_modal_seen = False
+            pol._oas_task_cfg = lambda: cfg.goryou_realm
+            pol._drive_generic_courtyard_return = lambda p, last_changed=None: ("click:I_UI_BACK_YELLOW", 0.96, "return_to_courtyard")
+            return pol, live, cfg
+
+        # 1) Stray page_act_list exits deterministically
+        pol, live, cfg = _make_gr(limit_count=3)
+        visible = {"I_UI_BACK_YELLOW"}
+        pol._rule_appears = lambda *names: any(n in visible for n in names)
+        st_stray = SimpleNamespace(page="page_act_list", last_changed=True)
+        self.assertEqual(
+            pol._handle_task_oas_lifecycle(st_stray, "page_act_list"),
+            ("click:I_UI_BACK_YELLOW", 0.96, "oas_modal_action"),
+        )
+
+        # 2) Battle #1 settles -> _intercept_progress_stop does NOT stop, lifecycle clicks I_GR_FIRE again
+        visible = {"I_GR_FIRE", "I_GR_LOCK"}
+        st_gr = SimpleNamespace(page="page_goryou_realm", last_changed=True)
+        self.assertEqual(
+            pol._handle_task_oas_lifecycle(st_gr, "page_goryou_realm"),
+            ("click:I_GR_FIRE", 0.96, "oas_modal_action"),
+        )
+        # Simulate battle #1 completing
+        pol._generic_battle_entered = True
+        pol._generic_battle_saw_settlement = True
+        pol._gr_battle_entered_for_round = True
+        pol._gr_last_outcome = "win"
+        self.assertIsNone(pol._intercept_progress_stop("_queue_progress_stop", lambda _p: None, "page_goryou_realm"))
+        self.assertFalse(pol._cr.pending)
+        # Next step in lifecycle settles round 1 and fires round 2!
+        self.assertEqual(
+            pol._handle_task_oas_lifecycle(st_gr, "page_goryou_realm"),
+            ("click:I_GR_FIRE", 0.96, "oas_modal_action"),
+        )
+        self.assertEqual(pol._gr_battles_fought, 1)
+        self.assertEqual(pol._gr_battles_settled, 1)
+
+        # 3) Reaching limit_count=3 returns to courtyard with goryou_limit_reached
+        pol._gr_battles_fought = 2
+        pol._gr_battles_settled = 2
+        pol._generic_battle_saw_settlement = True
+        pol._gr_battle_entered_for_round = True
+        act_done = pol._handle_task_oas_lifecycle(st_gr, "page_goryou_realm")
+        self.assertEqual(act_done, ("click:I_UI_BACK_YELLOW", 0.96, "return_to_courtyard"))
+        self.assertEqual(pol._gr_battles_fought, 3)
+        self.assertEqual(pol._cr.trigger_reason, "goryou_limit_reached")
+        self.assertTrue(pol._gr_lifecycle_complete)
+
+        # 4) Frozen _backrow_progress_stop is blocked until 3 inert I_GR_FIRE retries exhaust tickets
+        pol2, live2, _ = _make_gr(limit_count=300)
+        visible2 = {"I_GR_FIRE", "I_GR_LOCK"}
+        pol2._rule_appears = lambda *names: any(n in visible2 for n in names)
+        self.assertIsNone(pol2._intercept_progress_stop("_backrow_progress_stop", lambda _p: "account_blocked", "page_goryou_realm"))
+        st_inert = SimpleNamespace(page="page_goryou_realm", last_changed=False)
+        for _ in range(4):
+            act = pol2._handle_task_oas_lifecycle(st_inert, "page_goryou_realm")
+            self.assertEqual(act, ("click:I_GR_FIRE", 0.96, "oas_modal_action"))
+        # 5th inert poll exceeds 3 retries -> tickets exhausted
+        act_end = pol2._handle_task_oas_lifecycle(st_inert, "page_goryou_realm")
+        self.assertEqual(act_end, ("click:I_UI_BACK_YELLOW", 0.96, "return_to_courtyard"))
+        self.assertEqual(pol2._cr.trigger_reason, "goryou_tickets_exhausted")
+
+        # 5) Effective time budget & worker action budget scale with limit_count=300 / limit_time=00:30:00
+        self.assertGreaterEqual(pol2._effective_time_budget_s(), 1860.0)
+        inst = SimpleNamespace(runner=SimpleNamespace(config=SimpleNamespace(
+            goryou_realm=SimpleNamespace(goryou_config=SimpleNamespace(limit_count=300))
+        )))
+        args = SimpleNamespace(oas=".", config="tomoe2")
+        self.assertEqual(_resolve_goryou_action_budget(inst, args, 20), 1830)
+
+    def test_find_orphan_model_workers_only_targets_dead_server_children(self):
+        from server.loop_control import find_orphan_model_workers
+
+        procs = {
+            # New live run_server.py pair
+            57040: (24684, "pythonw.exe -B F:/tomoe-ai/run_server.py --port 22271"),
+            34748: (57040, "pythonw.exe -B F:/tomoe-ai/run_server.py --port 22271"),
+            # Live worker owned by new run_server.py (must NOT be flagged)
+            9001: (34748, "python.exe tools/model_run_worker.py --config tomoe2 --stop F:/runs/live/STOP"),
+            9002: (9001, "python.exe tools/model_run_worker.py --config tomoe2 --stop F:/runs/live/STOP"),
+            # Orphaned worker pair from dead previous run_server.py (ppid=37068 dead -> MUST be flagged)
+            18612: (37068, "python.exe tools/model_run_worker.py --config tomoe2 --stop F:/runs/old/STOP"),
+            61248: (18612, "python.exe tools/model_run_worker.py --config tomoe2 --stop F:/runs/old/STOP"),
+            # Unrelated processes (must NEVER be flagged)
+            37696: (15188, "pythonw.exe -m e2e_policy.flywheel --device cuda"),
+            7777: (1000, "python.exe -m chess_pro.runner --config tomoe1"),
+        }
+        orphans = find_orphan_model_workers(procs)
+        self.assertEqual({o["pid"] for o in orphans}, {18612, 61248})
+        self.assertTrue(all(o["stop_path"] == "F:/runs/old/STOP" for o in orphans))
+
 
 if __name__ == "__main__":
     unittest.main()

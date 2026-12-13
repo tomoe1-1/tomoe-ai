@@ -103,6 +103,21 @@ def run_isolated(rec, oas_repo, max_actions):
                 except Exception:
                     pass
                 base_timeout = max(base_timeout, min(7200.0, max(1800.0, va_limit_s + 180.0)))
+            if getattr(rec, 'task', None) == 'GoryouRealm':
+                gr_limit_s = 1800.0
+                try:
+                    cfg_path = Path(oas_repo) / 'config' / f'{rec.config}.json'
+                    if cfg_path.is_file():
+                        raw_cfg = json.loads(cfg_path.read_text(encoding='utf-8-sig'))
+                        lt = str(((raw_cfg.get('goryou_realm') or {}).get('goryou_config') or {}).get('limit_time') or '').strip()
+                        parts = [int(p) for p in lt.split(':')] if lt else []
+                        if len(parts) == 3:
+                            sec = parts[0] * 3600 + parts[1] * 60 + parts[2]
+                            if sec > 0:
+                                gr_limit_s = float(sec)
+                except Exception:
+                    pass
+                base_timeout = max(base_timeout, min(7200.0, max(1200.0, gr_limit_s + 180.0)))
             if chess_lineup is not None:
                 chess_limit = MATCH_TIME_LIMIT_S
                 try:

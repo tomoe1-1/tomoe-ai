@@ -121,6 +121,17 @@ def main():
 
     import uvicorn
     from server.app import app
+    try:
+        from server.loop_control import reap_orphan_model_workers
+        reaped = reap_orphan_model_workers(wait_s=3.0)
+        if reaped:
+            logging.getLogger(__name__).info(
+                "Reaped %d orphaned model_run_worker process(es) from previous server instance: %s",
+                len(reaped),
+                [(r["pid"], r["config"]) for r in reaped],
+            )
+    except Exception as exc:
+        logging.getLogger(__name__).warning("Orphan worker cleanup skipped: %s", exc)
     print(f"Tomoe AI service on http://{args.host}:{args.port}  "
           f"(docs: /docs)  log: {LOG_PATH}")
     uvicorn.run(app, host=args.host, port=args.port, log_level="info")
