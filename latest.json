@@ -1,20 +1,20 @@
 {
   "ok": true,
-  "version": "1.0.15",
-  "engine_version": "1.0.15",
-  "models_version": "1.0.15",
+  "version": "1.0.16",
+  "engine_version": "1.0.16",
+  "models_version": "1.0.16",
   "channel": "stable",
   "kind": "full",
   "source_included": true,
   "bundle_kind": "tomoe-ai-only",
-  "published_at": "2026-12-14T20:35:45+08:00",
-  "notes": "fix(chess_pro,tasks): chess_pro v132 dedup/seed, scale HeroTest/GoryouRealm budgets, and escape stray VersionActivity pages",
-  "filename": "tomoe-update-1.0.15-full.zip",
+  "published_at": "2026-12-14T21:11:30+08:00",
+  "notes": "fix(device,trace): add minitouch->ADB session circuit-breaker fallback and harden settings overlay & courtyard scroll recovery",
+  "filename": "tomoe-update-1.0.16-full.zip",
   "files_count": 1474,
-  "size_bytes": 12586384,
-  "sha256": "3374fa68862be051413128778f4aead91bf0cd8fb9aa8f9c2fc62c711107b2ef",
-  "download_url": "https://github.com/tomoe1-1/tomoe-ai/releases/download/v1.0.15/tomoe-update-1.0.15-full.zip",
+  "size_bytes": 12588019,
+  "sha256": "71c7102257ddfa300862f8836bc9716e560c191fac0319850dc34f08e99ad170",
+  "download_url": "https://github.com/tomoe1-1/tomoe-ai/releases/download/v1.0.16/tomoe-update-1.0.16-full.zip",
   "fallback_download_urls": [
-    "https://tomoe-ai-hub.tomoe-ai.workers.dev/api/v1/releases/download/v1.0.15/tomoe-update-1.0.15-full.zip"
+    "https://tomoe-ai-hub.tomoe-ai.workers.dev/api/v1/releases/download/v1.0.16/tomoe-update-1.0.16-full.zip"
   ]
 }
