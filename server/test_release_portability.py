@@ -251,6 +251,56 @@ class TestReleasePortability(unittest.TestCase):
             self.assertEqual(len(cat["edges"]), 2)
             self.assertEqual(len(cat["assets"]), 4)
 
+    def test_adbutils_v2_without_private_stream_connection_imports_cleanly(self) -> None:
+        import importlib
+        oas_root = str(WORKSPACE / "oas_embedded")
+        added_path = oas_root not in sys.path
+        if added_path:
+            sys.path.append(oas_root)
+        fake_adbutils = types.ModuleType("adbutils")
+
+        class FakeAdbConnection:
+            def __init__(self, conn):
+                self.conn = conn
+
+        fake_adbutils.AdbConnection = FakeAdbConnection
+        fake_adbutils.AdbDevice = object
+        fake_adbutils.AdbClient = object
+        fake_adbutils.AdbTimeout = TimeoutError
+        fake_adbutils.AdbError = RuntimeError
+        fake_adbutils.Network = types.SimpleNamespace()
+
+        orig_adbutils = sys.modules.get("adbutils")
+        orig_utils = sys.modules.pop("module.device.method.utils", None)
+        try:
+            sys.modules["adbutils"] = fake_adbutils
+            mod = importlib.import_module("module.device.method.utils")
+            self.assertIs(mod._AdbConnBase, FakeAdbConnection)
+
+            class FakeSock:
+                def __init__(self):
+                    self.timeouts = []
+                    self.chunks = [b"hello", b""]
+
+                def settimeout(self, t):
+                    self.timeouts.append(t)
+
+                def recv(self, n):
+                    return self.chunks.pop(0)
+
+            got = mod.recv_all(FakeAdbConnection(FakeSock()))
+            self.assertEqual(got, b"hello")
+        finally:
+            sys.modules.pop("module.device.method.utils", None)
+            if orig_utils is not None:
+                sys.modules["module.device.method.utils"] = orig_utils
+            if orig_adbutils is not None:
+                sys.modules["adbutils"] = orig_adbutils
+            else:
+                sys.modules.pop("adbutils", None)
+            if added_path and oas_root in sys.path:
+                sys.path.remove(oas_root)
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

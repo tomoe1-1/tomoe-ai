@@ -636,6 +636,34 @@ class TestE2EPolicyCore(unittest.TestCase):
             self.assertIsNone(ckpt3)
             self.assertEqual(mode3, "demoted_live_failure")
 
+    def test_resolve_e2e_checkpoint_supports_relative_and_cross_machine_paths(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            pt = root / "AreaBoss" / "checkpoint.pt"
+            pt.parent.mkdir(parents=True, exist_ok=True)
+            pt.write_bytes(b"portable-ckpt")
+            reg_path = root / "registry.json"
+
+            # 1. Relative path inside registry.json
+            reg_path.write_text(json.dumps({
+                "promoted_by_task": {"AreaBoss": "AreaBoss/checkpoint.pt"},
+                "models": {"AreaBoss": {"ckpt_id": "abc12345"}},
+            }), encoding="utf-8")
+            with patch.dict("os.environ", {"TOMOE_E2E_PRIMARY_TASKS": ""}, clear=False):
+                ckpt, mode = resolve_e2e_checkpoint("AreaBoss", registry_path=reg_path, model_root=root)
+            self.assertEqual(ckpt, pt)
+            self.assertEqual(mode, "promoted_registry")
+
+            # 2. Cross-machine Windows absolute path from another PC
+            reg_path.write_text(json.dumps({
+                "promoted_by_task": {"AreaBoss": r"Z:\other_pc\tomoe-ai\models\e2e_policy\AreaBoss\checkpoint.pt"},
+                "models": {"AreaBoss": {"ckpt_id": "abc12345"}},
+            }), encoding="utf-8")
+            with patch.dict("os.environ", {"TOMOE_E2E_PRIMARY_TASKS": ""}, clear=False):
+                ckpt2, mode2 = resolve_e2e_checkpoint("AreaBoss", registry_path=reg_path, model_root=root)
+            self.assertEqual(ckpt2, pt)
+            self.assertEqual(mode2, "promoted_registry")
+
 
 if __name__ == "__main__":
     unittest.main()

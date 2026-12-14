@@ -26,6 +26,39 @@ from .safety import PixelAction, SafetyGuard, SafetyVerdict
 _SPATIAL_ACTION_IDS = frozenset(ACTION_TO_IDX[k] for k in ("click", "drag", "swipe"))
 
 
+def _resolve_portable_ckpt_path(
+    p_str: str,
+    *,
+    registry_path: Path,
+    model_root: Path,
+) -> Optional[Path]:
+    raw = str(p_str or "").strip()
+    if not raw:
+        return None
+    p = Path(raw)
+    if p.is_file():
+        return p
+    norm = raw.replace("\\", "/")
+    # Relative to model_root (e.g. "AreaBoss/checkpoint.pt") or repo root ("models/e2e_policy/AreaBoss/checkpoint.pt")
+    candidates: list[Path] = []
+    if not p.is_absolute():
+        candidates.append(model_root / norm)
+        candidates.append(registry_path.parent / norm)
+        candidates.append(Path(__file__).resolve().parents[1] / norm)
+    # Cross-machine absolute path from another PC containing "models/e2e_policy/<subpath>"
+    marker = "models/e2e_policy/"
+    idx = norm.lower().find(marker)
+    if idx >= 0:
+        tail = norm[idx + len(marker):].lstrip("/")
+        if tail:
+            candidates.append(model_root / tail)
+            candidates.append(registry_path.parent / tail)
+    for cand in candidates:
+        if cand.is_file():
+            return cand
+    return None
+
+
 def resolve_e2e_checkpoint(
     task: str,
     *,
@@ -77,7 +110,12 @@ def resolve_e2e_checkpoint(
         try:
             reg = json.loads(registry_path.read_text(encoding="utf-8"))
             p_str = (reg.get("promoted_by_task") or {}).get(task)
-            if p_str and Path(p_str).is_file():
+            resolved_p = _resolve_portable_ckpt_path(
+                str(p_str or ""),
+                registry_path=registry_path,
+                model_root=model_root,
+            )
+            if resolved_p is not None:
                 if demoted_entry is not None:
                     if demoted_entry.get("block_all"):
                         return None, "demoted_live_failure"
@@ -85,7 +123,7 @@ def resolve_e2e_checkpoint(
                     blocked_ids = set(demoted_entry.get("ckpt_ids") or ())
                     if cur_ckpt_id and cur_ckpt_id in blocked_ids:
                         return None, "demoted_ckpt"
-                return Path(p_str), "promoted_registry"
+                return resolved_p, "promoted_registry"
         except Exception:
             pass
 

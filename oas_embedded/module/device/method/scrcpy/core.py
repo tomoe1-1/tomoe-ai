@@ -6,7 +6,14 @@ import typing as t
 from time import sleep
 
 import numpy as np
-from adbutils import _AdbStreamConnection, AdbError, Network
+from adbutils import AdbError, Network
+try:
+    from adbutils import _AdbStreamConnection
+except ImportError:
+    try:
+        from adbutils import AdbConnection as _AdbStreamConnection
+    except ImportError:
+        _AdbStreamConnection = t.Any  # type: ignore[misc,assignment]
 
 from module.base.decorator import cached_property
 from module.base.timer import Timer

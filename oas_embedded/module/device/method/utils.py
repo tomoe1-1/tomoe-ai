@@ -5,7 +5,13 @@ import time
 
 import uiautomator2 as u2
 from adbutils import AdbTimeout
-from adbutils import _AdbStreamConnection
+try:
+    from adbutils import _AdbStreamConnection as _AdbConnBase
+except ImportError:
+    try:
+        from adbutils import AdbConnection as _AdbConnBase
+    except ImportError:
+        _AdbConnBase = None
 from lxml import etree
 
 from module.base.decorator import cached_property
@@ -53,11 +59,9 @@ def recv_all(stream, chunk_size=4096, recv_interval=0.000, total_timeout=30) -> 
     Raises:
         AdbTimeout
     """
-    if isinstance(stream, _AdbStreamConnection):
+    if (_AdbConnBase is not None and isinstance(stream, _AdbConnBase)) or hasattr(stream, 'conn'):
         stream = stream.conn
-        stream.settimeout(10)
-    else:
-        stream.settimeout(10)
+    stream.settimeout(10)
 
     try:
         fragments = []
