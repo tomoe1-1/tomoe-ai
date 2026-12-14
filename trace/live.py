@@ -5269,9 +5269,9 @@ class LiveRunner:
                 continue
         if not tapped:
             # Verified cancel center ~(479,431) on 1280x720; stay left of mid.
-            for x, y in ((479, 431), (460, 425), (500, 440), (440, 420), (520, 435)):
+            for idx, (x, y) in enumerate(((479, 431), (460, 425), (500, 440), (440, 420), (520, 435)), start=1):
                 try:
-                    self.runner.device.click(x=x, y=y)
+                    self._click_device_named(x, y, f"BATTLE_EXIT_CANCEL_{idx}")
                     _t.sleep(0.25)
                     tapped = True
                     self.stats["battle_exit_cancel"] = "coord_%d_%d" % (x, y)
@@ -5294,6 +5294,61 @@ class LiveRunner:
             _t.sleep(0.35)
         return tapped
 
+    def _click_device_named(self, x: int, y: int, control_name: str):
+        """Dispatch a coordinate tap with an explicit control_name so multi-point
+        probing never collides under the default 'Click' name and arms the 60s
+        repeated-click ESC timer. Falls back cleanly on minimal test doubles.
+        """
+        dev = getattr(getattr(self, "runner", None), "device", None)
+        if dev is None:
+            return False
+        try:
+            return dev.click(x=x, y=y, control_name=control_name)
+        except TypeError:
+            return dev.click(x=x, y=y)
+
+    def _clear_helper_click_recovery(self, pre_armed: bool) -> None:
+        """Clear click history and any click-recovery timer armed by a helper's
+        own multi-point probing without disturbing pre-existing recovery state.
+        """
+        dev = getattr(getattr(self, "runner", None), "device", None)
+        if dev is None:
+            return
+        try:
+            if hasattr(dev, "click_record_clear"):
+                dev.click_record_clear()
+        except Exception:
+            pass
+        if not pre_armed and getattr(dev, "_click_recovery_at", None) is not None:
+            try:
+                dev._click_recovery_at = None
+                dev._click_recovery_reason = ""
+                btns = getattr(dev, "_click_recovery_buttons", None)
+                if isinstance(btns, set):
+                    btns.clear()
+            except Exception:
+                pass
+
+    def _overlay_page_recovered(self) -> bool:
+        """Return True if the screen is now a recognized OAS page or courtyard."""
+        runner = getattr(self, "runner", None)
+        if runner is None:
+            return False
+        for fn_name in ("ui_get_current_page", "get_current_page"):
+            fn = getattr(runner, fn_name, None)
+            if callable(fn):
+                try:
+                    if fn() is not None:
+                        return True
+                except Exception:
+                    pass
+        try:
+            from tasks.GameUi.courtyard import courtyard_visible
+            if courtyard_visible(runner):
+                return True
+        except Exception:
+            pass
+        return False
 
     def _hard_close_settings_overlay(self, reason: str = "start") -> bool:
         """Close profile/settings; BACK then cancel 退出游戏 if it appears (tomoe1).
@@ -5326,69 +5381,121 @@ class LiveRunner:
             self._emit(type="settings_overlay", event="skipped_in_battle",
                        reason=reason, page=page_now)
             return False
+        dev = getattr(self.runner, "device", None)
+        pre_armed = getattr(dev, "_click_recovery_at", None) is not None
         closed = False
-        # 1) Try panel X taps.
-        for x, y in ((1220, 55), (1185, 95), (1235, 48), (1200, 70), (1215, 60)):
+        try:
+            # 1) Try panel X taps with unique control names so they never
+            #    accumulate under default 'Click' and trip the 4-click ESC bomb.
+            for idx, (x, y) in enumerate(
+                ((1220, 55), (1185, 95), (1235, 48), (1200, 70), (1215, 60)),
+                start=1,
+            ):
+                try:
+                    self._click_device_named(x, y, f"SETTINGS_OVERLAY_X_{idx}")
+                    import time as _t
+                    _t.sleep(0.25)
+                    closed = True
+                except Exception:
+                    continue
+            # If those taps opened battle-exit, cancel LEFT and abort further BACK.
             try:
-                self.runner.device.click(x=x, y=y)
-                import time as _t
-                _t.sleep(0.25)
-                closed = True
-            except Exception:
-                continue
-        # If those taps opened battle-exit, cancel LEFT and abort further BACK.
-        try:
-            if self._battle_exit_confirm_visible():
-                self._cancel_battle_exit_dialog(reason=f"overlay_x_{reason}")
-                self.stats["settings_overlay"] = "x_opened_battle_exit_canceled"
-                self._emit(type="settings_overlay", event="battle_exit_canceled",
-                           reason=reason)
-                return True
-        except Exception:
-            pass
-        # 2) Android BACK (proven to dismiss settings when X misses).
-        try:
-            dev = self.runner.device
-            if hasattr(dev, "adb_shell"):
-                dev.adb_shell("input keyevent 4")
-            elif hasattr(dev, "shell"):
-                dev.shell("input keyevent 4")
-            else:
-                import subprocess
-                serial = getattr(dev, "serial", None) or ""
-                if serial:
-                    subprocess.run(
-                        ["adb", "-s", str(serial), "shell", "input", "keyevent", "4"],
-                        timeout=3, capture_output=True)
-            import time as _t
-            _t.sleep(0.45)
-            closed = True
-            self.stats["settings_overlay_back"] = 1
-        except Exception:
-            pass
-        # 3) If BACK summoned mid-battle exit, cancel LEFT (~479). Else cancel
-        #    退出游戏 dialog (取消 is left-of-center; avoid gold 确定 ~800).
-        try:
-            if self._battle_exit_confirm_visible():
-                self._cancel_battle_exit_dialog(reason=f"overlay_back_{reason}")
-            else:
-                for x, y in ((479, 431), (460, 425), (500, 440), (520, 430), (450, 420)):
-                    try:
-                        self.runner.device.click(x=x, y=y)
-                        import time as _t
-                        _t.sleep(0.2)
-                    except Exception:
-                        continue
-        except Exception:
-            pass
-        if closed:
-            self.stats["settings_overlay"] = "hard_closed"
-            self._emit(type="settings_overlay", event="hard_closed", reason=reason)
-            try:
-                self.runner.screenshot()
+                if self._battle_exit_confirm_visible():
+                    self._cancel_battle_exit_dialog(reason=f"overlay_x_{reason}")
+                    self.stats["settings_overlay"] = "x_opened_battle_exit_canceled"
+                    self._emit(type="settings_overlay", event="battle_exit_canceled",
+                               reason=reason)
+                    return True
             except Exception:
                 pass
-        return closed
+            # If X taps already restored a recognized page/courtyard, skip BACK
+            # so we do not trigger the Android exit-game dialog unnecessarily.
+            try:
+                if hasattr(self.runner, "screenshot"):
+                    self.runner.screenshot()
+                if self._overlay_page_recovered():
+                    self.stats["settings_overlay"] = "hard_closed"
+                    self._emit(type="settings_overlay", event="hard_closed", reason=reason)
+                    return True
+            except Exception:
+                pass
+            # 2) Android BACK (proven to dismiss settings when X misses).
+            try:
+                if dev is not None:
+                    if hasattr(dev, "adb_shell"):
+                        dev.adb_shell("input keyevent 4")
+                    elif hasattr(dev, "shell"):
+                        dev.shell("input keyevent 4")
+                    else:
+                        import subprocess
+                        serial = getattr(dev, "serial", None) or ""
+                        if serial:
+                            subprocess.run(
+                                ["adb", "-s", str(serial), "shell", "input", "keyevent", "4"],
+                                timeout=3, capture_output=True)
+                import time as _t
+                _t.sleep(0.45)
+                closed = True
+                self.stats["settings_overlay_back"] = 1
+            except Exception:
+                pass
+            # Refresh frame after BACK so exit-dialog detection checks live state.
+            try:
+                if hasattr(self.runner, "screenshot"):
+                    self.runner.screenshot()
+            except Exception:
+                pass
+            # 3) If BACK summoned mid-battle exit, cancel LEFT (~479). Else only
+            #    dismiss native Android 退出游戏 dialog when actually detected.
+            try:
+                if self._battle_exit_confirm_visible():
+                    self._cancel_battle_exit_dialog(reason=f"overlay_back_{reason}")
+                else:
+                    try:
+                        from module.device.escape_popup import (
+                            game_exit_cancel_point,
+                            game_exit_dialog_present,
+                        )
+                        from module.device.native_exit_cancel import cancel_game_exit_dialog
+                        has_native_detector = True
+                    except Exception:
+                        has_native_detector = False
+                    if has_native_detector:
+                        img = getattr(dev, "image", None) if dev is not None else None
+                        if game_exit_dialog_present(img):
+                            handled = False
+                            try:
+                                handled = bool(cancel_game_exit_dialog(dev))
+                            except Exception:
+                                handled = False
+                            if not handled:
+                                pt = game_exit_cancel_point(img)
+                                if pt is not None:
+                                    self._click_device_named(
+                                        int(pt[0]), int(pt[1]),
+                                        "SETTINGS_OVERLAY_EXIT_CANCEL",
+                                    )
+                                    import time as _t
+                                    _t.sleep(0.25)
+                    else:
+                        self._click_device_named(
+                            479, 431, "SETTINGS_OVERLAY_EXIT_CANCEL_FALLBACK",
+                        )
+                        import time as _t
+                        _t.sleep(0.2)
+            except Exception:
+                pass
+            if closed:
+                self.stats["settings_overlay"] = "hard_closed"
+                self._emit(type="settings_overlay", event="hard_closed", reason=reason)
+                try:
+                    if hasattr(self.runner, "screenshot"):
+                        self.runner.screenshot()
+                except Exception:
+                    pass
+            return closed
+        finally:
+            self._clear_helper_click_recovery(pre_armed)
 
     def _courtyard_menu_ready_soft(self) -> bool:
         """Skin-tolerant menu-ready: lit_match-free bottom-nav appear (tomoe1)."""
@@ -5449,20 +5556,28 @@ class LiveRunner:
                     on_yard = False
                 if not (collapsed or on_yard):
                     # Still force hard scroll coords (tomoe1 expand_failed / FP wait).
+                    dev_sc = getattr(self.runner, "device", None)
+                    pre_armed_sc = getattr(dev_sc, "_click_recovery_at", None) is not None
                     hard_ok = False
-                    for x, y in ((1160, 630), (1145, 615), (1175, 640), (1120, 600),
-                                 (1180, 650), (1100, 580), (1200, 620), (1150, 640)):
-                        try:
-                            self.runner.device.click(x=x, y=y)
-                            import time as _t
-                            _t.sleep(0.7)
-                            self.runner.screenshot()
-                            if self._courtyard_menu_ready_soft():
-                                hard_ok = True
-                                self.stats["courtyard_scroll_hard"] = f"coord_{x}_{y}"
-                                break
-                        except Exception:
-                            continue
+                    try:
+                        for idx, (x, y) in enumerate(
+                            ((1160, 630), (1145, 615), (1175, 640), (1120, 600),
+                             (1180, 650), (1100, 580), (1200, 620), (1150, 640)),
+                            start=1,
+                        ):
+                            try:
+                                self._click_device_named(x, y, f"COURTYARD_SCROLL_HARD_{idx}")
+                                import time as _t
+                                _t.sleep(0.7)
+                                self.runner.screenshot()
+                                if self._courtyard_menu_ready_soft():
+                                    hard_ok = True
+                                    self.stats["courtyard_scroll_hard"] = f"coord_{x}_{y}"
+                                    break
+                            except Exception:
+                                continue
+                    finally:
+                        self._clear_helper_click_recovery(pre_armed_sc)
                     if hard_ok:
                         self.stats["courtyard_scroll"] = "expanded"
                         self.stats["courtyard_scroll_ok"] = 1
@@ -5475,19 +5590,27 @@ class LiveRunner:
             ok = bool(force_expand_courtyard_scroll(self.runner, attempts=5))
             if not ok:
                 # Hard fallback: SCROLL_BODY_SEARCH center + nearby (tomoe1 expand_failed).
-                for x, y in ((1160, 630), (1145, 615), (1175, 640), (1120, 600),
-                             (1180, 650), (1100, 580), (1200, 620)):
-                    try:
-                        self.runner.device.click(x=x, y=y)
-                        import time as _t
-                        _t.sleep(0.85)
-                        self.runner.screenshot()
-                        if self._courtyard_menu_ready_soft():
-                            ok = True
-                            self.stats["courtyard_scroll_hard"] = f"coord_{x}_{y}"
-                            break
-                    except Exception:
-                        continue
+                dev_sc2 = getattr(self.runner, "device", None)
+                pre_armed_sc2 = getattr(dev_sc2, "_click_recovery_at", None) is not None
+                try:
+                    for idx, (x, y) in enumerate(
+                        ((1160, 630), (1145, 615), (1175, 640), (1120, 600),
+                         (1180, 650), (1100, 580), (1200, 620)),
+                        start=1,
+                    ):
+                        try:
+                            self._click_device_named(x, y, f"COURTYARD_SCROLL_FALLBACK_{idx}")
+                            import time as _t
+                            _t.sleep(0.85)
+                            self.runner.screenshot()
+                            if self._courtyard_menu_ready_soft():
+                                ok = True
+                                self.stats["courtyard_scroll_hard"] = f"coord_{x}_{y}"
+                                break
+                        except Exception:
+                            continue
+                finally:
+                    self._clear_helper_click_recovery(pre_armed_sc2)
             self.stats["courtyard_scroll"] = "expanded" if ok else "expand_failed"
             self.stats["courtyard_scroll_ok"] = 1 if ok else 0
             self._emit(type="courtyard_scroll", event=(

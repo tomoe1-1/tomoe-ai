@@ -68,6 +68,7 @@ class Control(Minitouch, Adb, Scrcpy, Window):
     def click_methods(self):
         methods = {
             'ADB': self.click_adb,
+            'adb': self.click_adb,
             'uiautomator2': self.click_uiautomator2,
             'minitouch': self.click_minitouch,
             'scrcpy': self.click_scrcpy,
@@ -82,6 +83,7 @@ class Control(Minitouch, Adb, Scrcpy, Window):
     def long_click_methods(self):
         methods = {
             'ADB': self.long_click_adb,
+            'adb': self.long_click_adb,
             'uiautomator2': self.long_click_uiautomator2,
             'minitouch': self.long_click_minitouch,
             'scrcpy': self.long_click_scrcpy
@@ -361,7 +363,7 @@ class Control(Minitouch, Adb, Scrcpy, Window):
             return False
         p1, p2 = ensure_int(p1, p2)
         drag_log = 'Drag %s -> %s' % (point2str(*p1), point2str(*p2))
-        method = self.config.script.emulator.control_method
+        method = getattr(getattr(self.config.script, 'device', None), 'control_method', None) or self.config.script.emulator.control_method
         _e2e_rec = getattr(self, '_e2e_recorder', None)
         if _e2e_rec is not None:
             try:
@@ -373,8 +375,13 @@ class Control(Minitouch, Adb, Scrcpy, Window):
             except Exception:
                 pass
         start = time.perf_counter()
-        if method == 'minitouch':
-            self.drag_minitouch(p1, p2, point_random=point_random)
+        if method == 'minitouch' and not getattr(self, '_minitouch_fallback_adb', False):
+            try:
+                self.drag_minitouch(p1, p2, point_random=point_random)
+            except RequestHumanTakeover:
+                logger.warning('minitouch drag unavailable; falling back to ADB swipe')
+                self._minitouch_fallback_adb = True
+                self.swipe_adb(p1, p2, duration=ensure_time(swipe_duration * 2))
         elif method == 'uiautomator2':
             self.drag_uiautomator2(
                 p1, p2, segments=segments, shake=shake, point_random=point_random, shake_random=shake_random,

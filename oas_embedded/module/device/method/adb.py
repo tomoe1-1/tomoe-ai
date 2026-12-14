@@ -187,6 +187,7 @@ class Adb(Connection):
         duration = int(duration * 1000)
         self.adb_shell(['input', 'swipe', *p1, *p2, duration])
 
+    @retry
     def long_click_adb(self, x: float, y: float, duration: float):
         """
 
@@ -197,7 +198,7 @@ class Adb(Connection):
         """
         if not 0 < duration < 3:
             duration = duration / 1000
-        self.adb_shell(['input', 'swipe', x, y, x, y, int(duration*1000)])
+        self.adb_shell(['input', 'swipe', x, y, x, y, max(1, int(duration * 1000))])
 
     @retry
     def app_current_adb(self):

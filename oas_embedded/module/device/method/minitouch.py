@@ -335,6 +335,15 @@ class U2Service(_Service):
         self.service_url = self.u2obj.path2url("/services/" + name)
 
 
+def _u2_supports_minitouch_install() -> bool:
+    """Return True when legacy uiautomator2<3.0 Initer is available to push minitouch."""
+    try:
+        import uiautomator2 as u2
+        return hasattr(u2, 'init') and hasattr(u2.init, 'Initer')
+    except Exception:
+        return False
+
+
 def retry(func):
     @wraps(func)
     def retry_wrapper(self, *args, **kwargs):
@@ -349,8 +358,19 @@ def retry(func):
             """仅重建失效的控制连接，不主动断开整个 ADB 设备。"""
             client = getattr(self, '_minitouch_client', None)
             if client is not None:
-                client.close()
+                try:
+                    client.close()
+                except Exception:
+                    pass
             del_cached_property(self, 'minitouch_builder')
+
+        def cleanup_minitouch_forward():
+            reset_minitouch_connection()
+            if getattr(self, '_minitouch_port', 0):
+                try:
+                    self.adb_forward_remove(f'tcp:{self._minitouch_port}')
+                except Exception:
+                    pass
 
         for _ in range(RETRY_TRIES):
             try:
@@ -361,9 +381,9 @@ def retry(func):
             # Can't handle
             except RequestHumanTakeover:
                 break
-            # 长时间战斗后常见的是 minitouch socket 被关闭，并非 ADB
+            # 长时间战斗后常见的是 minitouch socket 被关闭或读超时，并非 ADB
             # 服务失效。首次仅重建控制连接；再次失败才升级为 ADB 重连。
-            except (ConnectionResetError, ConnectionAbortedError) as e:
+            except (ConnectionResetError, ConnectionAbortedError, TimeoutError) as e:
                 if not local_reset_attempted:
                     logger.warning(
                         f'Minitouch control connection reset, rebuild locally: '
@@ -379,21 +399,32 @@ def retry(func):
             # MinitouchNotInstalledError: Received empty data from minitouch
             except MinitouchNotInstalledError as e:
                 logger.error(e)
+                miss_count = int(getattr(self, '_minitouch_not_installed_count', 0)) + 1
+                self._minitouch_not_installed_count = miss_count
+                can_install = _u2_supports_minitouch_install()
+                # uiautomator2 3.x removed atx-agent/minitouch installation, and on
+                # Android 11+ (e.g. MuMu 15 sdk:30) minitouch repeatedly exits and
+                # causes install_uiautomator2() storms that destabilize ADB.
+                # Allow at most one u2 install per Device session, then trip ADB fallback.
+                if not can_install or miss_count >= 2:
+                    logger.warning(
+                        f'Minitouch unavailable (session misses={miss_count}, '
+                        f'u2_initer={can_install}); tripping session fallback to ADB'
+                    )
+                    self._minitouch_fallback_adb = True
+                    cleanup_minitouch_forward()
+                    break
 
                 def init():
                     self.install_uiautomator2()
-                    if self._minitouch_port:
-                        self.adb_forward_remove(f'tcp:{self._minitouch_port}')
-                    del_cached_property(self, 'minitouch_builder')
+                    cleanup_minitouch_forward()
             # MinitouchOccupiedError: Timeout when connecting to minitouch
             except MinitouchOccupiedError as e:
                 logger.error(e)
 
                 def init():
                     self.restart_atx()
-                    if self._minitouch_port:
-                        self.adb_forward_remove(f'tcp:{self._minitouch_port}')
-                    del_cached_property(self, 'minitouch_builder')
+                    cleanup_minitouch_forward()
             # AdbError
             except AdbError as e:
                 if handle_adb_error(e):
