@@ -1667,6 +1667,62 @@ class FastSettleAndOverlayGuardTests(unittest.TestCase):
         runner.device.image = img_left_only
         self.assertIsNone(pol._kekkai_find_card_exp_bubble_click())
 
+    def test_souls_tidy_waits_for_shikigami_records_load_instead_of_backing_out(self):
+        # Regression for 2026-12-14 cd517119:
+        # After clicking I_MAIN_GOTO_SHIKIGAMI_RECORDS on page_main, the shikigami records header
+        # (including I_UI_BACK_YELLOW) appears ~0.5s before the left grid (page_shikigami_records / I_CHECK_RECORDS).
+        # SoulsTidy must wait for loading rather than clicking I_UI_BACK_YELLOW and looping until budget_exhausted.
+        from types import SimpleNamespace
+
+        runner = SimpleNamespace(device=SimpleNamespace(image=None), config=None)
+        pol = HybridTeacherPolicy.__new__(HybridTeacherPolicy)
+        pol.task = "SoulsTidy"
+        pol.live = SimpleNamespace(runner=runner, stats={})
+        pol._recent_actions = []
+        pol._emitted = []
+        pol._emit = lambda **kw: pol._emitted.append(kw)
+        pol._unban_labels = lambda *a, **kw: None
+        pol._clear_device_click_history = lambda: None
+        pol._reset_device_stuck_timer = lambda: None
+        pol._any_battle_or_settlement_visible = lambda: False
+        pol._st_greed_done = False
+        pol._st_bongna_done = False
+        pol._st_in_bongna = False
+        pol._st_donate_clicked = False
+        pol._st_entering_records_at = 0.0
+        pol._st_records_load_waits = 0
+        pol._souls_feed_modal_state = lambda r: "none"
+        pol._souls_bongna_entry_action = lambda r: None
+
+        visible = {"I_MAIN_GOTO_SHIKIGAMI_RECORDS"}
+        pol._rule_appears = lambda *names: any(n in visible for n in names)
+
+        # Step 1: click I_MAIN_GOTO_SHIKIGAMI_RECORDS on page_main
+        st_main = SimpleNamespace(page="page_main", last_changed=True)
+        self.assertEqual(
+            pol._handle_task_oas_lifecycle(st_main, "page_main"),
+            ("click:I_MAIN_GOTO_SHIKIGAMI_RECORDS", 0.96, "oas_modal_action"),
+        )
+        self.assertGreater(pol._st_entering_records_at, 0.0)
+
+        # Step 2: mid-load frame (page=None, only I_UI_BACK_YELLOW visible) -> MUST wait, NOT click back!
+        visible = {"I_UI_BACK_YELLOW"}
+        st_none = SimpleNamespace(page=None, last_changed=True)
+        self.assertEqual(
+            pol._handle_task_oas_lifecycle(st_none, None),
+            (None, 1.0, "cooldown_exhausted"),
+        )
+        self.assertEqual(pol._st_records_load_waits, 1)
+
+        # Step 3: grid finishes sliding in -> page_shikigami_records -> click C_ST_DETAIL
+        visible = {"I_UI_BACK_YELLOW", "I_CHECK_RECORDS"}
+        st_rec = SimpleNamespace(page="page_shikigami_records", last_changed=True)
+        self.assertEqual(
+            pol._handle_task_oas_lifecycle(st_rec, "page_shikigami_records"),
+            ("click:C_ST_DETAIL", 0.96, "oas_modal_action"),
+        )
+        self.assertEqual(pol._st_entering_records_at, 0.0)
+
 
 if __name__ == "__main__":
     unittest.main()

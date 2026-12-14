@@ -674,6 +674,91 @@ class VersionActivityTests(unittest.TestCase):
         budget = mod._resolve_version_activity_action_budget(inst, args, 20)
         self.assertGreaterEqual(budget, 150 * 7 + 60)
 
+    def test_unloaded_map_placeholder_triggers_hub_reload_instead_of_false_completed(self):
+        # Regression for 2026-12-14 e997be43:
+        # After battle #3, game client returned to a blank fog map titled 「第--层」 (OCR 「第一-层」)
+        # with no hexagonal tiles / 奖励预览 / 阵容 while 297 attempts remained. Must wait briefly then
+        # back out to page_version_activity_hub and re-enter 牌中幻境 instead of prematurely returning
+        # version_activity_completed after 4 inert map-go taps.
+        from server import teacher_student
+        from tasks.VersionActivity.recognizer import analyze_version_activity_frame
+        from trace.pairs import Pair
+
+        unloaded_ocr = [
+            _ocr_box("第一-层", 150, 12, 102, 45),
+            _ocr_box("探索牌中幻境", 33, 116, 144, 26),
+            _ocr_box("剩余挑战次数：297次", 31, 145, 183, 25),
+            _ocr_box("战斗罪狱试炼", 33, 201, 143, 26),
+            _ocr_box("剩余挑战次数：1800次", 31, 232, 193, 24),
+            _ocr_box("渡鸦", 1068, 673, 62, 33),
+            _ocr_box("笼梦花", 1172, 673, 82, 33),
+        ]
+        info_unloaded = analyze_version_activity_frame(None, ocr_items=unloaded_ocr)
+        self.assertEqual(info_unloaded["page"], "page_version_activity_map")
+        self.assertTrue(info_unloaded["map_unloaded"])
+        self.assertEqual(info_unloaded["card_remaining"], 297)
+
+        normal_ocr = [
+            _ocr_box("第二层", 150, 12, 102, 45),
+            _ocr_box("探索牌中幻境", 33, 116, 144, 26),
+            _ocr_box("剩余挑战次数：297次", 31, 145, 183, 25),
+            _ocr_box("奖励预览", 19, 585, 101, 31),
+            _ocr_box("渡鸦", 1068, 673, 62, 33),
+        ]
+        self.assertFalse(analyze_version_activity_frame(None, ocr_items=normal_ocr)["map_unloaded"])
+
+        fake_base = types.SimpleNamespace(predict_with_backoff=lambda s, t: (None, 0.0, "abstain"), predict_one=lambda s: (None, 0.0))
+        policy = teacher_student.HybridTeacherPolicy(
+            "VersionActivity",
+            oas_repo=OAS_EMBEDDED,
+            base_model=fake_base,
+            llm_callable=lambda *a, **kw: None,
+            enable_archive=False,
+            enable_cfc=False,
+            enable_reference_fallback=False,
+        )
+        va_cfg = types.SimpleNamespace(
+            ordered_modes=["card_realm"],
+            card_realm_limit=100,
+            prison_trial_limit=50,
+            limit_time_seconds=5400.0,
+        )
+        runner = types.SimpleNamespace(
+            device=types.SimpleNamespace(image=None),
+            config=types.SimpleNamespace(version_activity=types.SimpleNamespace(version_activity_config=va_cfg)),
+            I_UI_BACK_YELLOW=types.SimpleNamespace(name="I_UI_BACK_YELLOW"),
+        )
+        live = types.SimpleNamespace(runner=runner, stats={}, _click_cooldown={})
+        policy.live = live
+        policy._reset_device_stuck_timer = lambda: None
+
+        current_visible = {"I_UI_BACK_YELLOW"}
+        current_info = dict(info_unloaded)
+        policy._rule_appears = lambda *names: any(n in current_visible for n in names)
+        policy._va_analyze_frame = lambda r: dict(current_info)
+
+        # Wait 2 beats for slow loading, then click I_UI_BACK_YELLOW to reload via hub
+        st_map = Pair("VersionActivity", "page_version_activity_map", None, 0, True, "click", None, 0, 0)
+        lab1, _, src1 = policy.predict_with_backoff(st_map)
+        self.assertEqual((lab1, src1), (None, "cooldown_exhausted"))
+        lab2, _, src2 = policy.predict_with_backoff(st_map)
+        self.assertEqual((lab2, src2), (None, "cooldown_exhausted"))
+        lab3, _, src3 = policy.predict_with_backoff(st_map)
+        self.assertEqual((lab3, src3), ("click:I_UI_BACK_YELLOW", "oas_modal_action"))
+        self.assertEqual(policy._va_map_reenter_count, 1)
+        self.assertNotIn("card_realm", policy._va_done_modes)
+
+        # On hub -> re-enters 牌中幻境
+        current_info = {"page": "page_version_activity_hub", "hub_card_realm_box": (252, 220, 65, 110)}
+        st_hub = Pair("VersionActivity", "page_version_activity_hub", "I_UI_BACK_YELLOW", 0, True, "click", None, 0, 0)
+        lab4, _, _ = policy.predict_with_backoff(st_hub)
+        self.assertEqual(lab4, "click:C_VA_HUB_CARD_REALM")
+
+        # Reloaded normal map -> resumes clicking C_VA_MAP_CARD_REALM_GO!
+        current_info = analyze_version_activity_frame(None, ocr_items=normal_ocr)
+        lab5, _, _ = policy.predict_with_backoff(st_map)
+        self.assertEqual(lab5, "click:C_VA_MAP_CARD_REALM_GO")
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

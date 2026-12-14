@@ -491,6 +491,8 @@ class HybridTeacherPolicy:
         self._st_select_attempts: int = 0
         self._st_no_discard_polls: int = 0
         self._st_donated_count: int = 0
+        self._st_entering_records_at: float = 0.0
+        self._st_records_load_waits: int = 0
         # 秘闻副本（Secret）多层连打与斗技（Duel）战后状态追踪
         self._secret_layers_cleared: int = 0
         self._secret_current_layer: Optional[int] = None
@@ -680,6 +682,9 @@ class HybridTeacherPolicy:
         self._va_overview_swipes: int = 0
         self._va_safe_event_inert_clicks: int = 0
         self._va_last_safe_event_sig: Optional[tuple[str, tuple[int, int, int, int]]] = None
+        self._va_map_unloaded_waits: int = 0
+        self._va_map_reenter_count: int = 0
+        self._va_map_stuck_aborted: bool = False
         self._va_frame_cache: Optional[tuple[tuple[Any, ...], dict[str, Any]]] = None
 
     def bind_live_runner(self, live_runner) -> "HybridTeacherPolicy":
@@ -12412,6 +12417,8 @@ class HybridTeacherPolicy:
                     return _st_finish()
                 for nav_btn in ("I_MAIN_GOTO_SHIKIGAMI_RECORDS", "PAGE_MAIN_GOTO_SHIKIGAMI_RECORDS"):
                     if self._rule_appears(nav_btn):
+                        self._st_entering_records_at = time.monotonic()
+                        self._st_records_load_waits = 0
                         return _act(f"click:{nav_btn}")
                 return None
 
@@ -12445,13 +12452,26 @@ class HybridTeacherPolicy:
             # 5) 若尚未进入御魂/进食/奉纳界面：处理式神录跳转或从无关界面先退回庭院
             if not on_donation and not in_greed_ui and not on_souls_main:
                 if self._rule_appears("I_ST_REPLACE"):
+                    self._st_entering_records_at = 0.0
                     return _act("click:I_ST_REPLACE")
                 if self._rule_appears("I_ST_SOULS"):
+                    self._st_entering_records_at = 0.0
                     return _act("click:I_ST_SOULS")
                 if self._rule_appears("I_ST_SOULS_CLOSE"):
+                    self._st_entering_records_at = 0.0
                     return _act("click:I_ST_SOULS_CLOSE")
                 if page == "page_shikigami_records" or self._rule_appears("I_CHECK_RECORDS"):
+                    self._st_entering_records_at = 0.0
+                    self._st_records_load_waits = 0
                     return _act(self._souls_ensure_click_rule(runner, "C_ST_DETAIL", (1188, 318, 87, 74)))
+                # 刚从庭院点进「式神录」时左侧列表滑动加载需要 ~0.5~1.0s（顶部已出 < 但尚无 I_CHECK_RECORDS 致 page=None）；
+                # 短等式神录列表滑出，绝不在加载瞬间误点 I_UI_BACK_YELLOW 把式神录又关回庭院（回归：2026-12-14 cd517119）。
+                entering_at = float(getattr(self, "_st_entering_records_at", 0.0) or 0.0)
+                load_waits = int(getattr(self, "_st_records_load_waits", 0) or 0)
+                if page is None and entering_at > 0.0 and (time.monotonic() - entering_at) < 6.0 and load_waits < 4:
+                    self._st_records_load_waits = load_waits + 1
+                    return _wait("souls_tidy_records_loading", sleep_s=0.6)
+                self._st_entering_records_at = 0.0
                 # 避免如未知起始页盲点 C_ST_DETAIL：先退回庭院再走式神录
                 for back_btn in (
                     "I_WT_TF_GOTO_MAIN",
@@ -13471,6 +13491,8 @@ class HybridTeacherPolicy:
             if active_mode is None:
                 if va_page == "page_version_activity_event":
                     return _va_click_box("C_VA_EVENT_CLOSE", (1208, 78, 32, 30))
+                if getattr(self, "_va_map_stuck_aborted", False) and self._va_card_battles_settled < va_card_limit:
+                    return _return_courtyard("version_activity_map_stuck")
                 return _return_courtyard(
                     "version_activity_completed" if self._va_battles_settled > 0 else "version_activity_no_attempts"
                 )
@@ -13547,6 +13569,35 @@ class HybridTeacherPolicy:
                     self._va_safe_event_inert_clicks = 0
                     self._va_last_safe_event_sig = None
                 if active_mode == "card_realm":
+                    # 客户端偶发战后回地图卡在「第--层」白雾空棋盘（无六边形格子/无奖励预览，点「>>」完全无响应；
+                    # 回归：2026-12-14 e997be43 仅打 3/100 场剩 297 次就误报 completed）。
+                    # 先短等加载，若仍未渲染则退回活动主页（page_version_activity_hub）重新进入牌中幻境自愈刷新！
+                    if va_info.get("map_unloaded"):
+                        unloaded_waits = int(getattr(self, "_va_map_unloaded_waits", 0) or 0)
+                        if unloaded_waits < 2:
+                            self._va_map_unloaded_waits = unloaded_waits + 1
+                            return _wait("version_activity_map_loading", sleep_s=0.8)
+                        reenter_cnt = int(getattr(self, "_va_map_reenter_count", 0) or 0)
+                        self._va_map_unloaded_waits = 0
+                        self._va_map_go_inert = 0
+                        self._va_map_go_clicked_at = 0.0
+                        self._va_map_go_waits = 0
+                        if reenter_cnt < 3:
+                            self._va_map_reenter_count = reenter_cnt + 1
+                            self._emit(
+                                type="version_activity_map_reload",
+                                reason="map_unloaded_placeholder",
+                                attempt=self._va_map_reenter_count,
+                                card_remaining=va_info.get("card_remaining"),
+                            )
+                            if self._rule_appears("I_UI_BACK_YELLOW"):
+                                return _act("click:I_UI_BACK_YELLOW")
+                            return _va_click_box("C_VA_TOPLEFT_BACK", (18, 16, 47, 46))
+                        self._va_map_stuck_aborted = True
+                        self._va_done_modes.add("card_realm")
+                        self._emit(type="version_activity_mode_exhausted", mode="card_realm", reason="map_unloaded_stuck")
+                        return _wait("version_activity_card_realm_exhausted", sleep_s=0.3)
+                    self._va_map_unloaded_waits = 0
                     if (
                         self._va_map_go_clicked_at > 0
                         and (time.monotonic() - self._va_map_go_clicked_at) < 3.5
@@ -13555,14 +13606,28 @@ class HybridTeacherPolicy:
                     ):
                         self._va_map_go_waits += 1
                         return _wait("version_activity_map_walk_wait", sleep_s=0.7)
-                    # 连续点「>>」仍停留地图、始终进不了牌中幻境事件页（次数耗尽/无可达事件）：
-                    # 判定牌中幻境本轮已无可打目标，切换下一玩法或返庭院，杜绝 12 连点触发 circuit_breaker（回归：8fec3fb1）。
+                    # 连续点「>>」仍停留地图、始终进不了牌中幻境事件页：
+                    # 若仍有剩余次数且尚未重进刷新，先退回活动主页重进刷新地图自愈，绝不直接伪报 completed！
                     go_inert = int(getattr(self, "_va_map_go_inert", 0) or 0)
                     if go_inert >= 4:
-                        self._va_done_modes.add("card_realm")
+                        reenter_cnt = int(getattr(self, "_va_map_reenter_count", 0) or 0)
                         self._va_map_go_inert = 0
                         self._va_map_go_clicked_at = 0.0
                         self._va_map_go_waits = 0
+                        if va_info.get("card_remaining") != 0 and reenter_cnt < 3:
+                            self._va_map_reenter_count = reenter_cnt + 1
+                            self._emit(
+                                type="version_activity_map_reload",
+                                reason="map_go_inert_reload",
+                                attempt=self._va_map_reenter_count,
+                                card_remaining=va_info.get("card_remaining"),
+                            )
+                            if self._rule_appears("I_UI_BACK_YELLOW"):
+                                return _act("click:I_UI_BACK_YELLOW")
+                            return _va_click_box("C_VA_TOPLEFT_BACK", (18, 16, 47, 46))
+                        if va_info.get("card_remaining") != 0:
+                            self._va_map_stuck_aborted = True
+                        self._va_done_modes.add("card_realm")
                         self._emit(type="version_activity_mode_exhausted", mode="card_realm", reason="map_go_no_event")
                         return _wait("version_activity_card_realm_exhausted", sleep_s=0.3)
                     self._va_map_go_inert = go_inert + 1
@@ -13578,6 +13643,8 @@ class HybridTeacherPolicy:
                 self._va_map_go_clicked_at = 0.0
                 self._va_map_go_waits = 0
                 self._va_map_go_inert = 0
+                self._va_map_unloaded_waits = 0
+                self._va_map_reenter_count = 0
                 if active_mode != "card_realm":
                     self._va_fire_clicked = False
                     self._va_fire_mode = None

@@ -81,6 +81,7 @@ _SAFE_CONFIRM_PROMPT_KEYWORDS: tuple[str, ...] = (
 _BUTTON_FORBIDDEN_PUNCT: tuple[str, ...] = ("？", "?", "，", ",", "。", "、", "：", ":", "!", "！")
 
 _FLOOR_TITLE_RE = re.compile(r"第[一二三四五六七八九十百零\d]+层")
+_UNLOADED_FLOOR_TITLE_RE = re.compile(r"第[^\n]*[-－—_]+[^\n]*层")
 _REMAINING_RE = re.compile(r"剩余(?:挑战次数)?[:：]?\s*(\d+)\s*次?")
 _INT_ONLY_RE = re.compile(r"^\d{1,5}$")
 
@@ -270,6 +271,7 @@ def analyze_version_activity_frame(
         "hub_card_realm_box": None,
         "hub_prison_trial_box": None,
         "map_floor_label": None,
+        "map_unloaded": False,
         "map_card_row_y": None,
         "map_trial_row_y": None,
         "card_remaining": None,
@@ -415,6 +417,10 @@ def analyze_version_activity_frame(
         (it for it in items if _in_rect(it, (125, 5, 190, 62)) and _FLOOR_TITLE_RE.search(it["text"])),
         None,
     )
+    unloaded_floor_item = next(
+        (it for it in items if _in_rect(it, (125, 5, 190, 62)) and _UNLOADED_FLOOR_TITLE_RE.search(it["text"])),
+        None,
+    )
     left_card_item = next(
         (it for it in items if _in_rect(it, (15, 95, 220, 90)) and "牌中幻境" in it["text"]),
         None,
@@ -427,10 +433,23 @@ def analyze_version_activity_frame(
         _in_rect(it, (1020, 640, 255, 75)) and any(k in it["text"] for k in ("渡鸦", "笼梦花"))
         for it in items
     )
-    if floor_item is not None or (left_card_item is not None and left_trial_item is not None) or has_map_bottom:
+    has_map_controls = (
+        any(_in_rect(it, (10, 560, 140, 80)) and "奖励预览" in it["text"] for it in items)
+        or any(_in_rect(it, (780, 640, 210, 80)) and any(k in it["text"] for k in ("阵容", "自动")) for it in items)
+    )
+    if (
+        floor_item is not None
+        or unloaded_floor_item is not None
+        or (left_card_item is not None and left_trial_item is not None)
+        or has_map_bottom
+    ):
         info["page"] = "page_version_activity_map"
         if floor_item is not None:
             info["map_floor_label"] = floor_item["text"]
+        info["map_unloaded"] = bool(
+            unloaded_floor_item is not None
+            or (floor_item is None and has_map_bottom and not has_map_controls)
+        )
         if left_card_item is not None:
             info["map_card_row_y"] = left_card_item["cy"]
         if left_trial_item is not None:

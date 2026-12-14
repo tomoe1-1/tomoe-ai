@@ -764,6 +764,8 @@ def main():
                                     r_kw = dict(r_kw, max_actions=max(req_budget, 48))
                                 elif args.task == 'KekkaiActivation' and req_budget >= 15:
                                     r_kw = dict(r_kw, max_actions=max(req_budget, 36))
+                                elif args.task == 'SoulsTidy' and req_budget >= 15:
+                                    r_kw = dict(r_kw, max_actions=max(req_budget, 48))
                                 elif args.task == 'Hunt' and req_budget >= 15:
                                     r_kw = dict(r_kw, max_actions=max(req_budget, 35))
                                 elif args.task == 'Secret' and req_budget >= 15:
