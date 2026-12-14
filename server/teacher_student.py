@@ -459,6 +459,10 @@ class HybridTeacherPolicy:
         self._kekkai_exp_jug_done: bool = False
         self._ku_best_choice: Optional[dict] = None
         self._ku_failed_choices: set[tuple[str, str, int]] = set()
+        self._kekkai_auto_fill_done: bool = False
+        self._kekkai_auto_fill_clicks: int = 0
+        self._kekkai_growth_enter_tries: int = 0
+        self._ka_post_harvest_autofill_done: bool = False
         # 御魂整理（SoulsTidy）确定性闭环状态：严格区分「贪吃鬼进食」与「弃置御魂奉纳」两阶段，
         # 绝不在仅点开贪吃鬼入口后被冻结 trace/live.py 的 _souls_progress_stop 提前伪报 tidied。
         self._st_lifecycle_complete: bool = False
@@ -578,6 +582,7 @@ class HybridTeacherPolicy:
         self._rt_skipped_areas: set[int] = set()
         self._rt_zero_ticket_polls: int = 0
         self._rt_lock_clicks: int = 0
+        self._rt_tab_clicks: int = 0
         self._rr_zero_ticket_polls: int = 0
         self._rr_fire_unchanged: int = 0
         self._rr_battles_fought: int = 0
@@ -1455,6 +1460,8 @@ class HybridTeacherPolicy:
                     if self.task == "DailyTrifles" and hname == "_dt_hard_enter_courtyard":
                         return False
                     if hname == "_ku_hard_click_add":
+                        if self._kekkai_should_yield_for_auto_fill("page_guild_realm_growth"):
+                            return False
                         fn_timer = getattr(live_runner, "_ku_foster_timer_visible", None)
                         fn_friend = getattr(live_runner, "_ku_in_friend_realm", None)
                         try:
@@ -3923,6 +3930,154 @@ class HybridTeacherPolicy:
             return sec
         return None
 
+    def _kekkai_auto_fill_enabled(self) -> bool:
+        """检查当前结界任务是否按用户 OAS 配置启用了式神育成「智能放入」（I_AUTO_FILL）。"""
+        if self.task == "KekkaiUtilize":
+            return bool(self._oas_cfg_bool("utilize_config", "auto_fill", default=False))
+        if self.task == "KekkaiActivation":
+            af = bool(self._oas_cfg_bool("activation_config", "auto_fill", default=False))
+            eb = bool(self._oas_cfg_bool("activation_config", "exchange_before", default=True))
+            em = bool(self._oas_cfg_bool("activation_config", "exchange_max", default=True))
+            return af and (eb or em)
+        return False
+
+    def _kekkai_in_friend_realm_growth(self) -> bool:
+        """判断是否处于好友结界/好友寄养页（严禁在好友结界点击自家育成按钮）。"""
+        if self._ku_is_in_friend_realm_safe():
+            return True
+        if self._rule_appears("I_CHECK_FRIEND_REALM_1", "I_CHECK_FRIEND_REALM_2", "I_CHECK_FRIEND_REALM_3"):
+            return True
+        if self.task == "KekkaiUtilize" and self.live is not None:
+            stats = getattr(self.live, "stats", None) or {}
+            if (
+                int(getattr(self.live, "_ku_enter_click", 0) or 0) > 0
+                or int(stats.get("ku_enter_click") or 0) > 0
+            ):
+                return True
+        return False
+
+    def _kekkai_should_yield_for_auto_fill(self, page: Optional[str]) -> bool:
+        """在自家式神育成页尚未完成「智能放入」前，暂停抢跑 hard:KU_ADD 与早停 hung，交由策略先点 I_AUTO_FILL。"""
+        if self.task not in ("KekkaiUtilize", "KekkaiActivation"):
+            return False
+        if page != "page_guild_realm_growth":
+            return False
+        if not self._kekkai_auto_fill_enabled():
+            return False
+        if bool(getattr(self, "_kekkai_auto_fill_done", False)):
+            return False
+        if int(getattr(self, "_kekkai_auto_fill_clicks", 0) or 0) >= 2:
+            return False
+        if self._kekkai_in_friend_realm_growth():
+            return False
+        return self._rule_appears("I_AUTO_FILL") and not self._rule_appears("I_REMOVE_ALL")
+
+    def _kekkai_enter_growth_action(self, runner) -> Optional[str]:
+        """构造从自家结界主界面（page_guild_realm）点击「式神育成」木牌进入育成页的确定性标签。"""
+        if runner is None:
+            return None
+        ocr_rule = getattr(runner, "O_R_SHIKIGAMI", None)
+        if ocr_rule is not None:
+            img = getattr(getattr(runner, "device", None), "image", None)
+            if (
+                img is not None
+                and getattr(img, "shape", None) == (720, 1280, 3)
+                and str(getattr(img, "dtype", "")) == "uint8"
+            ):
+                try:
+                    box = ocr_rule.ocr(img)
+                    if box and len(box) == 4 and int(box[2]) > 0 and int(box[3]) > 0:
+                        return "click:O_R_SHIKIGAMI"
+                except Exception:
+                    pass
+                # 竖排毛笔字「式神育成」水平 OCR 返回 (0,0,0,0) 时，直接瞄准中部「式神育成」木牌区域，
+                # 避免 O_R_SHIKIGAMI 宽 ROI 上半部分落入空白天空。
+                try:
+                    from module.atom.click import RuleClick
+                    sign_rule = RuleClick(
+                        roi_front=(625, 330, 65, 120),
+                        roi_back=(625, 330, 65, 120),
+                        name="KEKKAI_SHIKIGAMI_SIGN",
+                    )
+                    setattr(runner, "KEKKAI_SHIKIGAMI_SIGN", sign_rule)
+                    return "click:KEKKAI_SHIKIGAMI_SIGN"
+                except Exception:
+                    return "click:O_R_SHIKIGAMI"
+            return "click:O_R_SHIKIGAMI"
+        if hasattr(runner, "R_SHIKIGAMI"):
+            return "click:R_SHIKIGAMI"
+        return None
+
+    def _kekkai_find_card_exp_bubble_click(self):
+        """检测自家结界右侧「结界卡」上方的 EXP 经验气泡。
+
+        实机取证（2026-12-14 cdfb7677 / 0cdf2611）：OAS 的 I_CARD_EXP（0.46）与 I_A_HARVEST_EXP（0.41）
+        在当前结界皮肤上失配，且 KekkaiUtilize runner 不含 I_CARD_ENTRY_*；
+        而 I_UTILIZE_EXP 模板在右侧结界卡区域 [820:1120, 90:330] 精确命中 0.829（无气泡时 <0.55），
+        本地 OCR 同区识别 'EXP' 置信度 0.9999。两者结合实现零误报精准点击。
+        """
+        if self.live is None:
+            return None
+        runner = getattr(self.live, "runner", None)
+        if runner is None:
+            return None
+        img = getattr(getattr(runner, "device", None), "image", None)
+        if (
+            img is None
+            or getattr(img, "shape", None) != (720, 1280, 3)
+            or str(getattr(img, "dtype", "")) != "uint8"
+        ):
+            return None
+
+        click_xy: Optional[tuple[int, int]] = None
+        asset_name = "KEKKAI_CARD_EXP_TPL"
+        try:
+            import cv2
+            u_rule = getattr(runner, "I_UTILIZE_EXP", None)
+            tpl = getattr(u_rule, "image", None) if u_rule is not None else None
+            if tpl is not None and getattr(tpl, "ndim", 0) == 3:
+                x0, y0, x1, y1 = 820, 90, 1120, 330
+                crop = img[y0:y1, x0:x1]
+                th, tw = tpl.shape[:2]
+                if crop.shape[0] >= th and crop.shape[1] >= tw:
+                    res = cv2.matchTemplate(crop, tpl, cv2.TM_CCOEFF_NORMED)
+                    _, mx, _, loc = cv2.minMaxLoc(res)
+                    if float(mx) >= 0.72:
+                        click_xy = (x0 + int(loc[0]) + tw // 2, y0 + int(loc[1]) + th // 2)
+        except Exception:
+            click_xy = None
+
+        if click_xy is None:
+            try:
+                import numpy as np
+                from vision.ocr_bridge import get_tomoe_ocr_proxy
+                ox0, oy0, ox1, oy1 = 830, 110, 1080, 320
+                crop_ocr = img[oy0:oy1, ox0:ox1]
+                for item in (get_tomoe_ocr_proxy().detect_and_ocr(crop_ocr) or []):
+                    txt = str(getattr(item, "ocr_text", "") or getattr(item, "text", "") or "").strip().upper()
+                    sc = float(getattr(item, "score", 0.0) or 0.0)
+                    box = getattr(item, "box", None)
+                    if box is not None and sc >= 0.75 and (txt == "EXP" or (txt.startswith("EXP") and len(txt) <= 4)):
+                        arr = np.asarray(box, dtype=np.float32)
+                        cx = ox0 + int(round(float(arr[:, 0].mean())))
+                        cy = oy0 + int(round(float(arr[:, 1].mean())))
+                        click_xy = (cx, cy)
+                        asset_name = "KEKKAI_CARD_EXP_OCR"
+                        break
+            except Exception:
+                click_xy = None
+
+        if click_xy is None:
+            return None
+        bx, by = click_xy
+        roi = (max(0, bx - 16), max(0, by - 16), 32, 32)
+        try:
+            from module.atom.click import RuleClick
+            return RuleClick(roi_front=roi, roi_back=roi, name=asset_name)
+        except Exception:
+            import types
+            return types.SimpleNamespace(name=asset_name, roi_front=roi, roi_back=roi)
+
     def _kekkai_find_card_harvest_bubble_click(self, *, force_above_sign: bool = False):
         """在自家结界页定位「结界卡」牌子正上方的圆形收获气泡（兼容 6 星太阴等 OAS 缺模板气泡）。
         - 首先通过 CARD_ENTRY 规则定位「结界卡」牌子位置（兼容默认/恋心/花海等所有结界皮肤）；
@@ -4075,7 +4230,7 @@ class HybridTeacherPolicy:
         # 仅在 OAS 紧凑食盒 ROI 内放宽到 0.63，避免漏掉「满」态饭盒
         return self._kekkai_appear_rule("I_BOX_AP", threshold=0.63)
 
-    def _kekkai_collect_realm_rewards(self) -> dict:
+    def _kekkai_collect_realm_rewards(self, *, only_utilize_exp: bool = False) -> dict:
         """在自家寮结界主界面（page_guild_realm）统一领取：
         1) 寄养经验气泡（I_UTILIZE_EXP）
         2) 结界卡经验/宝箱（I_CARD_EXP / I_A_HARVEST_*）
@@ -4199,7 +4354,10 @@ class HybridTeacherPolicy:
                         stats["kekkai_harvest_utilize_exp"] = True
                     self._emit(type="kekkai", event="realm_harvest", item="utilize_exp", ok=True)
 
-        # 2) 结界卡经验/宝箱/到期收获气泡（结界卡上方：兼容 6 星太阴等 OAS 缺模板气泡，以及 00:00:00 回结界强收）
+        if only_utilize_exp:
+            return summary
+
+        # 2) 结界卡经验/宝箱/到期收获气泡（结界卡上方：兼容 6 星太阴与现版皮肤 EXP 气泡，以及 00:00:00 回结界强收）
         force_expired_harvest = bool(getattr(self, "_ka_need_expired_harvest", False))
         if (not self._kekkai_card_exp_done or force_expired_harvest) and not self._kekkai_stop_requested():
             card_harvest_names = (
@@ -4221,6 +4379,11 @@ class HybridTeacherPolicy:
                     harvest_rule = rule_cexp
                     harvest_asset = cname
                     break
+            if harvest_rule is None:
+                exp_bubble = self._kekkai_find_card_exp_bubble_click()
+                if exp_bubble is not None:
+                    harvest_rule = exp_bubble
+                    harvest_asset = str(getattr(exp_bubble, "name", "KEKKAI_CARD_EXP_TPL"))
             if harvest_rule is None:
                 bubble_rule = self._kekkai_find_card_harvest_bubble_click(force_above_sign=force_expired_harvest)
                 if bubble_rule is not None:
@@ -5322,6 +5485,8 @@ class HybridTeacherPolicy:
         #    冻结代码点击即置 _ka_activated=True 导致未点确认框就早停伪报 activated；
         #    未实测看到 I_A_INVITE（_ka_invite_verified=True）前一律拒绝早停！
         if self.task == "KekkaiActivation" and hook_name == "_kekkai_progress_stop":
+            if self._kekkai_should_yield_for_auto_fill(page):
+                return None
             stats = getattr(self.live, "stats", None) if self.live is not None else None
             if stop_str == "activated" and not getattr(self, "_ka_invite_verified", False):
                 if self._ka_activated_clicked and self._ka_card_truly_active(dual_frame=True):
@@ -5343,6 +5508,12 @@ class HybridTeacherPolicy:
         #    绝不允许把好友结界中其他玩家的倒计时误判为 foster_timer_preexist / hung！
         if self.task == "KekkaiUtilize" and hook_name == "_kekkai_progress_stop" and stop_str == "hung":
             stats = getattr(self.live, "stats", None) if self.live is not None else None
+            if self._kekkai_should_yield_for_auto_fill(page):
+                if isinstance(stats, dict):
+                    stats.pop("ku_hung", None)
+                    stats.pop("ku_hung_via", None)
+                    stats.pop("ku_foster_timer", None)
+                return None
             saw_empty_slot = self._rule_appears("I_UTILIZE_ADD")
             confirmed_now = bool(
                 getattr(self, "_ku_placed_verified", False)
@@ -5862,10 +6033,11 @@ class HybridTeacherPolicy:
                         return _pick(close_btn, "kekkai_close_box_modal")
             if page == "page_guild_realm" and not self._ku_is_in_friend_realm_safe():
                 need_harvest = (
-                    not self._kekkai_realm_harvest_done
-                    or (not self._kekkai_utilize_exp_done and self._rule_appears("I_UTILIZE_EXP"))
-                    or (not self._kekkai_ap_box_done and self._kekkai_box_ap_rule() is not None)
-                    or (not self._kekkai_exp_jug_done and self._rule_appears("I_BOX_EXP_MAX", "I_BOX_EXP"))
+                    not getattr(self, "_kekkai_realm_harvest_done", False)
+                    or (not getattr(self, "_kekkai_utilize_exp_done", False) and self._rule_appears("I_UTILIZE_EXP"))
+                    or (not getattr(self, "_kekkai_card_exp_done", False) and self._kekkai_find_card_exp_bubble_click() is not None)
+                    or (not getattr(self, "_kekkai_ap_box_done", False) and self._kekkai_box_ap_rule() is not None)
+                    or (not getattr(self, "_kekkai_exp_jug_done", False) and self._rule_appears("I_BOX_EXP_MAX", "I_BOX_EXP"))
                 )
                 if need_harvest:
                     self._kekkai_collect_realm_rewards()
@@ -6627,7 +6799,7 @@ class HybridTeacherPolicy:
         if self.task == "GoryouRealm":
             runner_gr = getattr(self.live, "runner", None) if self.live is not None else None
             _, gr_lim_s = self._gr_limits(runner_gr)
-            return max(self.time_budget_s, min(7000.0, max(1080.0, float(gr_lim_s) + 60.0)))
+            return max(self.time_budget_s, min(10800.0, max(1080.0, float(gr_lim_s) + 60.0)))
         if self.task in ("OtherWorldTwilight", "TrueOrochi"):
             return max(self.time_budget_s, 1320.0)
         return self.time_budget_s
@@ -9865,23 +10037,135 @@ class HybridTeacherPolicy:
                 for close_btn in ("I_UI_BACK_RED", "I_RED_CLOSE", "I_CLOSE_RED"):
                     if self._rule_appears(close_btn):
                         return _act(f"click:{close_btn}")
+            # 自家式神育成页（page_guild_realm_growth）：若用户配置了 auto_fill=True，
+            # 优先点击右下角「智能放入」（I_AUTO_FILL）一键换下满级式神并补满未满级狗粮，直到出现「一键卸下」（I_REMOVE_ALL）。
+            # 严禁在好友结界点击。
             if (
-                page == "page_guild_realm"
-                and not self._kekkai_realm_harvest_done
-                and not self._ku_is_in_friend_realm_safe()
+                page == "page_guild_realm_growth"
+                and not self._kekkai_in_friend_realm_growth()
+                and self._kekkai_auto_fill_enabled()
+                and not getattr(self, "_kekkai_auto_fill_done", False)
             ):
-                self._kekkai_collect_realm_rewards()
-                if self.task == "KekkaiActivation" and getattr(self, "_ka_expired_harvest_attempts", 0) > 0:
-                    for entry_name in (
-                        "I_CARD_ENTRY_LIANXIN",
-                        "I_CARD_ENTRY_HUAHAI",
-                        "I_CARD_ENTRY_TOMOE1",
-                        "I_CARD_ENTRY_NATIVE",
-                        "I_CARD_ENTRY",
-                        "I_CARD_ENTRY_TEXT",
-                    ):
-                        if self._rule_appears(entry_name):
-                            return _act(f"click:{entry_name}")
+                af_clicks = int(getattr(self, "_kekkai_auto_fill_clicks", 0) or 0)
+                if self._rule_appears("I_REMOVE_ALL"):
+                    self._kekkai_auto_fill_done = True
+                    self._emit(
+                        type="kekkai",
+                        event="auto_fill_done",
+                        task=self.task,
+                        via="remove_all_visible",
+                        clicks=af_clicks,
+                    )
+                elif af_clicks >= 2 or (af_clicks >= 1 and last_changed is False):
+                    self._kekkai_auto_fill_done = True
+                    self._emit(
+                        type="kekkai",
+                        event="auto_fill_done",
+                        task=self.task,
+                        via="retry_capped",
+                        clicks=af_clicks,
+                    )
+                elif self._rule_appears("I_AUTO_FILL"):
+                    self._kekkai_auto_fill_clicks = af_clicks + 1
+                    stats = getattr(self.live, "stats", None)
+                    if isinstance(stats, dict):
+                        stats["kekkai_auto_fill_clicks"] = self._kekkai_auto_fill_clicks
+                    self._emit(
+                        type="kekkai",
+                        event="auto_fill_click",
+                        task=self.task,
+                        attempt=self._kekkai_auto_fill_clicks,
+                    )
+                    return _act("click:I_AUTO_FILL")
+                else:
+                    self._kekkai_auto_fill_done = True
+
+            # KekkaiActivation 完成「智能放入」后从育成页返回自家结界主界面，继续收菜并进入结界卡界面
+            if self.task == "KekkaiActivation" and page == "page_guild_realm_growth":
+                for back_btn in ("I_UI_BACK_BLUE", "UI_UI_BACK_BLUE"):
+                    if self._rule_appears(back_btn):
+                        return _act(f"click:{back_btn}")
+
+            if page == "page_guild_realm" and not self._ku_is_in_friend_realm_safe():
+                af_enabled = self._kekkai_auto_fill_enabled()
+                af_done = bool(getattr(self, "_kekkai_auto_fill_done", False))
+                enter_tries = int(getattr(self, "_kekkai_growth_enter_tries", 0) or 0)
+                enough_budget = (_kk_max <= 0) or ((_kk_max - _kk_used) > 10)
+                want_pre_harvest_autofill = af_enabled and (
+                    self.task == "KekkaiUtilize"
+                    or bool(self._oas_cfg_bool("activation_config", "exchange_before", default=True))
+                )
+                # 开启智能放入时先进入自家育成页点「智能放入」换下满级式神，再收结界卡 EXP 与经验酒壶，
+                # 防止结界卡经验与酒壶经验全部灌给已满级白蛋/狗粮（对齐 OAS check_max_lv 顺序）。
+                if (
+                    want_pre_harvest_autofill
+                    and not af_done
+                    and enter_tries < 2
+                    and enough_budget
+                    and not getattr(self, "_ka_activated_clicked", False)
+                    and not getattr(self, "_ka_invite_verified", False)
+                ):
+                    if not getattr(self, "_kekkai_utilize_exp_done", False):
+                        self._kekkai_collect_realm_rewards(only_utilize_exp=True)
+                    enter_lab = self._kekkai_enter_growth_action(runner)
+                    if enter_lab is not None:
+                        self._kekkai_growth_enter_tries = enter_tries + 1
+                        self._emit(
+                            type="kekkai",
+                            event="enter_growth_for_auto_fill",
+                            task=self.task,
+                            attempt=self._kekkai_growth_enter_tries,
+                            label=enter_lab,
+                        )
+                        return _act(enter_lab)
+                    self._kekkai_auto_fill_done = True
+                elif want_pre_harvest_autofill and not af_done and enter_tries >= 2:
+                    self._kekkai_auto_fill_done = True
+
+                if not self._kekkai_realm_harvest_done:
+                    harvest_summary = self._kekkai_collect_realm_rewards()
+                    # KekkaiActivation 开启 exchange_max 时：若刚收了结界卡 EXP/酒壶（或未做 exchange_before），
+                    # 补进一次育成页把刚升满级的式神再用「智能放入」换掉。
+                    need_post_harvest_af = (
+                        self.task == "KekkaiActivation"
+                        and af_enabled
+                        and bool(self._oas_cfg_bool("activation_config", "exchange_max", default=True))
+                        and not getattr(self, "_ka_post_harvest_autofill_done", False)
+                        and enough_budget
+                        and not getattr(self, "_ka_activated_clicked", False)
+                        and not getattr(self, "_ka_invite_verified", False)
+                        and (
+                            not want_pre_harvest_autofill
+                            or bool(harvest_summary.get("card_exp"))
+                            or harvest_summary.get("exp_jug_status") == "extracted"
+                        )
+                    )
+                    if need_post_harvest_af:
+                        self._ka_post_harvest_autofill_done = True
+                        self._kekkai_auto_fill_done = False
+                        self._kekkai_auto_fill_clicks = 0
+                        enter_lab = self._kekkai_enter_growth_action(runner)
+                        if enter_lab is not None:
+                            self._kekkai_growth_enter_tries = int(getattr(self, "_kekkai_growth_enter_tries", 0) or 0) + 1
+                            self._emit(
+                                type="kekkai",
+                                event="enter_growth_for_post_harvest_auto_fill",
+                                task=self.task,
+                                label=enter_lab,
+                            )
+                            return _act(enter_lab)
+                        self._kekkai_auto_fill_done = True
+                    if self.task == "KekkaiActivation" and getattr(self, "_ka_expired_harvest_attempts", 0) > 0:
+                        for entry_name in (
+                            "I_CARD_ENTRY_LIANXIN",
+                            "I_CARD_ENTRY_HUAHAI",
+                            "I_CARD_ENTRY_TOMOE1",
+                            "I_CARD_ENTRY_NATIVE",
+                            "I_CARD_ENTRY",
+                            "I_CARD_ENTRY_TEXT",
+                        ):
+                            if self._rule_appears(entry_name):
+                                return _act(f"click:{entry_name}")
 
         # 4. KekkaiActivation：严格按 OAS activation.py 真实游戏流程闭环：
         #    选卡 -> 点 I_A_ACTIVATE_YELLOW -> 若弹出「公开寄养确认框」必须点确定 -> 两帧实测出现 I_A_INVITE 才算已激活！
@@ -9997,14 +10281,36 @@ class HybridTeacherPolicy:
                         return _return_courtyard("hung")
                 except Exception:
                     pass
-            # 好友结界内：选式神并点击确认弹窗
-            if self._ku_shiki_clicked and self._rule_appears("I_UI_CONFIRM", "I_UI_CONFIRM_SAMLL"):
-                confirm_btn = "I_UI_CONFIRM" if self._rule_appears("I_UI_CONFIRM") else "I_UI_CONFIRM_SAMLL"
+            # 好友结界内：选式神后点击确认弹窗（必须优先匹配 KekkaiUtilize 专属 I_U_CONFIRM_SMALL / I_U_CONFIRM_ALTERNATE，
+            # 否则会因只查 GameUi 的 I_UI_CONFIRM 而漏点「确定」，被背景常驻的 I_U_ADD_1 抢走循环点式神并误报 utilize_failed；
+            # 回归：2026-12-14 7d397136 / c476263b）。
+            ku_confirm_btn = None
+            for _cb in ("I_U_CONFIRM_SMALL", "I_U_CONFIRM_ALTERNATE"):
+                if self._rule_appears(_cb):
+                    ku_confirm_btn = _cb
+                    break
+            if ku_confirm_btn is None and self._ku_shiki_clicked:
+                for _cb in ("I_UI_CONFIRM", "I_UI_CONFIRM_SAMLL"):
+                    if self._rule_appears(_cb):
+                        ku_confirm_btn = _cb
+                        break
+            if ku_confirm_btn is not None:
                 self._ku_placed_verified = True
+                if self.live is not None:
+                    try:
+                        setattr(self.live, "_ku_confirm_click", int(getattr(self.live, "_ku_confirm_click", 0) or 0) + 1)
+                    except Exception:
+                        pass
                 if isinstance(stats, dict):
                     stats["ku_placed_verified"] = True
-                self._emit(type="kekkai", event="foster_confirm_click", label=f"click:{confirm_btn}")
-                return _act(f"click:{confirm_btn}")
+                self._emit(type="kekkai", event="foster_confirm_click", label=f"click:{ku_confirm_btn}")
+                return _act(f"click:{ku_confirm_btn}")
+            # 已点击确认寄养且确认弹窗已关闭 -> 直接安全返庭院标记 hung，防止双坑位好友结界残留另一空坑继续重选式神
+            if self._ku_placed_verified:
+                if isinstance(stats, dict):
+                    stats["ku_hung"] = 1
+                    stats["ku_placed_verified"] = True
+                return _return_courtyard("hung")
             # 已进入好友结界并尝试放式神但 0 次弹出确认窗：若已试满 4 次或退回好友结界庭院，说明坑位已满，立即安全返庭院走 5 分钟重试
             if (
                 self.live is not None
@@ -12864,13 +13170,35 @@ class HybridTeacherPolicy:
                         )
                     )
                 )
-                if page == "page_realm_raid" and not on_ryou_tab and self._rule_appears("I_RYOU_TOPPA"):
-                    return _act("click:I_RYOU_TOPPA")
-
                 if not on_ryou_tab:
                     if self._rule_appears("I_RYOU_TOPPA"):
-                        return _act("click:I_RYOU_TOPPA")
+                        tab_tries = int(getattr(self, "_rt_tab_clicks", 0) or 0)
+                        if tab_tries == 0:
+                            self._rt_tab_clicks = 1
+                            return _act("click:I_RYOU_TOPPA")
+                        if tab_tries == 1:
+                            # 首击若落在结界突破面板淡入瞬间被 OAS click_verification 锁住（ClickResponseUnchanged），
+                            # 用独立命名的同位 RuleClick 补发 1 次真实重试，避免连撞 9 次 CLICK_BLOCKED 触发 CIRCUIT_BREAKER（回归：e1985caa）。
+                            self._rt_tab_clicks = 2
+                            if not hasattr(runner, "C_RYOU_TOPPA_TAB_RETRY"):
+                                try:
+                                    from module.atom.click import RuleClick
+                                    src_rule = getattr(runner, "I_RYOU_TOPPA", None)
+                                    box = tuple(getattr(src_rule, "roi_front", (1191, 352, 78, 116)))
+                                    setattr(
+                                        runner,
+                                        "C_RYOU_TOPPA_TAB_RETRY",
+                                        RuleClick(roi_front=box, roi_back=box, name="ryou_toppa_tab_retry"),
+                                    )
+                                except Exception:
+                                    pass
+                            if hasattr(runner, "C_RYOU_TOPPA_TAB_RETRY"):
+                                return _act("click:C_RYOU_TOPPA_TAB_RETRY")
+                            return _act("click:I_RYOU_TOPPA")
+                        self._rt_lifecycle_complete = True
+                        return _return_courtyard("ryou_tab_unavailable")
                 else:
+                    self._rt_tab_clicks = 0
                     lim_cnt, lim_sec, skip_diff = _rt_raid_limits()
 
                     # A) 刚打完一场落回寮突破页：先结清本场战果，再决定续打下一场还是收尾

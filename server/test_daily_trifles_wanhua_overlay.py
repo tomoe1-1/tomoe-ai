@@ -346,6 +346,80 @@ class TestDailyTriflesWanhuaOverlay(unittest.TestCase):
         self.assertIsNotNone(done_rec.luck_msg_dt)
         self.assertTrue(saved)
 
+    def test_milestone_sign_bonus_uses_dedicated_control_before_sign_close_and_wanhua(self):
+        # Regression for 2026-12-14 86407f87 (第2070签 5-day milestone reward bowl over fortune card):
+        # Must dismiss sign_bonus via COURTYARD_SIGN_BONUS_CLOSE (640, 695), then close the
+        # underlying fortune card via COURTYARD_SIGN_CLOSE (871, 108), then clear 万华牌 overlays
+        # cleanly without tripping ClickResponseUnchanged.
+        states = [
+            "receipt", "receipt",
+            "sign_bonus", "sign_bonus",
+            "sign", "sign",
+            "wanhua_open", "wanhua_open",
+            "wanhua_result", "wanhua_result",
+            "clean", "clean", "clean",
+        ]
+        idx = {"n": 0}
+        clicks = []
+        confirmed = []
+
+        class _Device:
+            def __init__(self):
+                self._escape_generation = 0
+                self._accepted_invitation_generation = 0
+                self.image_frame_id = 0
+                self.image = _dark_frame(0)
+                self.performance = SimpleNamespace(timeout=lambda s: s)
+
+            def click(self, x, y, control_name=None):
+                clicks.append((control_name, x, y))
+                return True
+
+            def confirm_control_progress(self, controls):
+                confirmed.extend(controls)
+
+        class _Task:
+            def __init__(self):
+                self.device = _Device()
+                self.I_CHECK_COURTYARD_AFFAIRS = object()
+
+            def screenshot(self):
+                self.device.image_frame_id += 1
+                self.device.image = _dark_frame(self.device.image_frame_id)
+                idx["n"] += 1
+
+            def appear(self, rule):
+                return states[min(idx["n"] - 1, len(states) - 1)] == "clean"
+
+        def _fake_popup(_img):
+            cur = states[min(idx["n"] - 1, len(states) - 1)]
+            return {
+                "receipt": ("receipt", (640, 695)),
+                "sign_bonus": ("sign_bonus", (640, 695)),
+                "sign": ("sign", (871, 108)),
+                "wanhua_open": ("wanhua_open", (1196, 49)),
+                "wanhua_result": ("wanhua_result", (1183, 66)),
+            }.get(cur)
+
+        task = _Task()
+        with mock.patch.object(courtyard_claim, "courtyard_claim_popup", side_effect=_fake_popup), \
+             mock.patch.object(courtyard_claim, "sleep", return_value=None):
+            ok = courtyard_claim.close_courtyard_claim_popups(task, on_success=lambda: None)
+
+        self.assertTrue(ok)
+        self.assertEqual(
+            clicks,
+            [
+                ("COURTYARD_RECEIPT_CLOSE", 640, 695),
+                ("COURTYARD_SIGN_BONUS_CLOSE", 640, 695),
+                ("COURTYARD_SIGN_CLOSE", 871, 108),
+                ("COURTYARD_WANHUA_OPEN_CLOSE", 1196, 49),
+                ("COURTYARD_WANHUA_RESULT_CLOSE", 1183, 66),
+            ],
+        )
+        self.assertIn("COURTYARD_SIGN_BONUS_CLOSE", confirmed)
+        self.assertIn("COURTYARD_SIGN_REPLAY_CLOSE", confirmed)
+
 
 if __name__ == "__main__":
     unittest.main()

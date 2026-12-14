@@ -117,7 +117,7 @@ def run_isolated(rec, oas_repo, max_actions):
                                 gr_limit_s = float(sec)
                 except Exception:
                     pass
-                base_timeout = max(base_timeout, min(7200.0, max(1200.0, gr_limit_s + 180.0)))
+                base_timeout = max(base_timeout, min(11100.0, max(1200.0, gr_limit_s + 180.0)))
             if chess_lineup is not None:
                 chess_limit = MATCH_TIME_LIMIT_S
                 try:

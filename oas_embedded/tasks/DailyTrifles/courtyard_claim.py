@@ -130,6 +130,15 @@ def courtyard_claim_popup(image):
     if matches('courtyard_sign_close.png',(825,65,100,90)) and (
             matches('courtyard_sign_explain.png',(835,425,130,105))
             or matches('courtyard_sign_total.png',(450,475,150,70))):
+        # Every 5-day milestone sign-in (e.g. 第2070签, 2026-12-14 08:43) overlays a
+        # cumulative-reward bowl with bright white "点击屏幕继续" at the bottom while
+        # dimming the underlying fortune card's purple close X at (871, 108).
+        # Tap bottom-continue first with a dedicated control name so the underlying
+        # close X is not clicked while dimmed/blocked (which tripped ClickResponseUnchanged).
+        bottom_p99 = float(np.percentile(image[670:715, 520:760], 99))
+        close_p99 = float(np.percentile(image[65:155, 825:925], 99))
+        if bottom_p99 >= 130.0 and close_p99 < 165.0:
+            return 'sign_bonus', (640, 695)
         return 'sign', (871,108)
     # The title identifies the receipt regardless of reward rows or scrolling.
     if matches('courtyard_claim_success.png',(275,10,235,85)):
@@ -227,7 +236,9 @@ def close_courtyard_claim_popups(task, on_success=None):
                     continue
             if handled:
                 task.device.confirm_control_progress([
+                    'COURTYARD_SIGN_BONUS_CLOSE',
                     'COURTYARD_SIGN_CLOSE',
+                    'COURTYARD_SIGN_REPLAY_CLOSE',
                     'COURTYARD_RECEIPT_CLOSE',
                     'COURTYARD_SOUL_SELECT',
                     'COURTYARD_WANHUA_OPEN_CLOSE',
@@ -261,6 +272,11 @@ def close_courtyard_claim_popups(task, on_success=None):
             elif kind == 'sign' and sign_replays == 0 and _sign_card_changed(last_sign_card, task.device.image):
                 sign_replays = 1
                 clicked.discard('sign')
+                if hasattr(task.device, 'confirm_control_progress'):
+                    try:
+                        task.device.confirm_control_progress(['COURTYARD_SIGN_CLOSE'])
+                    except Exception:
+                        pass
             else:
                 # Allow the animation to settle, but never replay a close input.
                 if isinstance(getattr(task.device, 'image', None), np.ndarray):
@@ -270,12 +286,17 @@ def close_courtyard_claim_popups(task, on_success=None):
             raise TaskRecoveryFailed('Courtyard soul choice requires an active claim')
         if kind == 'receipt' and on_success is not None and receipt_replays == 0:
             on_success()
-        control='COURTYARD_SOUL_SELECT' if kind=='soul_choice' else 'COURTYARD_'+kind.upper()+'_CLOSE'
+        if kind == 'soul_choice':
+            control = 'COURTYARD_SOUL_SELECT'
+        elif kind == 'sign' and sign_replays > 0:
+            control = 'COURTYARD_SIGN_REPLAY_CLOSE'
+        else:
+            control = 'COURTYARD_' + kind.upper() + '_CLOSE'
         if kind == 'sign':
             last_sign_card = _sign_card_crop(task.device.image)
         if task.device.click(*current[1],control_name=control) is False:
             raise TaskRecoveryFailed('Courtyard claim popup close was not dispatched')
-        if kind in ('sign', 'wanhua_open', 'wanhua_result'):
+        if kind in ('sign_bonus', 'sign', 'wanhua_open', 'wanhua_result'):
             receipt_rearm_ready = True
         elif kind == 'receipt':
             receipt_rearm_ready = False

@@ -1314,6 +1314,359 @@ class FastSettleAndOverlayGuardTests(unittest.TestCase):
         self.assertEqual({o["pid"] for o in orphans}, {18612, 61248})
         self.assertTrue(all(o["stop_path"] == "F:/runs/old/STOP" for o in orphans))
 
+    def test_kekkai_utilize_clicks_i_u_confirm_small_and_returns_hung(self):
+        # Regression for 2026-12-14 7d397136 / c476263b:
+        # After clicking C_SHIKIGAMI_LEFT_1 inside a friend's realm, the foster confirmation modal
+        # shows I_U_CONFIRM_SMALL while I_U_ADD_1 remains visible in the background. Must click
+        # I_U_CONFIRM_SMALL (not re-click C_SHIKIGAMI_LEFT_2) and then return to courtyard with 'hung'.
+        from types import SimpleNamespace
+
+        runner = SimpleNamespace(
+            device=SimpleNamespace(image=None),
+            C_SHIKIGAMI_LEFT_1=SimpleNamespace(name="C_SHIKIGAMI_LEFT_1"),
+            C_SHIKIGAMI_LEFT_2=SimpleNamespace(name="C_SHIKIGAMI_LEFT_2"),
+        )
+        live = SimpleNamespace(runner=runner, stats={}, _ku_enter_click=1, _ku_confirm_click=0, _ku_place_add=0)
+        pol = HybridTeacherPolicy.__new__(HybridTeacherPolicy)
+        pol.task = "KekkaiUtilize"
+        pol.oas_repo = None
+        pol.live = live
+        pol._recent_actions = []
+        pol._emitted = []
+        pol._emit = lambda **kw: pol._emitted.append(kw)
+        pol._unban_labels = lambda *a, **kw: None
+        pol._clear_device_click_history = lambda: None
+        pol._any_battle_or_settlement_visible = lambda: False
+        pol._ku_shiki_clicked = False
+        pol._ku_placed_verified = False
+        pol._ku_modal_shiki_tries = 0
+        pol._ku_utilize_retries = 0
+        pol._ku_tab_switched = False
+        pol._ku_best_choice = None
+        pol._ku_failed_choices = set()
+        pol._run_max_actions = 48
+        pol._predict_calls = 10
+        pol._cr = SimpleNamespace(pending=False, completed_emitted=False, trigger_reason=None, trigger_hook=None, steps=0, max_steps=8)
+        pol._drive_generic_courtyard_return = lambda p, last_changed=None: ("click:I_UI_BACK_BLUE", 0.96, "return_to_courtyard")
+
+        visible = {"I_U_ADD_1"}
+        pol._rule_appears = lambda *names: any(n in visible for n in names)
+        st = SimpleNamespace(page="page_guild_realm_growth", last_changed=True)
+
+        # Step 1: click shikigami
+        self.assertEqual(
+            pol._handle_task_oas_lifecycle(st, "page_guild_realm_growth"),
+            ("click:C_SHIKIGAMI_LEFT_1", 0.96, "oas_modal_action"),
+        )
+        # Step 2: confirmation modal opens with I_U_CONFIRM_SMALL while I_U_ADD_1 still visible behind it
+        visible.add("I_U_CONFIRM_SMALL")
+        self.assertEqual(
+            pol._handle_task_oas_lifecycle(st, "page_guild_realm_growth"),
+            ("click:I_U_CONFIRM_SMALL", 0.96, "oas_modal_action"),
+        )
+        self.assertTrue(pol._ku_placed_verified)
+        self.assertEqual(live._ku_confirm_click, 1)
+
+        # Step 3: modal closes -> immediately return to courtyard with 'hung' even if a second slot still shows I_U_ADD_2
+        visible.clear()
+        visible.add("I_U_ADD_2")
+        self.assertEqual(
+            pol._handle_task_oas_lifecycle(st, "page_guild_realm_growth"),
+            ("click:I_UI_BACK_BLUE", 0.96, "return_to_courtyard"),
+        )
+        self.assertEqual(pol._cr.trigger_reason, "hung")
+        self.assertEqual(live.stats.get("ku_hung"), 1)
+
+    def test_ryou_toppa_tab_switch_retries_once_with_fresh_control_then_exits_cleanly(self):
+        # Regression for 2026-12-14 e1985caa:
+        # First I_RYOU_TOPPA tap during panel fade-in returned unchanged, causing 9 consecutive
+        # CLICK_BLOCKED:ClickResponseUnchanged -> CIRCUIT_BREAKER. Must retry once via a fresh
+        # RuleClick (C_RYOU_TOPPA_TAB_RETRY) and if still stuck on page_realm_raid, return cleanly.
+        from types import SimpleNamespace
+
+        runner = SimpleNamespace(
+            device=SimpleNamespace(image=None),
+            I_RYOU_TOPPA=SimpleNamespace(roi_front=(1191, 352, 78, 116)),
+        )
+        live = SimpleNamespace(runner=runner, stats={})
+        pol = HybridTeacherPolicy.__new__(HybridTeacherPolicy)
+        pol.task = "RyouToppa"
+        pol.live = live
+        pol._recent_actions = []
+        pol._emitted = []
+        pol._emit = lambda **kw: pol._emitted.append(kw)
+        pol._unban_labels = lambda *a, **kw: None
+        pol._clear_device_click_history = lambda: None
+        pol._any_battle_or_settlement_visible = lambda: False
+        pol._rt_tab_clicks = 0
+        pol._rt_lifecycle_complete = False
+        pol._cr = SimpleNamespace(pending=False, completed_emitted=False, trigger_reason=None, trigger_hook=None, steps=0, max_steps=8)
+        pol._drive_generic_courtyard_return = lambda p, last_changed=None: ("click:I_UI_BACK_RED", 0.96, "return_to_courtyard")
+
+        visible = {"I_RYOU_TOPPA", "I_REAL_RAID_REFRESH"}
+        pol._rule_appears = lambda *names: any(n in visible for n in names)
+        st = SimpleNamespace(page="page_realm_raid", last_changed=False)
+
+        self.assertEqual(
+            pol._handle_task_oas_lifecycle(st, "page_realm_raid"),
+            ("click:I_RYOU_TOPPA", 0.96, "oas_modal_action"),
+        )
+        self.assertEqual(
+            pol._handle_task_oas_lifecycle(st, "page_realm_raid"),
+            ("click:C_RYOU_TOPPA_TAB_RETRY", 0.96, "oas_modal_action"),
+        )
+        self.assertEqual(
+            pol._handle_task_oas_lifecycle(st, "page_realm_raid"),
+            ("click:I_UI_BACK_RED", 0.96, "return_to_courtyard"),
+        )
+        self.assertEqual(pol._cr.trigger_reason, "ryou_tab_unavailable")
+        self.assertTrue(pol._rt_lifecycle_complete)
+
+    def test_kekkai_utilize_auto_fill_before_foster_and_harvest_on_return(self):
+        # Regression for 2026-12-14 user report: KekkaiUtilize with auto_fill=True must:
+        # 1) Enter own page_guild_realm_growth first (only harvesting utilize_exp beforehand),
+        # 2) Yield hard:KU_ADD and premature hung stop while I_AUTO_FILL is visible on own growth,
+        # 3) Click I_AUTO_FILL until I_REMOVE_ALL appears, never clicking it in friend's realm,
+        # 4) Harvest deferred card_exp/ap_box/exp_jug when returning through own page_guild_realm.
+        from types import SimpleNamespace
+
+        cfg = SimpleNamespace(
+            kekkai_utilize=SimpleNamespace(
+                utilize_config=SimpleNamespace(auto_fill=True),
+            ),
+        )
+        runner = SimpleNamespace(
+            device=SimpleNamespace(image=None),
+            config=cfg,
+            O_R_SHIKIGAMI=SimpleNamespace(name="R_SHIKIGAMI"),
+            I_UI_BACK_YELLOW=SimpleNamespace(name="I_UI_BACK_YELLOW"),
+        )
+        live = SimpleNamespace(
+            runner=runner,
+            stats={},
+            _ku_enter_click=0,
+            _ku_confirm_click=0,
+            _ku_place_add=0,
+            _ku_foster_timer_visible=lambda: True,
+        )
+        pol = HybridTeacherPolicy.__new__(HybridTeacherPolicy)
+        pol.task = "KekkaiUtilize"
+        pol.oas_repo = None
+        pol.live = live
+        pol._recent_actions = []
+        pol._emitted = []
+        pol._emit = lambda **kw: pol._emitted.append(kw)
+        pol._unban_labels = lambda *a, **kw: None
+        pol._clear_device_click_history = lambda: None
+        pol._any_battle_or_settlement_visible = lambda: False
+        pol._ku_shiki_clicked = False
+        pol._ku_placed_verified = False
+        pol._ku_modal_shiki_tries = 0
+        pol._ku_utilize_retries = 0
+        pol._ku_tab_switched = False
+        pol._ku_best_choice = None
+        pol._ku_failed_choices = set()
+        pol._kekkai_realm_harvest_done = False
+        pol._kekkai_utilize_exp_done = False
+        pol._kekkai_card_exp_done = False
+        pol._kekkai_ap_box_done = False
+        pol._kekkai_exp_jug_done = False
+        pol._kekkai_auto_fill_done = False
+        pol._kekkai_auto_fill_clicks = 0
+        pol._kekkai_growth_enter_tries = 0
+        pol._ka_post_harvest_autofill_done = False
+        pol._run_max_actions = 48
+        pol._predict_calls = 4
+        pol._cr = SimpleNamespace(pending=False, completed_emitted=False, trigger_reason=None, trigger_hook=None, steps=0, max_steps=8)
+        pol._confirm_oas_page_progress = lambda *a, **kw: None
+        pol._draft_temp_leave_appears = lambda r: False
+        pol._duel_passive_prompt_ignore_action = lambda r, p: None
+
+        harvest_calls = []
+
+        def _fake_harvest(*, only_utilize_exp=False):
+            harvest_calls.append(bool(only_utilize_exp))
+            if only_utilize_exp:
+                pol._kekkai_utilize_exp_done = True
+                return {"utilize_exp": True, "card_exp": False}
+            pol._kekkai_realm_harvest_done = True
+            return {"utilize_exp": False, "card_exp": True, "exp_jug_status": "extracted"}
+
+        pol._kekkai_collect_realm_rewards = _fake_harvest
+
+        visible = {"I_REALM_SHIN"}
+        pol._rule_appears = lambda *names: any(n in visible for n in names)
+
+        # Step 1: on page_guild_realm -> only harvest utilize_exp, defer card_exp/exp_jug, enter growth
+        st_realm = SimpleNamespace(page="page_guild_realm", last_changed=True)
+        self.assertEqual(
+            pol._handle_task_oas_lifecycle(st_realm, "page_guild_realm"),
+            ("click:O_R_SHIKIGAMI", 0.96, "oas_modal_action"),
+        )
+        self.assertEqual(harvest_calls, [True])
+        self.assertFalse(pol._kekkai_realm_harvest_done)
+
+        # Step 2: on own page_guild_realm_growth with I_AUTO_FILL + existing foster timer -> MUST yield & click I_AUTO_FILL!
+        visible = {"I_AUTO_FILL"}
+        self.assertTrue(pol._kekkai_should_yield_for_auto_fill("page_guild_realm_growth"))
+        st_growth = SimpleNamespace(page="page_guild_realm_growth", last_changed=True)
+        self.assertEqual(
+            pol._handle_task_oas_lifecycle(st_growth, "page_guild_realm_growth"),
+            ("click:I_AUTO_FILL", 0.96, "oas_modal_action"),
+        )
+        self.assertEqual(live.stats.get("kekkai_auto_fill_clicks"), 1)
+
+        # Guard: NEVER auto_fill inside friend realm even if I_AUTO_FILL flag were somehow matched
+        visible = {"I_AUTO_FILL", "I_CHECK_FRIEND_REALM_3"}
+        self.assertFalse(pol._kekkai_should_yield_for_auto_fill("page_guild_realm_growth"))
+
+        # Step 3: back to own growth where I_REMOVE_ALL now appears -> marks done and latches hung courtyard return
+        visible = {"I_REMOVE_ALL", "I_UI_BACK_BLUE"}
+        self.assertFalse(pol._kekkai_should_yield_for_auto_fill("page_guild_realm_growth"))
+        pol._drive_generic_courtyard_return = HybridTeacherPolicy._drive_generic_courtyard_return.__get__(pol, HybridTeacherPolicy)
+        pol._oas_nav_action_for_courtyard = lambda p: ("click:I_UI_BACK_BLUE" if p == "page_guild_realm_growth" else "click:I_UI_BACK_YELLOW")
+        res = pol._handle_task_oas_lifecycle(st_growth, "page_guild_realm_growth")
+        self.assertTrue(pol._kekkai_auto_fill_done)
+        self.assertEqual(pol._cr.trigger_reason, "hung")
+        self.assertEqual(res, ("click:I_UI_BACK_BLUE", 0.96, "return_to_courtyard"))
+
+        # Step 4: returning through own page_guild_realm triggers full deferred harvest (card_exp + ap_box + exp_jug)!
+        visible = {"I_REALM_SHIN", "I_UI_BACK_YELLOW"}
+        ret_realm = pol._drive_generic_courtyard_return("page_guild_realm", last_changed=True)
+        self.assertEqual(harvest_calls, [True, False])
+        self.assertTrue(pol._kekkai_realm_harvest_done)
+        self.assertEqual(ret_realm, ("click:I_UI_BACK_YELLOW", 0.96, "return_to_courtyard"))
+
+    def test_kekkai_activation_auto_fill_before_and_after_card_harvest(self):
+        # KekkaiActivation with auto_fill=True, exchange_before=True, exchange_max=True:
+        # 1) Enters growth before harvesting card EXP -> clicks I_AUTO_FILL -> exits via I_UI_BACK_BLUE.
+        # 2) Back on page_guild_realm -> harvests card EXP -> re-enters growth once (exchange_max).
+        # 3) With auto_fill=False -> skips growth completely and harvests directly.
+        from types import SimpleNamespace
+
+        def _make_ka(auto_fill=True, exchange_before=True, exchange_max=True):
+            cfg = SimpleNamespace(
+                kekkai_activation=SimpleNamespace(
+                    activation_config=SimpleNamespace(
+                        auto_fill=auto_fill,
+                        exchange_before=exchange_before,
+                        exchange_max=exchange_max,
+                    ),
+                ),
+            )
+            runner = SimpleNamespace(
+                device=SimpleNamespace(image=None),
+                config=cfg,
+                O_R_SHIKIGAMI=SimpleNamespace(name="R_SHIKIGAMI"),
+            )
+            pol = HybridTeacherPolicy.__new__(HybridTeacherPolicy)
+            pol.task = "KekkaiActivation"
+            pol.live = SimpleNamespace(runner=runner, stats={})
+            pol._recent_actions = []
+            pol._emitted = []
+            pol._emit = lambda **kw: pol._emitted.append(kw)
+            pol._unban_labels = lambda *a, **kw: None
+            pol._clear_device_click_history = lambda: None
+            pol._any_battle_or_settlement_visible = lambda: False
+            pol._kekkai_realm_harvest_done = False
+            pol._kekkai_utilize_exp_done = False
+            pol._kekkai_auto_fill_done = False
+            pol._kekkai_auto_fill_clicks = 0
+            pol._kekkai_growth_enter_tries = 0
+            pol._ka_post_harvest_autofill_done = False
+            pol._ka_activated_clicked = False
+            pol._ka_invite_verified = False
+            pol._ka_expired_harvest_attempts = 0
+            pol._run_max_actions = 36
+            pol._predict_calls = 3
+            pol._cr = SimpleNamespace(pending=False, completed_emitted=False, trigger_reason=None, trigger_hook=None, steps=0, max_steps=8)
+            return pol
+
+        # Case A: auto_fill=True
+        pol = _make_ka(auto_fill=True, exchange_before=True, exchange_max=True)
+        harvest_calls = []
+
+        def _fake_harvest(*, only_utilize_exp=False):
+            harvest_calls.append(bool(only_utilize_exp))
+            if only_utilize_exp:
+                pol._kekkai_utilize_exp_done = True
+                return {"utilize_exp": False, "card_exp": False}
+            pol._kekkai_realm_harvest_done = True
+            return {"utilize_exp": False, "card_exp": True, "exp_jug_status": "absent"}
+
+        pol._kekkai_collect_realm_rewards = _fake_harvest
+        visible = {"I_REALM_SHIN"}
+        pol._rule_appears = lambda *names: any(n in visible for n in names)
+
+        st_r = SimpleNamespace(page="page_guild_realm", last_changed=True)
+        st_g = SimpleNamespace(page="page_guild_realm_growth", last_changed=True)
+
+        # 1) Pre-harvest growth entry
+        self.assertEqual(pol._handle_task_oas_lifecycle(st_r, "page_guild_realm"), ("click:O_R_SHIKIGAMI", 0.96, "oas_modal_action"))
+        # 2) Inside growth: click I_AUTO_FILL
+        visible = {"I_AUTO_FILL", "I_UI_BACK_BLUE"}
+        self.assertEqual(pol._handle_task_oas_lifecycle(st_g, "page_guild_realm_growth"), ("click:I_AUTO_FILL", 0.96, "oas_modal_action"))
+        # 3) Next frame: I_REMOVE_ALL visible -> exit growth via I_UI_BACK_BLUE
+        visible = {"I_REMOVE_ALL", "I_UI_BACK_BLUE"}
+        self.assertEqual(pol._handle_task_oas_lifecycle(st_g, "page_guild_realm_growth"), ("click:I_UI_BACK_BLUE", 0.96, "oas_modal_action"))
+        self.assertTrue(pol._kekkai_auto_fill_done)
+        # 4) Back on realm: full harvest runs (card_exp=True) -> exchange_max re-enters growth once!
+        visible = {"I_REALM_SHIN"}
+        self.assertEqual(pol._handle_task_oas_lifecycle(st_r, "page_guild_realm"), ("click:O_R_SHIKIGAMI", 0.96, "oas_modal_action"))
+        self.assertEqual(harvest_calls, [True, False])
+        self.assertTrue(pol._ka_post_harvest_autofill_done)
+        # 5) Inside growth (post-harvest): I_REMOVE_ALL already shown -> exit directly without re-entering again
+        visible = {"I_REMOVE_ALL", "I_UI_BACK_BLUE"}
+        self.assertEqual(pol._handle_task_oas_lifecycle(st_g, "page_guild_realm_growth"), ("click:I_UI_BACK_BLUE", 0.96, "oas_modal_action"))
+        visible = {"I_REALM_SHIN"}
+        self.assertIsNone(pol._handle_task_oas_lifecycle(st_r, "page_guild_realm"))
+
+        # Case B: auto_fill=False skips growth and harvests immediately
+        pol_off = _make_ka(auto_fill=False)
+        off_harvests = []
+        pol_off._kekkai_collect_realm_rewards = lambda *, only_utilize_exp=False: (
+            off_harvests.append(bool(only_utilize_exp))
+            or setattr(pol_off, "_kekkai_realm_harvest_done", True)
+            or {"card_exp": True}
+        )
+        pol_off._rule_appears = lambda *names: "I_REALM_SHIN" in names
+        self.assertIsNone(pol_off._handle_task_oas_lifecycle(st_r, "page_guild_realm"))
+        self.assertEqual(off_harvests, [False])
+
+    def test_kekkai_card_exp_bubble_detected_by_template_when_i_card_exp_misses(self):
+        # Regression for 2026-12-14 cdfb7677 / 0cdf2611: OAS I_CARD_EXP missed the right-side EXP bubble
+        # above 结界卡 (0.46), whereas I_UTILIZE_EXP template matches the identical EXP bubble in [820:1120, 90:330].
+        from types import SimpleNamespace
+        import numpy as np
+
+        img = np.zeros((720, 1280, 3), dtype=np.uint8)
+        rng = np.random.default_rng(42)
+        tpl = rng.integers(30, 240, size=(43, 58, 3), dtype=np.uint8)
+        # Place the EXP bubble template at (919, 224) in the right card-exp ROI
+        img[224:224 + 43, 919:919 + 58] = tpl
+
+        runner = SimpleNamespace(
+            device=SimpleNamespace(image=img),
+            I_UTILIZE_EXP=SimpleNamespace(image=tpl),
+        )
+        pol = HybridTeacherPolicy.__new__(HybridTeacherPolicy)
+        pol.task = "KekkaiUtilize"
+        pol.live = SimpleNamespace(runner=runner, stats={})
+
+        click_rule = pol._kekkai_find_card_exp_bubble_click()
+        self.assertIsNotNone(click_rule)
+        self.assertEqual(click_rule.name, "KEKKAI_CARD_EXP_TPL")
+        rx, ry, rw, rh = click_rule.roi_front
+        cx, cy = rx + rw // 2, ry + rh // 2
+        self.assertAlmostEqual(cx, 919 + 29, delta=2)
+        self.assertAlmostEqual(cy, 224 + 21, delta=2)
+
+        # Ensure left-only utilize EXP bubble (x=631, y=218) is NOT misdetected as card_exp
+        img_left_only = np.zeros((720, 1280, 3), dtype=np.uint8)
+        img_left_only[218:218 + 43, 631:631 + 58] = tpl
+        runner.device.image = img_left_only
+        self.assertIsNone(pol._kekkai_find_card_exp_bubble_click())
+
 
 if __name__ == "__main__":
     unittest.main()
