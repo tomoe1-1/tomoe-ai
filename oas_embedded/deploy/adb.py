@@ -38,7 +38,11 @@ class AdbManager(DeployConfig):
             logger.hr('Uiautomator2 Init', 1)
             try:
                 import adbutils
-                from uiautomator2 import init
+                import uiautomator2 as u2
+                init = getattr(u2, 'init', None)
+                if init is None:
+                    logger.info('uiautomator2 3.x detected (no u2.init); skipping legacy atx-agent init')
+                    return
             except ModuleNotFoundError as e:
                 message = str(e)
                 for module in ['apkutils2', 'progress']:

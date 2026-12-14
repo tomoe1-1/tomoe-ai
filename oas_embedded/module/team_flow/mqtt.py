@@ -58,8 +58,17 @@ class Mqtt:
         self.username = team_flow.username
         self.password = team_flow.password
         self.client_id = f'{self.username}-{randint(0, 1000)}'
-        # 连接服务器
-        self.client = mqtt_client.Client(self.client_id, clean_session=True, userdata=self)
+        # 连接服务器（兼容 paho-mqtt 1.x 与 2.x）
+        cb_api_ver = getattr(mqtt_client, 'CallbackAPIVersion', None)
+        if cb_api_ver is not None:
+            self.client = mqtt_client.Client(
+                callback_api_version=cb_api_ver.VERSION1,
+                client_id=self.client_id,
+                clean_session=True,
+                userdata=self,
+            )
+        else:
+            self.client = mqtt_client.Client(self.client_id, clean_session=True, userdata=self)
         if self.protocol == Transport.SSL_TLS:
             self.client.tls_set(ca_certs=self.ca)
         self.client.username_pw_set(self.username, self.password)

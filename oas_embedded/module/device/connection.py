@@ -19,7 +19,7 @@ from module.device.method.utils import (
     RETRY_TRIES, remove_shell_warning, retry_sleep,
     handle_adb_error, PackageNotInstalled,
     recv_all, possible_reasons,
-    random_port, get_serial_pair)
+    random_port, get_serial_pair, adb_client_connect)
 from module.config.server import set_server
 from module.exception import RequestHumanTakeover, EmulatorNotRunningError
 from module.logger import logger
@@ -205,13 +205,21 @@ class Connection(ConnectionAttr):
             cmd = list(map(str, cmd))
 
         if stream:
-            result = self.u2.shell(cmd, stream=stream, timeout=timeout)
-            # Already received all, so `recvall` is ignored
-            result = remove_shell_warning(result.content)
+            if hasattr(self.u2, 'http'):
+                result = self.u2.shell(cmd, stream=stream, timeout=timeout)
+                # Already received all, so `recvall` is ignored
+                result = remove_shell_warning(result.content)
+            else:
+                out = self.u2.shell(cmd, timeout=timeout).output
+                raw = out.encode('utf-8') if isinstance(out, str) else bytes(out)
+                result = remove_shell_warning(raw)
             # bytes
             return result
         else:
-            result = self.u2.shell(cmd, stream=stream, timeout=timeout).output
+            if hasattr(self.u2, 'http'):
+                result = self.u2.shell(cmd, stream=stream, timeout=timeout).output
+            else:
+                result = self.u2.shell(cmd, timeout=timeout).output
             if rstrip:
                 result = result.rstrip()
             result = remove_shell_warning(result)
@@ -482,7 +490,7 @@ class Connection(ConnectionAttr):
         Args:
             local (str): Such as 'tcp:2437'
         """
-        with self.adb_client._connect() as c:
+        with adb_client_connect(self.adb_client) as c:
             list_cmd = f"host-serial:{self.serial}:killforward:{local}"
             c.send_command(list_cmd)
             c.check_okay()
@@ -494,7 +502,7 @@ class Connection(ConnectionAttr):
         Args:
             local (str): Such as 'tcp:2437'
         """
-        with self.adb_client._connect() as c:
+        with adb_client_connect(self.adb_client) as c:
             c.send_command(f"host:transport:{self.serial}")
             c.check_okay()
             list_cmd = f"reverse:killforward:{local}"
@@ -683,6 +691,18 @@ class Connection(ConnectionAttr):
         Init uiautomator2 and remove minicap.
         """
         logger.info('Install uiautomator2')
+        if not hasattr(u2, 'init') or not hasattr(u2.init, 'Initer'):
+            # uiautomator2 3.x removed atx-agent / u2.init and manages its server directly.
+            logger.info('uiautomator2 3.x detected (no u2.init); ensuring server via Device')
+            try:
+                if hasattr(self.u2, 'reset_uiautomator'):
+                    self.u2.reset_uiautomator()
+                elif hasattr(self.u2, 'start_uiautomator'):
+                    self.u2.start_uiautomator()
+            except Exception as e:
+                logger.warning(f'uiautomator2 3.x server ensure failed: {e}')
+            self.uninstall_minicap()
+            return
         try:
             import os
             import uiautomator2cache
@@ -786,7 +806,7 @@ class Connection(ConnectionAttr):
         """
         devices = []
         try:
-            with self.adb_client._connect() as c:
+            with adb_client_connect(self.adb_client) as c:
                 c.send_command("host:devices")
                 c.check_okay()
                 output = c.read_string_block()

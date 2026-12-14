@@ -17,6 +17,15 @@ from module.device.method.utils import (RETRY_TRIES, retry_sleep, handle_adb_err
 from module.exception import RequestHumanTakeover
 from module.logger import logger
 
+_U2_APP_ERRORS = tuple(
+    err for err in (
+        getattr(getattr(u2, 'exceptions', None), 'BaseError', None),
+        getattr(getattr(u2, 'exceptions', None), 'BaseException', None),
+        getattr(getattr(u2, 'exceptions', None), 'AppNotFoundError', None),
+    )
+    if isinstance(err, type) and issubclass(err, Exception)
+) or (Exception,)
+
 
 def retry(func):
     @wraps(func)
@@ -115,19 +124,29 @@ class ShellBackgroundResponse:
 class Uiautomator2(Connection):
     @retry
     def screenshot_uiautomator2(self):
-        image = self.u2.screenshot(format='raw')
-        image = np.frombuffer(image, np.uint8)
-        if image is None:
-            raise ImageTruncated('Empty image after reading from buffer')
+        if hasattr(self.u2, 'http'):
+            image = self.u2.screenshot(format='raw')
+            image = np.frombuffer(image, np.uint8)
+            if image is None:
+                raise ImageTruncated('Empty image after reading from buffer')
 
-        image = cv2.imdecode(image, cv2.IMREAD_COLOR)
-        if image is None:
-            raise ImageTruncated('Empty image after cv2.imdecode')
+            image = cv2.imdecode(image, cv2.IMREAD_COLOR)
+            if image is None:
+                raise ImageTruncated('Empty image after cv2.imdecode')
 
-        image = cv2.cvtColor(image, cv2.COLOR_BGR2RGB)
-        if image is None:
-            raise ImageTruncated('Empty image after cv2.cvtColor')
+            image = cv2.cvtColor(image, cv2.COLOR_BGR2RGB)
+            if image is None:
+                raise ImageTruncated('Empty image after cv2.cvtColor')
 
+            return image
+
+        # uiautomator2 3.x removed format='raw' (only 'pillow' / 'opencv' are supported).
+        pil_image = self.u2.screenshot(format='pillow')
+        if pil_image is None:
+            raise ImageTruncated('Empty image from uiautomator2 screenshot')
+        image = np.asarray(pil_image.convert('RGB'))
+        if image is None or image.size == 0:
+            raise ImageTruncated('Empty image after PIL RGB conversion')
         return image
 
     @retry
@@ -184,7 +203,7 @@ class Uiautomator2(Connection):
 
     def drag_uiautomator2(self, p1, p2, segments=1, shake=(0, 15), point_random=(-10, -10, 10, 10),
                           shake_random=(-5, -5, 5, 5), swipe_duration=0.25, shake_duration=0.1):
-        """Drag and shake, like:
+        r"""Drag and shake, like:
                      /\
         +-----------+  +  +
                         \/
@@ -227,8 +246,8 @@ class Uiautomator2(Connection):
             package_name = self.package
         try:
             self.u2.app_start(package_name)
-        except u2.exceptions.BaseError as e:
-            # BaseError: package "com.bilibili.azurlane" not found
+        except _U2_APP_ERRORS as e:
+            # BaseError / AppNotFoundError: package not found
             logger.error(e)
             raise PackageNotInstalled(package_name)
 
@@ -252,13 +271,24 @@ class Uiautomator2(Connection):
         Returns:
             (width, height)
         """
-        info = self.u2.http.get('/info').json()
-        w, h = info['display']['width'], info['display']['height']
-        if cal_rotation:
-            rotation = self.get_orientation()
-            if (w > h) != (rotation % 2 == 1):
-                w, h = h, w
-        return w, h
+        if hasattr(self.u2, 'http'):
+            info = self.u2.http.get('/info').json()
+            w, h = info['display']['width'], info['display']['height']
+            if cal_rotation:
+                rotation = self.get_orientation()
+                if (w > h) != (rotation % 2 == 1):
+                    w, h = h, w
+            return w, h
+
+        # uiautomator2 3.x removed atx-agent /info endpoint.
+        if not cal_rotation and hasattr(self.adb, 'window_size'):
+            try:
+                w, h = self.adb.window_size(landscape=False)
+                return int(w), int(h)
+            except TypeError:
+                pass
+        w, h = self.u2.window_size()
+        return int(w), int(h)
 
     def resolution_check_uiautomator2(self):
         """
@@ -282,11 +312,40 @@ class Uiautomator2(Connection):
         logger.critical('Please set emulator resolution to 1280x720')
         raise RequestHumanTakeover
 
+    def _proc_list_adb(self) -> t.List[ProcessInfo]:
+        output = self.adb_shell(['ps', '-A', '-o', 'PID,PPID,ARGS']) or ''
+        result: t.List[ProcessInfo] = []
+        for line in output.splitlines():
+            parts = line.strip().split(None, 2)
+            if len(parts) < 3 or not parts[0].isdigit():
+                continue
+            pid = int(parts[0])
+            ppid = int(parts[1]) if parts[1].isdigit() else 0
+            cmdline = parts[2].strip()
+            name = cmdline.split()[0] if cmdline else ''
+            result.append(ProcessInfo(pid=pid, ppid=ppid, thread_count=0, cmdline=cmdline, name=name))
+        if result:
+            return result
+        # Fallback for older Android toybox/toolbox ps output (USER PID PPID ... NAME)
+        output = self.adb_shell(['ps']) or ''
+        for line in output.splitlines():
+            parts = line.strip().split()
+            if len(parts) < 4 or not parts[1].isdigit():
+                continue
+            pid = int(parts[1])
+            ppid = int(parts[2]) if parts[2].isdigit() else 0
+            cmdline = ' '.join(parts[8:]) if len(parts) > 8 else parts[-1]
+            name = parts[-1]
+            result.append(ProcessInfo(pid=pid, ppid=ppid, thread_count=0, cmdline=cmdline, name=name))
+        return result
+
     @retry
     def proc_list_uiautomator2(self) -> t.List[ProcessInfo]:
         """
         Get info about current processes.
         """
+        if not hasattr(self.u2, 'http'):
+            return self._proc_list_adb()
         resp = self.u2.http.get("/proc/list", timeout=10)
         resp.raise_for_status()
         result = [
@@ -314,6 +373,15 @@ class Uiautomator2(Connection):
             cmdline = cmdline
         else:
             raise TypeError("cmdargs type invalid", type(cmdline))
+
+        if not hasattr(self.u2, 'http'):
+            out = self.adb_shell(f'nohup {cmdline} </dev/null >/dev/null 2>&1 & echo $!') or ''
+            pid = 0
+            for token in reversed(out.split()):
+                if token.isdigit():
+                    pid = int(token)
+                    break
+            return ShellBackgroundResponse(success=True, pid=pid, description='adb background')
 
         data = dict(command=cmdline, timeout=str(timeout))
         ret = self.u2.http.post("/shell/background", data=data, timeout=timeout + 10)

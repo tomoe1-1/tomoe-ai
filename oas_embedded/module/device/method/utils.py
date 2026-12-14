@@ -17,6 +17,14 @@ from lxml import etree
 from module.base.decorator import cached_property
 from module.logger import logger
 
+
+def adb_client_connect(client):
+    """Open a raw ADB server connection across adbutils 0.11.x (_connect) and 2.x (make_connection)."""
+    make_conn = getattr(client, 'make_connection', None)
+    if callable(make_conn):
+        return make_conn()
+    return client._connect()
+
 RETRY_TRIES = 5
 RETRY_DELAY = 3
 
@@ -243,16 +251,22 @@ def remove_shell_warning(s):
     return s
 
 
-class IniterNoMinicap(u2.init.Initer):
-    @property
-    def minicap_urls(self):
-        """
-        Don't install minicap on emulators, return empty urls.
+if hasattr(u2, 'init') and hasattr(u2.init, 'Initer'):
+    class IniterNoMinicap(u2.init.Initer):
+        @property
+        def minicap_urls(self):
+            """
+            Don't install minicap on emulators, return empty urls.
 
-        binary from https://github.com/openatx/stf-binaries
-        only got abi: armeabi-v7a and arm64-v8a
-        """
-        return []
+            binary from https://github.com/openatx/stf-binaries
+            only got abi: armeabi-v7a and arm64-v8a
+            """
+            return []
+
+    # Monkey patch (uiautomator2 2.x only; removed in 3.x)
+    u2.init.Initer = IniterNoMinicap
+else:
+    IniterNoMinicap = None
 
 
 class Device(u2.Device):
@@ -264,7 +278,6 @@ class Device(u2.Device):
 
 
 # Monkey patch
-u2.init.Initer = IniterNoMinicap
 u2.Device = Device
 
 

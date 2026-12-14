@@ -290,6 +290,12 @@ class TestReleasePortability(unittest.TestCase):
 
             got = mod.recv_all(FakeAdbConnection(FakeSock()))
             self.assertEqual(got, b"hello")
+
+            # Verify adb_client_connect supports both adbutils 2.x make_connection() and 0.11.x _connect()
+            c_v2 = types.SimpleNamespace(make_connection=lambda: "v2-conn")
+            c_v0 = types.SimpleNamespace(_connect=lambda: "v0-conn")
+            self.assertEqual(mod.adb_client_connect(c_v2), "v2-conn")
+            self.assertEqual(mod.adb_client_connect(c_v0), "v0-conn")
         finally:
             sys.modules.pop("module.device.method.utils", None)
             if orig_utils is not None:
@@ -298,6 +304,158 @@ class TestReleasePortability(unittest.TestCase):
                 sys.modules["adbutils"] = orig_adbutils
             else:
                 sys.modules.pop("adbutils", None)
+            if added_path and oas_root in sys.path:
+                sys.path.remove(oas_root)
+
+    def test_uiautomator2_v3_and_adbutils_v2_full_device_compat(self) -> None:
+        import importlib
+        from PIL import Image
+        oas_root = str(WORKSPACE / "oas_embedded")
+        added_path = oas_root not in sys.path
+        if added_path:
+            sys.path.append(oas_root)
+
+        fake_adbutils = types.ModuleType("adbutils")
+        fake_adbutils_errors = types.ModuleType("adbutils.errors")
+
+        class FakeAdbError(RuntimeError):
+            pass
+
+        class FakeAdbConnection:
+            def __init__(self, conn=None):
+                self.conn = conn
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *args):
+                return False
+
+        class FakeAdbClient:
+            def __init__(self, host="127.0.0.1", port=5037):
+                self.host = host
+                self.port = port
+
+            def make_connection(self, timeout=None):
+                return FakeAdbConnection()
+
+        class FakeAdbDevice:
+            def __init__(self, client=None, serial=""):
+                self.client = client
+                self.serial = serial
+
+        fake_adbutils.AdbConnection = FakeAdbConnection
+        fake_adbutils.AdbDevice = FakeAdbDevice
+        fake_adbutils.AdbClient = FakeAdbClient
+        fake_adbutils.AdbTimeout = TimeoutError
+        fake_adbutils.AdbError = FakeAdbError
+        fake_adbutils.ForwardItem = tuple
+        fake_adbutils.ReverseItem = tuple
+        fake_adbutils.Network = types.SimpleNamespace(LOCAL_ABSTRACT="localabstract")
+        fake_adbutils.adb_path = lambda: "adb"
+        fake_adbutils_errors.AdbError = FakeAdbError
+
+        fake_u2 = types.ModuleType("uiautomator2")
+        fake_u2_exc = types.ModuleType("uiautomator2.exceptions")
+
+        class FakeU2BaseException(Exception):
+            pass
+
+        class FakeU2AppNotFoundError(FakeU2BaseException):
+            pass
+
+        class FakeU2Device:
+            def __init__(self, serial="127.0.0.1:16384"):
+                self.serial = serial
+                self.reset_called = False
+
+            def screenshot(self, filename=None, format="pillow"):
+                if format == "raw":
+                    raise ValueError("Unsupported format: raw")
+                return Image.new("RGB", (16, 8), color=(10, 20, 30))
+
+            def window_size(self):
+                return (1280, 720)
+
+            def app_start(self, pkg):
+                if pkg == "missing.pkg":
+                    raise FakeU2AppNotFoundError("not found")
+
+            def reset_uiautomator(self):
+                self.reset_called = True
+
+        fake_u2_exc.BaseException = FakeU2BaseException
+        fake_u2_exc.AppNotFoundError = FakeU2AppNotFoundError
+        fake_u2.exceptions = fake_u2_exc
+        fake_u2.Device = FakeU2Device
+        fake_u2.connect = lambda serial=None: FakeU2Device(serial or "127.0.0.1:16384")
+        fake_u2.connect_usb = lambda serial=None: FakeU2Device(serial or "127.0.0.1:16384")
+
+        swap_keys = [
+            "adbutils",
+            "adbutils.errors",
+            "uiautomator2",
+            "uiautomator2.exceptions",
+            "module.device.method.utils",
+            "module.device.connection_attr",
+            "module.device.connection",
+            "module.device.method.uiautomator_2",
+            "module.device.method.minitouch",
+            "module.device.method.droidcast",
+            "module.device.method.scrcpy.core",
+        ]
+        saved = {k: sys.modules.pop(k, None) for k in swap_keys}
+        try:
+            sys.modules["adbutils"] = fake_adbutils
+            sys.modules["adbutils.errors"] = fake_adbutils_errors
+            sys.modules["uiautomator2"] = fake_u2
+            sys.modules["uiautomator2.exceptions"] = fake_u2_exc
+
+            utils_mod = importlib.import_module("module.device.method.utils")
+            self.assertIsNone(utils_mod.IniterNoMinicap)
+            self.assertTrue(issubclass(fake_u2.Device, FakeU2Device))
+
+            minitouch_mod = importlib.import_module("module.device.method.minitouch")
+            self.assertIs(minitouch_mod._Service, object)
+
+            u2_mod = importlib.import_module("module.device.method.uiautomator_2")
+            conn_mod = importlib.import_module("module.device.connection")
+            importlib.import_module("module.device.method.droidcast")
+            importlib.import_module("module.device.method.scrcpy.core")
+
+            # Exercise u2 3.x runtime helpers without any u2.http or u2.init
+            inst = u2_mod.Uiautomator2.__new__(u2_mod.Uiautomator2)
+            inst.serial = "127.0.0.1:16384"
+            inst.is_over_http = False
+            inst.adb = FakeAdbDevice(FakeAdbClient(), inst.serial)
+            inst.u2 = FakeU2Device(inst.serial)
+
+            img = inst.screenshot_uiautomator2()
+            self.assertEqual(img.shape, (8, 16, 3))
+            self.assertEqual(tuple(img[0, 0]), (10, 20, 30))
+
+            self.assertEqual(inst.resolution_uiautomator2(cal_rotation=True), (1280, 720))
+
+            inst.adb_shell = lambda cmd, **kw: "123 1 app_process / ink.mol.droidcast_raw.Main\n"
+            procs = inst.proc_list_uiautomator2()
+            self.assertEqual(len(procs), 1)
+            self.assertEqual(procs[0].pid, 123)
+            self.assertIn("droidcast_raw", procs[0].cmdline)
+
+            inst.adb_shell = lambda cmd, **kw: "4567\n"
+            bg = inst.u2_shell_background(["echo", "hi"])
+            self.assertTrue(bg.success)
+            self.assertEqual(bg.pid, 4567)
+
+            # install_uiautomator2 on u2 3.x should reset_uiautomator instead of calling u2.init
+            inst.uninstall_minicap = lambda: None
+            conn_mod.Connection.install_uiautomator2(inst)
+            self.assertTrue(inst.u2.reset_called)
+        finally:
+            for k in swap_keys:
+                sys.modules.pop(k, None)
+                if saved[k] is not None:
+                    sys.modules[k] = saved[k]
             if added_path and oas_root in sys.path:
                 sys.path.remove(oas_root)
 

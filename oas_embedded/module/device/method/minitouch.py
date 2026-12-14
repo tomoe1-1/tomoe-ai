@@ -9,7 +9,10 @@ from typing import List
 
 import websockets
 from adbutils.errors import AdbError
-from uiautomator2 import _Service
+try:
+    from uiautomator2 import _Service
+except ImportError:
+    _Service = object
 
 from module.base.decorator import Config, cached_property, del_cached_property
 from module.base.timer import Timer
@@ -322,6 +325,11 @@ class MinitouchOccupiedError(Exception):
 
 class U2Service(_Service):
     def __init__(self, name, u2obj):
+        if _Service is object:
+            raise RuntimeError(
+                'U2Service (atx-agent /services API) requires uiautomator2<3.0; '
+                'uiautomator2 3.x removed atx-agent HTTP services.'
+            )
         self.name = name
         self.u2obj = u2obj
         self.service_url = self.u2obj.path2url("/services/" + name)
@@ -413,7 +421,7 @@ class Minitouch(Connection):
     _minitouch_port: int = 0
     _minitouch_client: socket.socket
     _minitouch_pid: int
-    _minitouch_ws: websockets.WebSocketClientProtocol
+    _minitouch_ws: object
     max_x: int
     max_y: int
 

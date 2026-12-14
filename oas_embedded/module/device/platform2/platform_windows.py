@@ -244,8 +244,9 @@ class PlatformWindows(PlatformBase, EmulatorManager):
 
         devices = {}
         try:
+            from module.device.method.utils import adb_client_connect
             client = AdbClient(host, port)
-            with client._connect() as c:
+            with adb_client_connect(client) as c:
                 c.send_command('host:devices')
                 c.check_okay()
                 output = c.read_string_block()

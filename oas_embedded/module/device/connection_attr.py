@@ -36,8 +36,13 @@ class ConnectionAttr:
 
         # Init adb client
         logger.attr('AdbBinary', self.adb_binary)
-        # Monkey patch to custom adb
+        # Monkey patch to custom adb (adbutils 0.11.x uses adbutils.adb_path; 2.x checks ADBUTILS_ADB_PATH)
+        adb_bin = self.adb_binary
+        if adb_bin and adb_bin != 'adb' and os.path.exists(adb_bin):
+            os.environ['ADBUTILS_ADB_PATH'] = adb_bin
         adbutils.adb_path = lambda: self.adb_binary
+        if hasattr(adbutils, '_adb') and hasattr(adbutils._adb, 'adb_path'):
+            adbutils._adb.adb_path = lambda: self.adb_binary
         # Remove global proxies, or uiautomator2 will go through it
         count = 0
         d = dict(**os.environ)
@@ -204,8 +209,8 @@ class ConnectionAttr:
                 with OpenKey(HKEY_LOCAL_MACHINE, r"SOFTWARE\BlueStacks_nxt_cn") as key:
                     directory = QueryValueEx(key, 'UserDefinedDir')[0]
             except FileNotFoundError:
-                logger.error('Unable to find registry HKEY_LOCAL_MACHINE\SOFTWARE\BlueStacks_nxt '
-                             'or HKEY_LOCAL_MACHINE\SOFTWARE\BlueStacks_nxt_cn')
+                logger.error(r'Unable to find registry HKEY_LOCAL_MACHINE\SOFTWARE\BlueStacks_nxt '
+                             r'or HKEY_LOCAL_MACHINE\SOFTWARE\BlueStacks_nxt_cn')
                 logger.error('Please confirm that you are using BlueStacks 5 hyper-v and not regular BlueStacks 5')
                 raise RequestHumanTakeover
         logger.info(f"Configuration file directory: {directory}")
@@ -277,10 +282,14 @@ class ConnectionAttr:
             else:
                 device = u2.connect(self.serial)
 
-        # Stay alive
-        device.set_new_command_timeout(604800)
+        # Stay alive (uiautomator2 2.x only; removed in 3.x)
+        if hasattr(device, 'set_new_command_timeout'):
+            device.set_new_command_timeout(604800)
 
-        logger.attr('u2.Device', f'Device(atx_agent_url={device._get_atx_agent_url()})')
+        if hasattr(device, '_get_atx_agent_url'):
+            logger.attr('u2.Device', f'Device(atx_agent_url={device._get_atx_agent_url()})')
+        else:
+            logger.attr('u2.Device', f'Device(serial={getattr(device, "serial", self.serial)})')
         return device
 
 
