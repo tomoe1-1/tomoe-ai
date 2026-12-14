@@ -1,20 +1,20 @@
 {
   "ok": true,
-  "version": "1.0.12",
-  "engine_version": "1.0.12",
-  "models_version": "1.0.12",
+  "version": "1.0.13",
+  "engine_version": "1.0.13",
+  "models_version": "1.0.13",
   "channel": "stable",
   "kind": "full",
   "source_included": true,
   "bundle_kind": "tomoe-ai-only",
-  "published_at": "2026-12-14T10:12:22+08:00",
-  "notes": "ci(release): add GitHub Actions auto OTA release and portable E2E model packager；fix(device,e2e): support adbutils 2.x AdbConnection and portable E2E checkpoint paths",
-  "filename": "tomoe-update-1.0.12-full.zip",
+  "published_at": "2026-12-14T10:34:57+08:00",
+  "notes": "fix(oas_embedded): full uiautomator2 3.x, adbutils 2.x, and paho-mqtt 2.x compatibility",
+  "filename": "tomoe-update-1.0.13-full.zip",
   "files_count": 1474,
-  "size_bytes": 12582066,
-  "sha256": "9a9b15257e3165c39bf92efd242d0f35d988ca50bbf4a02c0a7b7aa881a6c765",
-  "download_url": "https://github.com/tomoe1-1/tomoe-ai/releases/download/v1.0.12/tomoe-update-1.0.12-full.zip",
+  "size_bytes": 12583711,
+  "sha256": "efa1cbb20751447a331ad22a0b6b8abb2c14190a5bd5e8ec1891b59ccef9d95a",
+  "download_url": "https://github.com/tomoe1-1/tomoe-ai/releases/download/v1.0.13/tomoe-update-1.0.13-full.zip",
   "fallback_download_urls": [
-    "https://tomoe-ai-hub.tomoe-ai.workers.dev/api/v1/releases/download/v1.0.12/tomoe-update-1.0.12-full.zip"
+    "https://tomoe-ai-hub.tomoe-ai.workers.dev/api/v1/releases/download/v1.0.13/tomoe-update-1.0.13-full.zip"
   ]
 }
