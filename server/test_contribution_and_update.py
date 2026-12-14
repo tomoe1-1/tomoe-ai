@@ -263,6 +263,54 @@ class ContributionAndUpdateE2ETests(unittest.TestCase):
         self.assertEqual(rb["version"], "1.0.0")
         self.assertEqual((self.client_ws / "models" / "model_v2.npz").read_bytes(), b"LOCALLY_TRAINED_V2_ITERATION")
 
+        # 7. Async apply-async + progress polling works without blocking
+        a_res = client.post("/tomoe-ai/update/apply-async", json={"confirm": True})
+        self.assertEqual(a_res.status_code, 200, a_res.text)
+        self.assertTrue(a_res.json()["ok"])
+        deadline = time.monotonic() + 10.0
+        prog = {}
+        while time.monotonic() < deadline:
+            prog = client.get("/tomoe-ai/update/progress").json()
+            if not prog.get("running") and prog.get("stage") in ("done", "error"):
+                break
+            time.sleep(0.05)
+        self.assertEqual(prog.get("stage"), "done", prog)
+        self.assertEqual((prog.get("result") or {}).get("updated_to"), "1.0.1")
+
+    def test_default_hub_and_manifest_urls_backfilled_when_missing_or_blank(self) -> None:
+        # Simulate Git-clone / legacy user with NO release_channel.json and blank URLs in contribution_config.json
+        (self.client_ws / "data" / "contribution_config.json").write_text(
+            json.dumps({"client_id": "u_legacy123456", "enabled": False, "hub_url": "", "update_manifest_url": ""}),
+            encoding="utf-8",
+        )
+        cfg = cs.load_config()
+        self.assertEqual(cfg["hub_url"], cs.DEFAULT_HUB_URL)
+        self.assertEqual(cfg["update_manifest_url"], cs.DEFAULT_UPDATE_MANIFEST_URL)
+        self.assertEqual(cfg["repo_display"], cs.DEFAULT_REPO_DISPLAY)
+
+        # Manifest candidates should include both Hub and GitHub with automatic fallback
+        cands = cs._resolve_manifest_candidates(cfg, "stable")
+        self.assertEqual(len(cands), 2)
+        self.assertTrue(cands[0].startswith(cs.DEFAULT_HUB_URL))
+        self.assertEqual(cands[1], cs.DEFAULT_UPDATE_MANIFEST_URL)
+
+        # Download candidates should derive Hub proxy URL when GitHub release URL is primary
+        dl_cands = cs._resolve_download_candidates(
+            {
+                "download_url": "https://github.com/tomoe1-1/tomoe-ai/releases/download/v1.0.11/tomoe-update-1.0.11-full.zip",
+            },
+            cfg,
+            manifest_source_url=cands[0],
+        )
+        self.assertEqual(
+            dl_cands[0],
+            f"{cs.DEFAULT_HUB_URL}/api/v1/releases/download/v1.0.11/tomoe-update-1.0.11-full.zip",
+        )
+        self.assertEqual(
+            dl_cands[1],
+            "https://github.com/tomoe1-1/tomoe-ai/releases/download/v1.0.11/tomoe-update-1.0.11-full.zip",
+        )
+
 
 if __name__ == "__main__":
     unittest.main()

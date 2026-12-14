@@ -43,6 +43,12 @@ TZ = timezone(timedelta(hours=8))
 NO_PROXY_OPENER = urllib.request.build_opener(urllib.request.ProxyHandler({}))
 SYSTEM_PROXY_OPENER = urllib.request.build_opener()
 
+# Built-in official Hub & Release endpoints so Git-clone users and older configs
+# always have working default contribution upload + pull-update addresses out of the box.
+DEFAULT_HUB_URL = "https://tomoe-ai-hub.tomoe-ai.workers.dev"
+DEFAULT_UPDATE_MANIFEST_URL = "https://github.com/tomoe1-1/tomoe-ai/releases/latest/download/latest.json"
+DEFAULT_REPO_DISPLAY = "tomoe1-1/tomoe-ai"
+
 
 def _open_url(req: urllib.request.Request, *, timeout: float = 30.0):
     """Use direct connection for loopback/LAN; for external hosts (e.g. GitHub)
@@ -56,6 +62,22 @@ def _open_url(req: urllib.request.Request, *, timeout: float = 30.0):
         return NO_PROXY_OPENER.open(req, timeout=timeout)
 
 _LOCK = threading.RLock()
+_UPDATE_LOCK = threading.Lock()
+_UPDATE_PROGRESS_LOCK = threading.Lock()
+_UPDATE_PROGRESS: dict[str, Any] = {
+    "running": False,
+    "stage": "idle",
+    "target_version": "",
+    "downloaded_bytes": 0,
+    "total_bytes": 0,
+    "percent": 0.0,
+    "speed_mbps": 0.0,
+    "source_url": "",
+    "message": "",
+    "error": None,
+    "result": None,
+    "updated_at": None,
+}
 _SYNC_STOP = threading.Event()
 _SYNC_THREAD: Optional[threading.Thread] = None
 _SHA_STAT_CACHE: dict[str, tuple[int, int, str]] = {}
@@ -187,14 +209,31 @@ def _release_channel_defaults() -> dict[str, Any]:
     return d if isinstance(d, dict) else {}
 
 
+def _default_hub_url(channel: dict[str, Any]) -> str:
+    return str(channel.get("hub_url") or os.environ.get("TOMOE_HUB_URL") or DEFAULT_HUB_URL).strip().rstrip("/")
+
+
+def _default_manifest_url(channel: dict[str, Any]) -> str:
+    return str(
+        channel.get("update_manifest_url")
+        or os.environ.get("TOMOE_UPDATE_MANIFEST_URL")
+        or DEFAULT_UPDATE_MANIFEST_URL
+    ).strip()
+
+
+def _default_repo_display(channel: dict[str, Any]) -> str:
+    return str(channel.get("repo_display") or DEFAULT_REPO_DISPLAY).strip()
+
+
 def load_installed_version() -> dict[str, Any]:
     raw = _read_json(_installed_version_path(), {})
     if not isinstance(raw, dict):
         raw = {}
+    ver = str(raw.get("version") or "1.0.0")
     return {
-        "version": str(raw.get("version") or "1.0.0"),
-        "engine_version": str(raw.get("engine_version") or "1.0.0"),
-        "models_version": str(raw.get("models_version") or "2026.11.28.1"),
+        "version": ver,
+        "engine_version": str(raw.get("engine_version") or ver),
+        "models_version": str(raw.get("models_version") or ver),
         "channel": str(raw.get("channel") or "stable"),
         "built_at": str(raw.get("built_at") or ""),
         "updated_at": str(raw.get("updated_at") or ""),
@@ -212,18 +251,19 @@ def load_config() -> dict[str, Any]:
         if not cfg.get("client_id"):
             cfg["client_id"] = "u_" + uuid.uuid4().hex[:12]
             dirty = True
+        default_hub = _default_hub_url(channel)
+        default_manifest = _default_manifest_url(channel)
+        default_repo = _default_repo_display(channel)
         defaults = {
             "enabled": False,  # MUST stay opt-in (unchecked by default)
             "share_training_data": True,
             "share_model_iterations": True,
             "auto_sync": True,
             "sync_interval_minutes": 30,
-            "hub_url": str(channel.get("hub_url") or os.environ.get("TOMOE_HUB_URL", "")).strip(),
-            "update_manifest_url": str(
-                channel.get("update_manifest_url") or os.environ.get("TOMOE_UPDATE_MANIFEST_URL", "")
-            ).strip(),
+            "hub_url": default_hub,
+            "update_manifest_url": default_manifest,
             "upload_key": str(channel.get("upload_key") or os.environ.get("TOMOE_UPLOAD_KEY", "")).strip(),
-            "repo_display": str(channel.get("repo_display") or "").strip(),
+            "repo_display": default_repo,
             "consent_updated_at": None,
             "consent_source": "default_off",
         }
@@ -231,6 +271,18 @@ def load_config() -> dict[str, Any]:
             if k not in cfg:
                 cfg[k] = v
                 dirty = True
+        # Backfill blank official endpoints for Git-clone installs or legacy empty configs
+        if not str(cfg.get("hub_url") or "").strip():
+            cfg["hub_url"] = default_hub
+            dirty = True
+        cur_hub = str(cfg.get("hub_url") or "").strip().rstrip("/")
+        official_hubs = {DEFAULT_HUB_URL, default_hub}
+        if cur_hub in official_hubs and not str(cfg.get("update_manifest_url") or "").strip():
+            cfg["update_manifest_url"] = default_manifest
+            dirty = True
+        if not str(cfg.get("repo_display") or "").strip():
+            cfg["repo_display"] = default_repo
+            dirty = True
         # Normalize booleans safely
         cfg["enabled"] = bool(cfg.get("enabled", False))
         cfg["share_training_data"] = bool(cfg.get("share_training_data", True))
@@ -250,6 +302,9 @@ def load_config() -> dict[str, Any]:
 
 def save_config(patch: dict[str, Any], *, source: str = "ui") -> dict[str, Any]:
     with _LOCK:
+        channel = _release_channel_defaults()
+        default_hub = _default_hub_url(channel)
+        default_manifest = _default_manifest_url(channel)
         cfg = load_config()
         allowed_bools = ("enabled", "share_training_data", "share_model_iterations", "auto_sync")
         for key in allowed_bools:
@@ -263,6 +318,22 @@ def save_config(patch: dict[str, Any], *, source: str = "ui") -> dict[str, Any]:
                     if parsed.scheme not in ("http", "https") or not parsed.netloc:
                         raise ValueError(f"{key} 必须是有效的 http/https 地址")
                 cfg[key] = val.rstrip("/") if key == "hub_url" else val
+        # If user switched hub_url to a custom/self-hosted hub without specifying update_manifest_url,
+        # clear the built-in official GitHub manifest URL so update checks target their custom hub.
+        if (
+            "hub_url" in patch
+            and patch.get("hub_url") is not None
+            and "update_manifest_url" not in patch
+        ):
+            new_hub = str(cfg.get("hub_url") or "").strip().rstrip("/")
+            if new_hub and new_hub not in {DEFAULT_HUB_URL, default_hub}:
+                if str(cfg.get("update_manifest_url") or "").strip() in {DEFAULT_UPDATE_MANIFEST_URL, default_manifest}:
+                    cfg["update_manifest_url"] = ""
+        # Restore official default if user cleared hub_url to empty string
+        if not str(cfg.get("hub_url") or "").strip():
+            cfg["hub_url"] = default_hub
+            if not str(cfg.get("update_manifest_url") or "").strip():
+                cfg["update_manifest_url"] = default_manifest
         if "sync_interval_minutes" in patch and patch["sync_interval_minutes"] is not None:
             cfg["sync_interval_minutes"] = max(5, min(1440, int(patch["sync_interval_minutes"])))
         if any(k in patch for k in allowed_bools):
@@ -670,22 +741,132 @@ def _is_newer(remote_v: str, local_v: str) -> bool:
     return rt > lt
 
 
+def _set_update_progress(**fields: Any) -> dict[str, Any]:
+    with _UPDATE_PROGRESS_LOCK:
+        _UPDATE_PROGRESS.update(fields)
+        _UPDATE_PROGRESS["updated_at"] = _now_iso()
+        return dict(_UPDATE_PROGRESS)
+
+
+def get_update_progress() -> dict[str, Any]:
+    with _UPDATE_PROGRESS_LOCK:
+        return dict(_UPDATE_PROGRESS)
+
+
 def _resolve_manifest_url(cfg: dict[str, Any], channel: str) -> str:
-    explicit = str(cfg.get("update_manifest_url") or "").strip()
-    if explicit:
-        return explicit
+    cands = _resolve_manifest_candidates(cfg, channel)
+    return cands[0] if cands else ""
+
+
+def _resolve_manifest_candidates(
+    cfg: dict[str, Any],
+    channel: str,
+    manifest_url: Optional[str] = None,
+) -> list[str]:
+    explicit_arg = (manifest_url or "").strip()
+    cfg_manifest = str(cfg.get("update_manifest_url") or "").strip()
     hub = str(cfg.get("hub_url") or "").strip().rstrip("/")
-    if hub:
-        return f"{hub}/api/v1/releases/latest?channel={urllib.parse.quote(channel)}"
-    return ""
+    hub_latest = f"{hub}/api/v1/releases/latest?channel={urllib.parse.quote(channel)}" if hub else ""
+
+    channel_defaults = _release_channel_defaults()
+    official_hubs = {DEFAULT_HUB_URL, str(channel_defaults.get("hub_url") or "").strip().rstrip("/")} - {""}
+    official_manifests = {
+        DEFAULT_UPDATE_MANIFEST_URL,
+        str(channel_defaults.get("update_manifest_url") or "").strip(),
+    } - {""}
+
+    is_custom_hub = bool(hub) and hub not in official_hubs
+    is_custom_manifest = bool(cfg_manifest) and cfg_manifest not in official_manifests
+
+    ordered: list[str] = []
+    if explicit_arg:
+        ordered.append(explicit_arg)
+    if is_custom_manifest:
+        ordered.append(cfg_manifest)
+        if hub_latest:
+            ordered.append(hub_latest)
+    elif is_custom_hub:
+        ordered.append(hub_latest)
+        if cfg_manifest:
+            ordered.append(cfg_manifest)
+    else:
+        # Official endpoints: prefer Hub proxy first (fast CDN), auto-fallback to GitHub direct
+        if hub_latest:
+            ordered.append(hub_latest)
+        if cfg_manifest:
+            ordered.append(cfg_manifest)
+        if not ordered:
+            ordered.extend([
+                f"{DEFAULT_HUB_URL}/api/v1/releases/latest?channel={urllib.parse.quote(channel)}",
+                DEFAULT_UPDATE_MANIFEST_URL,
+            ])
+
+    out: list[str] = []
+    for u in ordered:
+        if u and u not in out:
+            out.append(u)
+    return out
+
+
+_GH_RELEASE_DL_RE = re.compile(
+    r"^https://github\.com/([^/]+/[^/]+)/releases/download/([^/]+)/([^/?#]+)$",
+    re.IGNORECASE,
+)
+_HUB_RELEASE_DL_RE = re.compile(
+    r"^https?://[^/]+/api/v1/releases/download/([^/]+)/([^/?#]+)$",
+    re.IGNORECASE,
+)
+
+
+def _resolve_download_candidates(
+    latest: dict[str, Any],
+    cfg: dict[str, Any],
+    *,
+    manifest_source_url: str = "",
+) -> list[str]:
+    primary = str(latest.get("download_url") or "").strip()
+    extras = [
+        str(u).strip()
+        for u in (latest.get("fallback_download_urls") or [])
+        if isinstance(u, str) and str(u).strip()
+    ]
+    hub = str(cfg.get("hub_url") or "").strip().rstrip("/")
+    derived: list[str] = []
+    m_gh = _GH_RELEASE_DL_RE.match(primary)
+    if m_gh:
+        repo_path, tag, fname = m_gh.group(1), m_gh.group(2), m_gh.group(3)
+        if hub and (hub == DEFAULT_HUB_URL or repo_path.lower() == DEFAULT_REPO_DISPLAY.lower()):
+            derived.append(f"{hub}/api/v1/releases/download/{tag}/{fname}")
+    else:
+        m_hub = _HUB_RELEASE_DL_RE.match(primary)
+        if m_hub and (not hub or hub == DEFAULT_HUB_URL):
+            tag, fname = m_hub.group(1), m_hub.group(2)
+            derived.append(f"https://github.com/{DEFAULT_REPO_DISPLAY}/releases/download/{tag}/{fname}")
+
+    # Prefer the same origin family that just succeeded for manifest check (e.g. Hub proxy when GitHub is blocked)
+    all_cands: list[str] = []
+    src_host = (urllib.parse.urlparse(manifest_source_url).hostname or "").lower()
+    hub_host = (urllib.parse.urlparse(hub).hostname or "").lower() if hub else ""
+    prefer_hub = bool(src_host and hub_host and src_host == hub_host)
+
+    raw_pool = [primary, *extras, *derived]
+    if prefer_hub:
+        hub_urls = [u for u in raw_pool if u and (urllib.parse.urlparse(u).hostname or "").lower() == hub_host]
+        other_urls = [u for u in raw_pool if u and u not in hub_urls]
+        raw_pool = hub_urls + other_urls
+
+    for u in raw_pool:
+        if u and u not in all_cands:
+            all_cands.append(u)
+    return all_cands
 
 
 def check_for_updates(manifest_url: Optional[str] = None) -> dict[str, Any]:
     cfg = load_config()
     installed = load_installed_version()
     channel = installed.get("channel") or "stable"
-    url = (manifest_url or "").strip() or _resolve_manifest_url(cfg, channel)
-    if not url:
+    candidates = _resolve_manifest_candidates(cfg, channel, manifest_url=manifest_url)
+    if not candidates:
         return {
             "ok": True,
             "configured": False,
@@ -694,18 +875,27 @@ def check_for_updates(manifest_url: Optional[str] = None) -> dict[str, Any]:
             "message": "尚未配置更新服务地址（hub_url 或 update_manifest_url）。",
         }
 
-    req = urllib.request.Request(url, headers={"User-Agent": "TomoeAI-Updater/1.0"}, method="GET")
-    try:
-        with _open_url(req, timeout=20) as resp:
-            remote = json.loads(resp.read().decode("utf-8", errors="replace"))
-    except Exception as exc:
+    remote = None
+    used_url = candidates[0]
+    errors: list[str] = []
+    for url in candidates:
+        req = urllib.request.Request(url, headers={"User-Agent": "TomoeAI-Updater/1.1"}, method="GET")
+        try:
+            with _open_url(req, timeout=18) as resp:
+                remote = json.loads(resp.read().decode("utf-8", errors="replace"))
+            used_url = url
+            break
+        except Exception as exc:
+            errors.append(f"{url}: {exc}")
+
+    if remote is None:
         return {
             "ok": False,
             "configured": True,
             "has_update": False,
             "installed": installed,
-            "manifest_url": url,
-            "error": f"检查更新失败: {exc}",
+            "manifest_url": used_url,
+            "error": f"检查更新失败（已尝试 {len(candidates)} 个源）: {' | '.join(errors)[:400]}",
         }
 
     if not isinstance(remote, dict) or not remote.get("version"):
@@ -714,7 +904,7 @@ def check_for_updates(manifest_url: Optional[str] = None) -> dict[str, Any]:
             "configured": True,
             "has_update": False,
             "installed": installed,
-            "manifest_url": url,
+            "manifest_url": used_url,
             "message": "更新源暂无已发布版本。",
         }
 
@@ -727,14 +917,24 @@ def check_for_updates(manifest_url: Optional[str] = None) -> dict[str, Any]:
 
     dl = str(remote.get("download_url") or "").strip()
     if dl and dl.startswith("/"):
-        parsed = urllib.parse.urlparse(url)
+        parsed = urllib.parse.urlparse(used_url)
         dl = f"{parsed.scheme}://{parsed.netloc}{dl}"
+
+    fallbacks: list[str] = []
+    for fb in (remote.get("fallback_download_urls") or []):
+        fb_s = str(fb or "").strip()
+        if fb_s.startswith("/"):
+            parsed = urllib.parse.urlparse(used_url)
+            fb_s = f"{parsed.scheme}://{parsed.netloc}{fb_s}"
+        if fb_s and fb_s != dl and fb_s not in fallbacks:
+            fallbacks.append(fb_s)
 
     result = {
         "ok": True,
         "configured": True,
         "has_update": has_update,
         "installed": installed,
+        "manifest_url": used_url,
         "latest": {
             "version": remote_ver,
             "engine_version": str(remote.get("engine_version") or remote_ver),
@@ -746,6 +946,7 @@ def check_for_updates(manifest_url: Optional[str] = None) -> dict[str, Any]:
             "size_bytes": int(remote.get("size_bytes") or 0),
             "size_mb": round(int(remote.get("size_bytes") or 0) / (1024 * 1024), 2),
             "download_url": dl,
+            "fallback_download_urls": fallbacks,
         },
         "checked_at": _now_iso(),
     }
@@ -775,11 +976,96 @@ def _release_root() -> Path:
     return WORKSPACE
 
 
+def _download_update_archive(
+    candidates: list[str],
+    zip_file: Path,
+    *,
+    expected_sha: str,
+    total_hint: int,
+    target_ver: str,
+) -> tuple[str, str]:
+    part_file = zip_file.with_suffix(".zip.part")
+    errors: list[str] = []
+    for idx, dl_url in enumerate(candidates, start=1):
+        _set_update_progress(
+            running=True,
+            stage="downloading",
+            target_version=target_ver,
+            downloaded_bytes=0,
+            total_bytes=total_hint,
+            percent=0.0,
+            speed_mbps=0.0,
+            source_url=dl_url,
+            message=f"正在下载 v{target_ver}（源 {idx}/{len(candidates)}）…",
+            error=None,
+        )
+        h = hashlib.sha256()
+        downloaded = 0
+        t0 = time.monotonic()
+        try:
+            req = urllib.request.Request(dl_url, headers={"User-Agent": "TomoeAI-Updater/1.1"}, method="GET")
+            with _open_url(req, timeout=45) as resp:
+                hdr_len = int(resp.headers.get("Content-Length") or 0)
+                total = hdr_len if hdr_len > 0 else total_hint
+                with part_file.open("wb") as out_f:
+                    while True:
+                        chunk = resp.read(256 * 1024)
+                        if not chunk:
+                            break
+                        out_f.write(chunk)
+                        h.update(chunk)
+                        downloaded += len(chunk)
+                        elapsed = max(0.05, time.monotonic() - t0)
+                        speed = (downloaded / (1024 * 1024)) / elapsed
+                        pct = round((downloaded * 100.0 / total), 1) if total > 0 else 0.0
+                        _set_update_progress(
+                            downloaded_bytes=downloaded,
+                            total_bytes=total,
+                            percent=min(99.5, pct),
+                            speed_mbps=round(speed, 2),
+                            message=(
+                                f"正在下载 v{target_ver}：{downloaded / (1024 * 1024):.1f}"
+                                + (f" / {total / (1024 * 1024):.1f} MB（{pct:.0f}%）" if total > 0 else " MB")
+                                + f" · {speed:.2f} MB/s"
+                            ),
+                        )
+            actual_sha = h.hexdigest().lower()
+            if expected_sha and actual_sha != expected_sha:
+                part_file.unlink(missing_ok=True)
+                errors.append(
+                    f"{dl_url}: SHA256 校验失败（期望 {expected_sha[:16]}，实际 {actual_sha[:16]}）"
+                )
+                continue
+            part_file.replace(zip_file)
+            return actual_sha, dl_url
+        except Exception as exc:
+            part_file.unlink(missing_ok=True)
+            errors.append(f"{dl_url}: {exc}")
+    raise RuntimeError(f"下载更新包失败（已尝试 {len(candidates)} 个下载源）: {' | '.join(errors)[:500]}")
+
+
 def apply_update(*, confirm: bool = False, manifest_url: Optional[str] = None) -> dict[str, Any]:
     if confirm is not True:
         raise PermissionError("需要用户显式确认（confirm=true）才会下载并应用更新。")
 
-    with _LOCK:
+    if not _UPDATE_LOCK.acquire(blocking=False):
+        raise RuntimeError("已有更新任务正在进行中，请稍候完成后再试。")
+
+    try:
+        _set_update_progress(
+            running=True,
+            stage="checking",
+            target_version="",
+            downloaded_bytes=0,
+            total_bytes=0,
+            percent=0.0,
+            speed_mbps=0.0,
+            source_url="",
+            message="正在检查官方最新版本…",
+            error=None,
+            result=None,
+        )
+        cfg = load_config()
         info = check_for_updates(manifest_url=manifest_url)
         if not info.get("ok"):
             raise RuntimeError(info.get("error") or "检查更新失败")
@@ -787,24 +1073,33 @@ def apply_update(*, confirm: bool = False, manifest_url: Optional[str] = None) -
         if not latest or not latest.get("download_url"):
             raise RuntimeError("未获取到有效的更新包下载地址")
 
-        dl_url = str(latest["download_url"])
+        candidates = _resolve_download_candidates(
+            latest,
+            cfg,
+            manifest_source_url=str(info.get("manifest_url") or ""),
+        )
         expected_sha = str(latest.get("sha256") or "").strip().lower()
         target_ver = str(latest["version"])
         prev_ver = info["installed"]["version"]
+        total_hint = int(latest.get("size_bytes") or 0)
 
         dl_dir = _data_dir() / "update_downloads"
         dl_dir.mkdir(parents=True, exist_ok=True)
         zip_file = dl_dir / f"update_{target_ver}.zip"
 
-        req = urllib.request.Request(dl_url, headers={"User-Agent": "TomoeAI-Updater/1.0"}, method="GET")
-        with _open_url(req, timeout=240) as resp:
-            raw_zip = resp.read()
-        actual_sha = _sha256_bytes(raw_zip).lower()
-        if expected_sha and actual_sha != expected_sha:
-            raise RuntimeError(
-                f"更新包 SHA256 校验失败（期望 {expected_sha[:16]}，实际 {actual_sha[:16]}），已中止安装。"
-            )
-        zip_file.write_bytes(raw_zip)
+        actual_sha, used_dl_url = _download_update_archive(
+            candidates,
+            zip_file,
+            expected_sha=expected_sha,
+            total_hint=total_hint,
+            target_ver=target_ver,
+        )
+
+        _set_update_progress(
+            stage="applying",
+            percent=99.6,
+            message=f"校验通过，正在安全写入 v{target_ver} 更新文件…",
+        )
 
         ts = datetime.now(TZ).strftime("%Y%m%d_%H%M%S")
         backup_dir = _data_dir() / "update_backups" / f"from_{prev_ver}_{ts}"
@@ -814,99 +1109,113 @@ def apply_update(*, confirm: bool = False, manifest_url: Optional[str] = None) -
         updated_live: list[str] = []
         staged_restart: list[str] = []
         skipped_protected: list[str] = []
+        skipped_unchanged: int = 0
 
-        with zipfile.ZipFile(zip_file, "r") as zf:
-            if zf.testzip() is not None:
-                raise RuntimeError("更新压缩包 CRC 损坏，已中止安装。")
-            for member in zf.infolist():
-                if member.is_dir():
-                    continue
-                rel = member.filename.replace("\\", "/").lstrip("/")
-                # Reject zip-slip traversal
-                if ".." in Path(rel).parts or ":" in rel:
-                    raise RuntimeError(f"更新包包含非法路径: {rel}")
-                if _is_protected_rel(rel):
-                    skipped_protected.append(rel)
-                    continue
+        with _LOCK:
+            with zipfile.ZipFile(zip_file, "r") as zf:
+                if zf.testzip() is not None:
+                    raise RuntimeError("更新压缩包 CRC 损坏，已中止安装。")
+                for member in zf.infolist():
+                    if member.is_dir():
+                        continue
+                    rel = member.filename.replace("\\", "/").lstrip("/")
+                    # Reject zip-slip traversal
+                    if ".." in Path(rel).parts or ":" in rel:
+                        raise RuntimeError(f"更新包包含非法路径: {rel}")
+                    if _is_protected_rel(rel):
+                        skipped_protected.append(rel)
+                        continue
 
-                # Map bot/* to release_root/bot/* if unified layout, else WORKSPACE/*
-                if rel.startswith("bot/") and release_root != WORKSPACE:
-                    dst = (release_root / rel).resolve()
-                    base_guard = release_root.resolve()
-                elif rel.startswith("engine/") and release_root != WORKSPACE:
-                    dst = (release_root / rel).resolve()
-                    base_guard = release_root.resolve()
-                else:
-                    dst = (WORKSPACE / rel).resolve()
-                    base_guard = WORKSPACE.resolve()
+                    # Map bot/* to release_root/bot/* if unified layout, else WORKSPACE/*
+                    if rel.startswith("bot/") and release_root != WORKSPACE:
+                        dst = (release_root / rel).resolve()
+                        base_guard = release_root.resolve()
+                    elif rel.startswith("engine/") and release_root != WORKSPACE:
+                        dst = (release_root / rel).resolve()
+                        base_guard = release_root.resolve()
+                    else:
+                        dst = (WORKSPACE / rel).resolve()
+                        base_guard = WORKSPACE.resolve()
 
-                if not dst.is_relative_to(base_guard):
-                    raise RuntimeError(f"更新目标越界: {rel}")
+                    if not dst.is_relative_to(base_guard):
+                        raise RuntimeError(f"更新目标越界: {rel}")
 
-                payload = zf.read(member)
+                    payload = zf.read(member)
 
-                # Backup previous file if it exists
-                if dst.is_file():
-                    bk = backup_dir / dst.relative_to(base_guard)
-                    bk.parent.mkdir(parents=True, exist_ok=True)
-                    shutil.copy2(dst, bk)
+                    # Skip identical files so updates stay fast and don't stage unchanged binaries
+                    if dst.is_file():
+                        try:
+                            if dst.stat().st_size == len(payload) and _sha256_file(dst) == _sha256_bytes(payload):
+                                skipped_unchanged += 1
+                                continue
+                        except OSError:
+                            pass
 
-                # Try live atomic write for models/json/web; stage locked .pyd/.dll/.exe on Windows
-                is_binary = dst.suffix.lower() in _LOCKED_BINARY_EXTS
-                if is_binary and dst.exists():
-                    staged = pending_dir / dst.relative_to(base_guard)
-                    staged.parent.mkdir(parents=True, exist_ok=True)
-                    staged.write_bytes(payload)
-                    staged_restart.append(rel)
-                else:
-                    try:
-                        dst.parent.mkdir(parents=True, exist_ok=True)
-                        tmp = dst.with_suffix(dst.suffix + ".upd_tmp")
-                        tmp.write_bytes(payload)
-                        tmp.replace(dst)
-                        updated_live.append(rel)
-                    except PermissionError:
+                    # Backup previous file if it exists
+                    if dst.is_file():
+                        bk = backup_dir / dst.relative_to(base_guard)
+                        bk.parent.mkdir(parents=True, exist_ok=True)
+                        shutil.copy2(dst, bk)
+
+                    # Try live atomic write for models/json/web/py; stage locked .pyd/.dll/.exe on Windows
+                    is_binary = dst.suffix.lower() in _LOCKED_BINARY_EXTS
+                    if is_binary and dst.exists():
                         staged = pending_dir / dst.relative_to(base_guard)
                         staged.parent.mkdir(parents=True, exist_ok=True)
                         staged.write_bytes(payload)
                         staged_restart.append(rel)
+                    else:
+                        try:
+                            dst.parent.mkdir(parents=True, exist_ok=True)
+                            tmp = dst.with_suffix(dst.suffix + ".upd_tmp")
+                            tmp.write_bytes(payload)
+                            tmp.replace(dst)
+                            updated_live.append(rel)
+                        except PermissionError:
+                            staged = pending_dir / dst.relative_to(base_guard)
+                            staged.parent.mkdir(parents=True, exist_ok=True)
+                            staged.write_bytes(payload)
+                            staged_restart.append(rel)
 
-        # Save metadata for backup & pending staging
-        if backup_dir.exists():
-            _write_json_atomic(backup_dir / "_backup_meta.json", {
-                "from_version": prev_ver,
-                "to_version": target_ver,
-                "created_at": _now_iso(),
-                "base_root": str(release_root),
-                "updated_live": updated_live,
-                "staged_restart": staged_restart,
-            })
+            # Save metadata for backup & pending staging
+            if backup_dir.exists():
+                _write_json_atomic(backup_dir / "_backup_meta.json", {
+                    "from_version": prev_ver,
+                    "to_version": target_ver,
+                    "created_at": _now_iso(),
+                    "base_root": str(release_root),
+                    "updated_live": updated_live,
+                    "staged_restart": staged_restart,
+                })
 
-        if staged_restart:
-            _write_json_atomic(pending_dir / "_pending_meta.json", {
-                "target_version": target_ver,
-                "target_root": str(release_root),
-                "files": staged_restart,
-                "created_at": _now_iso(),
-            })
+            if staged_restart:
+                _write_json_atomic(pending_dir / "_pending_meta.json", {
+                    "target_version": target_ver,
+                    "target_root": str(release_root),
+                    "files": staged_restart,
+                    "created_at": _now_iso(),
+                })
 
-        # Update installed version record
-        new_ver = load_installed_version()
-        new_ver["version"] = target_ver
-        new_ver["engine_version"] = latest["engine_version"]
-        new_ver["models_version"] = latest["models_version"]
-        new_ver["updated_at"] = _now_iso()
-        _write_json_atomic(_installed_version_path(), new_ver)
+            # Update installed version record
+            new_ver = load_installed_version()
+            new_ver["version"] = target_ver
+            new_ver["engine_version"] = latest["engine_version"]
+            new_ver["models_version"] = latest["models_version"]
+            new_ver["updated_at"] = _now_iso()
+            _write_json_atomic(_installed_version_path(), new_ver)
 
-        # Refresh baseline SHA256 for newly pulled official models so client won't re-upload owner's own update!
-        baseline = _read_json(_baseline_sha_path(), {})
-        if not isinstance(baseline, dict):
-            baseline = {}
-        for rel in updated_live:
-            p = WORKSPACE / rel
-            if p.is_file() and (rel.startswith("models/") or rel.startswith("experiments/")):
-                baseline[rel] = _sha256_file(p)
-        _write_json_atomic(_baseline_sha_path(), baseline)
+            # Refresh baseline SHA256 for newly pulled official models so client won't re-upload owner's own update!
+            baseline = _read_json(_baseline_sha_path(), {})
+            if not isinstance(baseline, dict):
+                baseline = {}
+            for rel in updated_live:
+                p = WORKSPACE / rel
+                if p.is_file() and (rel.startswith("models/") or rel.startswith("experiments/")):
+                    if p.suffix.lower() == ".json":
+                        baseline[rel] = _sha256_bytes(_sanitize_text_file(p))
+                    else:
+                        baseline[rel] = _sha256_file(p)
+            _write_json_atomic(_baseline_sha_path(), baseline)
 
         # Reload in-memory policy / OCR cache if models updated
         try:
@@ -915,18 +1224,72 @@ def apply_update(*, confirm: bool = False, manifest_url: Optional[str] = None) -
         except Exception:
             pass
 
-        return {
+        res = {
             "ok": True,
             "from_version": prev_ver,
             "updated_to": target_ver,
             "models_version": latest["models_version"],
             "sha256": actual_sha,
+            "download_source": used_dl_url,
             "updated_live_count": len(updated_live),
             "staged_restart_count": len(staged_restart),
+            "skipped_unchanged_count": skipped_unchanged,
             "skipped_protected": skipped_protected,
             "restart_required": len(staged_restart) > 0,
             "backup_dir": str(backup_dir) if backup_dir.exists() else None,
         }
+        _set_update_progress(
+            running=False,
+            stage="done",
+            percent=100.0,
+            message=f"已更新至 v{target_ver}（更新 {len(updated_live)} 项）",
+            error=None,
+            result=res,
+        )
+        return res
+    except Exception as exc:
+        _set_update_progress(
+            running=False,
+            stage="error",
+            error=str(exc),
+            message=f"更新失败：{exc}",
+        )
+        raise
+    finally:
+        _UPDATE_LOCK.release()
+
+
+def start_apply_update_async(*, confirm: bool = False, manifest_url: Optional[str] = None) -> dict[str, Any]:
+    if confirm is not True:
+        raise PermissionError("需要用户显式确认（confirm=true）才会下载并应用更新。")
+    cur = get_update_progress()
+    if cur.get("running"):
+        return {"ok": True, "started": False, "already_running": True, "progress": cur}
+
+    _set_update_progress(
+        running=True,
+        stage="starting",
+        target_version="",
+        downloaded_bytes=0,
+        total_bytes=0,
+        percent=0.0,
+        speed_mbps=0.0,
+        source_url="",
+        message="正在准备下载官方更新…",
+        error=None,
+        result=None,
+    )
+
+    def _worker() -> None:
+        try:
+            apply_update(confirm=True, manifest_url=manifest_url)
+        except Exception:
+            # Error state already recorded in _UPDATE_PROGRESS by apply_update()
+            pass
+
+    t = threading.Thread(target=_worker, name="tomoe-pull-update", daemon=True)
+    t.start()
+    return {"ok": True, "started": True, "already_running": False, "progress": get_update_progress()}
 
 
 def rollback_last_update() -> dict[str, Any]:
@@ -1102,6 +1465,23 @@ def attach_routes(app):
     def post_update_check(body: Optional[dict[str, Any]] = None):
         body = body or {}
         return check_for_updates(manifest_url=body.get("manifest_url"))
+
+    @app.get("/tomoe-ai/update/progress")
+    def get_update_progress_route():
+        return {"ok": True, **get_update_progress()}
+
+    @app.post("/tomoe-ai/update/apply-async")
+    def post_update_apply_async(body: Optional[dict[str, Any]] = None):
+        body = body or {}
+        try:
+            return start_apply_update_async(
+                confirm=bool(body.get("confirm", False)),
+                manifest_url=body.get("manifest_url"),
+            )
+        except PermissionError as exc:
+            raise HTTPException(403, str(exc)) from exc
+        except Exception as exc:
+            raise HTTPException(500, str(exc)) from exc
 
     @app.post("/tomoe-ai/update/apply")
     def post_update_apply(body: Optional[dict[str, Any]] = None):
