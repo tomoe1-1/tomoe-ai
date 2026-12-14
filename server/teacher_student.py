@@ -1548,10 +1548,11 @@ class HybridTeacherPolicy:
             def _wrapped_demon_in_gather_courtyard() -> bool:
                 if self._cr.pending or self._cr.completed_emitted or self._generic_battle_saw_settlement:
                     return False
-                if (time.monotonic() - self._started_monotonic) >= max(30.0, self.time_budget_s - 45.0):
+                eff_de_budget = self._effective_time_budget_s()
+                if (time.monotonic() - self._started_monotonic) >= max(60.0, eff_de_budget - 60.0):
                     return False
                 waits = int((getattr(live_runner, "stats", None) or {}).get("de_gather_waiting", 0) or 0)
-                if waits >= 18:
+                if waits >= 36:
                     return False
                 return bool(orig_demon_gather())
 
@@ -5093,9 +5094,14 @@ class HybridTeacherPolicy:
                     stats["realm_raid_battles_settled"] = int(getattr(self, "_rr_battles_settled", 0) or 0)
                     stats["realm_raid_exit_four_exits"] = int(getattr(self, "_rr_exit_four_done_count", 0) or 0)
                 if self.task == "HeroTest":
+                    ht_lim_cnt, ht_lim_sec = self._ht_limits(
+                        getattr(self.live, "runner", None) if self.live is not None else None
+                    )
                     stats["hero_test_battles_fought"] = int(self._ht_battles_fought)
                     stats["hero_test_battles_won"] = int(self._ht_battles_won)
                     stats["hero_test_battles_settled"] = int(self._ht_battles_settled)
+                    stats["hero_test_limit_count"] = int(ht_lim_cnt)
+                    stats["hero_test_limit_seconds"] = int(round(ht_lim_sec))
                 if self.task == "GoryouRealm":
                     gr_lim_cnt, gr_lim_sec = self._gr_limits(
                         getattr(self.live, "runner", None) if self.live is not None else None
@@ -6771,6 +6777,49 @@ class HybridTeacherPolicy:
                     pass
         return lim_cnt, lim_sec
 
+    def _ht_limits(self, runner=None) -> tuple[int, float]:
+        """读取英杰试炼（HeroTest）的 limit_count 与 limit_time（秒）。"""
+        lim_cnt = 100
+        lim_sec = 1800.0
+        tcfg_ht = self._oas_task_cfg()
+        hcfg = getattr(tcfg_ht, "herotest", None) if tcfg_ht is not None else None
+        if hcfg is None and runner is not None:
+            try:
+                cfg_obj = getattr(runner, "config", None)
+                ht_root = getattr(cfg_obj, "hero_test", None) or getattr(
+                    getattr(cfg_obj, "model", None), "hero_test", None
+                )
+                hcfg = getattr(ht_root, "herotest", None)
+            except Exception:
+                hcfg = None
+        if hcfg is not None:
+            raw_cnt = getattr(hcfg, "limit_count", None)
+            if raw_cnt is not None:
+                try:
+                    lim_cnt = max(1, int(raw_cnt))
+                except (TypeError, ValueError):
+                    pass
+            raw_t = getattr(hcfg, "limit_time", None)
+            if raw_t is not None:
+                try:
+                    if hasattr(raw_t, "hour") and hasattr(raw_t, "minute"):
+                        sec_v = (
+                            int(raw_t.hour) * 3600
+                            + int(raw_t.minute) * 60
+                            + int(getattr(raw_t, "second", 0))
+                        )
+                        if sec_v > 0:
+                            lim_sec = float(sec_v)
+                    elif isinstance(raw_t, str) and ":" in raw_t:
+                        parts = [int(p) for p in raw_t.strip().split(":")]
+                        if len(parts) == 3:
+                            sec_v = parts[0] * 3600 + parts[1] * 60 + parts[2]
+                            if sec_v > 0:
+                                lim_sec = float(sec_v)
+                except (TypeError, ValueError):
+                    pass
+        return lim_cnt, lim_sec
+
     def _effective_time_budget_s(self) -> float:
         """返回与 isolated_model 硬超时匹配的软返庭院时间预算（留足非战斗页回庭院缓冲）。"""
         if self.task == "Chess":
@@ -6788,7 +6837,9 @@ class HybridTeacherPolicy:
         if self.task == "RealmRaid":
             return max(self.time_budget_s, 1080.0)
         if self.task == "HeroTest":
-            return max(self.time_budget_s, 1080.0)
+            runner_ht = getattr(self.live, "runner", None) if self.live is not None else None
+            _, ht_lim_s = self._ht_limits(runner_ht)
+            return max(self.time_budget_s, min(7200.0, max(1080.0, float(ht_lim_s) + 60.0)))
         if self.task == "DraftDuel":
             return max(self.time_budget_s, 1500.0)
         if self.task in ("Nian", "DemonEncounter", "Hunt"):
@@ -6863,6 +6914,7 @@ class HybridTeacherPolicy:
             "hub_card_realm_box": None,
             "hub_prison_trial_box": None,
             "map_floor_label": None,
+            "map_unloaded": False,
             "map_card_row_y": None,
             "map_trial_row_y": None,
             "card_remaining": None,
@@ -9138,6 +9190,27 @@ class HybridTeacherPolicy:
             summon_confirm_lab = self._stray_summon_result_confirm_action(runner, page)
             if summon_confirm_lab:
                 return _act(summon_confirm_lab)
+        #     5) 非版本活动任务误停留在前序版本活动页面（牌中幻境地图/事件弹窗/罪狱试炼/命局无归主页/活动总览），
+        #        直接 0-LLM 逐级退出返回庭院，避免在 page=None 上耗 3 分钟调大模型（回归：4588be75 / 2c597a25）。
+        if (
+            self.task not in ("VersionActivity", "MomentActivity", "ActivityShikigami", "Moonlight", "MetaDemon", "FrogBoss")
+            and page in (None, "page_act_list", "page_activity")
+            and not self._any_battle_or_settlement_visible()
+        ):
+            va_stray = self._va_analyze_frame(runner)
+            va_stray_page = va_stray.get("page") if isinstance(va_stray, dict) else None
+            if va_stray_page == "page_version_activity_event":
+                return _act(self._wq_ensure_click_rule(runner, "C_VA_EVENT_CLOSE", (1208, 78, 32, 30)))
+            if va_stray_page in (
+                "page_version_activity_map",
+                "page_version_activity_hub",
+                "page_version_activity_trial",
+                "page_act_list",
+            ):
+                for back_btn in ("I_UI_BACK_YELLOW", "UI_UI_BACK_YELLOW"):
+                    if self._rule_appears(back_btn):
+                        return _act(f"click:{back_btn}")
+                return _act(self._wq_ensure_click_rule(runner, "C_VA_TOPLEFT_BACK", (18, 16, 47, 46)))
 
         # 1. FallenSun（日轮之陨）：修复 page_awake_zones 误判，按配置选层（壹层/贰层/叁层/日蚀）并点挑战
         if self.task == "FallenSun" and page == "page_soul_zones":
@@ -9692,33 +9765,7 @@ class HybridTeacherPolicy:
         #    直到打满次数/超时/门票耗尽/满级后再安全返庭院（杜绝打 1 场或在挑战入口误退）。
         if self.task == "HeroTest":
             def _ht_limits() -> tuple[int, float]:
-                lim_cnt = 100
-                lim_sec = 1800.0
-                tcfg_ht = self._oas_task_cfg()
-                hcfg = getattr(tcfg_ht, "herotest", None) if tcfg_ht is not None else None
-                if hcfg is not None:
-                    raw_cnt = getattr(hcfg, "limit_count", None)
-                    if raw_cnt is not None:
-                        try:
-                            lim_cnt = max(1, int(raw_cnt))
-                        except (TypeError, ValueError):
-                            pass
-                    raw_t = getattr(hcfg, "limit_time", None)
-                    if raw_t is not None:
-                        try:
-                            if hasattr(raw_t, "hour") and hasattr(raw_t, "minute"):
-                                sec_v = int(raw_t.hour) * 3600 + int(raw_t.minute) * 60 + int(getattr(raw_t, "second", 0))
-                                if sec_v > 0:
-                                    lim_sec = float(sec_v)
-                            elif isinstance(raw_t, str) and ":" in raw_t:
-                                parts = [int(p) for p in raw_t.strip().split(":")]
-                                if len(parts) == 3:
-                                    sec_v = parts[0] * 3600 + parts[1] * 60 + parts[2]
-                                    if sec_v > 0:
-                                        lim_sec = float(sec_v)
-                        except (TypeError, ValueError):
-                            pass
-                return lim_cnt, lim_sec
+                return self._ht_limits(runner)
 
             def _ht_parse_plus_card(raw_val) -> int:
                 s = str(raw_val or "").strip()
@@ -14426,7 +14473,19 @@ class HybridTeacherPolicy:
                 and getattr(getattr(self.live, "runner", None), "device", None) is not None
             )
             exit_only = all(self._is_exit_only_label(v) for v in visible)
-            if (exit_only and self._target_page_steps >= 2) or (has_real_device and self._target_page_steps >= 5):
+            target_step_cap = 14 if self.task == "DemonEncounter" else 5
+            in_de_gather = False
+            if self.task == "DemonEncounter" and self.live is not None:
+                fn_de_gather = getattr(self.live, "_demon_in_gather_courtyard", None)
+                if callable(fn_de_gather):
+                    try:
+                        in_de_gather = bool(fn_de_gather())
+                    except Exception:
+                        in_de_gather = False
+            if not in_de_gather and (
+                (exit_only and self._target_page_steps >= 2)
+                or (has_real_device and self._target_page_steps >= target_step_cap)
+            ):
                 self._latch_generic_courtyard_return(page, "no_actionable_target_left", hook_name="_queue_progress_stop")
                 cr_action = self._drive_generic_courtyard_return(page, last_changed=last_changed)
                 if cr_action is not None:

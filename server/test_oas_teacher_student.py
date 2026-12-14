@@ -4704,6 +4704,7 @@ class TeacherStudentDistillationTests(unittest.TestCase):
             layer: str = "梦虚秘境",
             skill_mode: str = "PVE",
             limit_count: int = 3,
+            limit_time: str = "00:30:00",
             lock_team_enable=None,
             card_ocr=(5, 0, 5),
             plus_ocr="0",
@@ -4722,7 +4723,7 @@ class TeacherStudentDistillationTests(unittest.TestCase):
                         layer=layer,
                         skill_mode=skill_mode,
                         limit_count=limit_count,
-                        limit_time="00:30:00",
+                        limit_time=limit_time,
                     ),
                     general_battle=types.SimpleNamespace(
                         lock_team_enable=lock_team_enable,
@@ -4841,6 +4842,17 @@ class TeacherStudentDistillationTests(unittest.TestCase):
         self.assertEqual(live.stats.get("hero_test_battles_fought"), 3)
         self.assertEqual(live.stats.get("hero_test_battles_won"), 3)
         self.assertEqual(live.stats.get("hero_test_battles_settled"), 3)
+        self.assertEqual(live.stats.get("hero_test_limit_count"), 3)
+        self.assertEqual(live.stats.get("hero_test_limit_seconds"), 1800)
+        self.assertAlmostEqual(pol._effective_time_budget_s(), 1860.0)
+
+        # 动态动作与时间预算：1 小时 / 100 次不再被旧 1080s / 120 步硬上限提前截断
+        pol_long, _, _, _, _ = _make_ht(layer="梦虚秘境", limit_count=100, limit_time="01:00:00")
+        self.assertAlmostEqual(pol_long._effective_time_budget_s(), 3660.0)
+        from tools.model_run_worker import _resolve_hero_test_action_budget
+        self.assertEqual(_resolve_hero_test_action_budget(pol_long.live, types.SimpleNamespace(oas="", config=""), 25), 840)
+        pol_one, _, _, _, _ = _make_ht(layer="梦虚秘境", limit_count=1, limit_time="00:30:00")
+        self.assertEqual(_resolve_hero_test_action_budget(pol_one.live, types.SimpleNamespace(oas="", config=""), 25), 120)
 
         # 2) 门票耗尽检查：普通票 0/10 但机密票 >= 1 时继续开打；两者皆 0 时双帧复核后安全返庭院
         pol2, live2, vis2, card2, _ = _make_ht(

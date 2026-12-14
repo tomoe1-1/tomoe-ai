@@ -1779,6 +1779,28 @@ class LiveChessRunner:
             strip_max_hand = 7
             strip_min_rem = 3
             strip_cap = 2
+            # v132: If worker_swap just recalled a unit filling bench to 8/8 and a soul strip is pending
+            # (e.g. 242fa7 kaku 2* holding 2 attack souls while 2* suzuka_gozen & ootakemaru stand naked!),
+            # sell 1 expendable off-lineup junk card first so soul_strip immediately unlocks!
+            if (
+                not pre_shop
+                and not is_boss_tilted
+                and len(hand_cards) >= 8
+                and brain.plan_soul_strips(observed_stars=obs.board_stars)
+            ):
+                junk_st = [
+                    c for c in brain.plan_bench_sells(hand_cards, urgent=True)
+                    if c.kind == "shikigami" and c.name and not brain.is_lineup_unit(c.name)
+                ]
+                if junk_st:
+                    sold_ok, hand_after_st, rgb_st = self._safe_sell_hand_card(game_id, brain, junk_st[0])
+                    if sold_ok:
+                        brain.record_sell(junk_st[0].name, star=junk_st[0].star)
+                        brain.stats["sells"] += 1
+                        self._log_event(game_id, "sell", round=brain.round_no, unit=junk_st[0].name)
+                    if rgb_st is not None:
+                        hand_cards = hand_after_st
+                        brain.sync_hand(hand_cards)
             if not pre_shop and not is_boss_tilted and len(hand_cards) <= strip_max_hand:
                 strip_slots = [
                     sl for sl in brain.plan_soul_strips(observed_stars=obs.board_stars)
@@ -1837,9 +1859,16 @@ class LiveChessRunner:
                             )
                     sp_u = UNIT_BY_ROMAJI.get(unit_rom_sp) if unit_rom_sp else None
                     sp_plan = brain.playbook.unit_map.get(unit_rom_sp) if unit_rom_sp else None
+                    sp_star = brain.board[sl].star if sl in brain.board else obs.board_stars.get(sl, 1)
+                    # v132: Only protect cost>=3 P1 carries or 3* cost>=2 chase carries here!
+                    # Allows 1-cost (hakurou) & <=2* 2-cost chase_3star donors (hangan in a9f2a1!) to strip
+                    # souls directly onto naked 4/5-cost P1 carries (enma/hiromori_shikaotoko) via should_strip_soul_from!
                     is_protected_carry = bool(
                         sp_plan is not None
-                        and (sp_plan.chase_3star or (sp_u is not None and sp_u.cost >= 3 and sp_plan.priority == 1))
+                        and (
+                            (sp_u is not None and sp_u.cost >= 3 and sp_plan.priority == 1)
+                            or (sp_plan.chase_3star and sp_u is not None and sp_u.cost >= 2 and sp_star >= 3)
+                        )
                     )
                     self._log_event(
                         game_id, "specifics_opened", round=brain.round_no, slot=sl,
@@ -2306,20 +2335,22 @@ class LiveChessRunner:
         last_refresh_sig: Optional[set[tuple[int, Optional[str]]]] = None
         same_shop_refreshes = 0
         bought_from_this_shop = 0
-        # v130: Seed pending_bench_units from Step A's hand so carries waiting from an earlier round
-        # (e.g. 486a69 R22 妖刀姬+茨木童子 bought in R20!) ALWAYS reserve Step C swap time!
+        # v132: Only seed pending_bench_units if plan_worker_swap ACTUALLY has an actionable swap
+        # waiting from Step A (max 1 seeded unit — prevents P2 bench clutter from inflating n_pend>=3
+        # and stranding 58g at 3 HP in 3012b3 R22 / 31g at 23 HP in 26c0aa R20!).
         pending_bench_units: set[str] = set()
         if initial_hand and phase_mode == "备":
-            board_star_init: dict[str, int] = {}
-            for bu_i in brain.board.values():
-                board_star_init[bu_i.romaji] = max(board_star_init.get(bu_i.romaji, 0), bu_i.star)
-            for hc_i in initial_hand:
-                if hc_i.kind != "shikigami" or not hc_i.name:
-                    continue
-                u_i = UNIT_BY_ROMAJI.get(hc_i.name)
-                is_important = brain.is_lineup_unit(hc_i.name) or (u_i is not None and u_i.cost >= 4)
-                if is_important and getattr(hc_i, "star", 1) > board_star_init.get(hc_i.name, 0):
-                    pending_bench_units.add(hc_i.name)
+            sw_init = brain.plan_worker_swap(
+                initial_hand,
+                observed_stars=brain.observed_stars,
+                touched_slots=getattr(self, "_round_touched_slots", set()),
+            )
+            if sw_init is not None and sw_init[1].name:
+                pending_bench_units.add(sw_init[1].name)
+            elif len(brain.board) < brain.level:
+                for dep_c, _, _ in brain.plan_deployments(initial_hand, occupied_slots=set(brain.board.keys()))[:1]:
+                    if dep_c.name:
+                        pending_bench_units.add(dep_c.name)
         last_spend_gold: Optional[int] = None
         last_spend_round: Optional[int] = None
         need_lv_exp_read = True
@@ -2755,9 +2786,12 @@ class LiveChessRunner:
                     n_pend = len(pending_bench_units)
                     if brain.round_no >= 12:
                         if brain.hp <= 15:
-                            # v130: Roll to rem=3 when 0 carries wait, but reserve 8-9s when 1-2+ carries wait
-                            # (closing shop + Step C setup takes ~4s, fixes 1d752b R22 & 486a69 R22!).
-                            stop_roll_rem = 3 if n_pend == 0 else (8 if n_pend == 1 else 9)
+                            # v132: When dying with a big bank (>=30g, e.g. 3012b3 R22 G=58 HP=3!), roll down
+                            # to rem=6/7 so we ALWAYS spend our gold while still leaving time for Step C swap!
+                            if brain.gold >= 30:
+                                stop_roll_rem = 3 if n_pend == 0 else (6 if n_pend == 1 else 7)
+                            else:
+                                stop_roll_rem = 3 if n_pend == 0 else (8 if n_pend == 1 else 9)
                         elif n_pend >= 3:
                             stop_roll_rem = 9 if (brain.hp <= 26 and brain.gold >= 30) else 10
                         elif brain.gold >= 60:
@@ -2974,11 +3008,18 @@ class LiveChessRunner:
             raise RuntimeError("chess_lobby_unavailable: 未能进入百鬼棋局，请确认游戏已登录且画面可操作")
         if screen == "lobby":
             rgb = self.device.screenshot()
-            if self.debug_shots:
-                self.device.save_screenshot(SHOTS_DIR / "latest_lobby.png", rgb)
-            start_pos = self.vision.appear_ui(rgb, "c_chess_start", (1140, 575, 105, 105), 0.72) or CHESS_START_XY
-            self.device.tap(*start_pos, after_s=1.2)
-            self._log_event(game_id, "clicked_start")
+            # v132: Guard against delayed post-game summary screen fading in right after ensure_chess_lobby_or_game
+            # (fixes 68a69d tapping 分享 at (1193,629) and recording a fake 0-round rank=4 match!).
+            if self.vision.is_result_rank(rgb):
+                self._exit_result_rank(rgb)
+                screen = self.ensure_chess_lobby_or_game(timeout_s=20.0)
+                rgb = self.device.screenshot()
+            if screen == "lobby" and not self.vision.is_result_rank(rgb):
+                if self.debug_shots:
+                    self.device.save_screenshot(SHOTS_DIR / "latest_lobby.png", rgb)
+                start_pos = self.vision.appear_ui(rgb, "c_chess_start", (1140, 575, 105, 105), 0.72) or CHESS_START_XY
+                self.device.tap(*start_pos, after_s=1.2)
+                self._log_event(game_id, "clicked_start")
 
         realm_voted = False
         realm_detected = False
@@ -3046,6 +3087,10 @@ class LiveChessRunner:
                 break
 
             if obs.screen == "result_rank":
+                if not match_seen:
+                    # v132: Dismiss stale post-game summary from previous match instead of logging a phantom duplicate!
+                    self._exit_result_rank(rgb)
+                    continue
                 if final_rank is None:
                     final_rank = self.vision.read_game_over_rank(rgb)
                 if final_rank is None:

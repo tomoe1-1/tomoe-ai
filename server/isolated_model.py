@@ -70,7 +70,20 @@ def run_isolated(rec, oas_repo, max_actions):
             if getattr(rec, 'task', None) == 'RealmRaid':
                 base_timeout = max(base_timeout, 1200.0)
             if getattr(rec, 'task', None) == 'HeroTest':
-                base_timeout = max(base_timeout, 1200.0)
+                ht_limit_s = 1800.0
+                try:
+                    cfg_path = Path(oas_repo) / 'config' / f'{rec.config}.json'
+                    if cfg_path.is_file():
+                        raw_cfg = json.loads(cfg_path.read_text(encoding='utf-8-sig'))
+                        lt = str(((raw_cfg.get('hero_test') or {}).get('herotest') or {}).get('limit_time') or '').strip()
+                        parts = [int(p) for p in lt.split(':')] if lt else []
+                        if len(parts) == 3:
+                            sec = parts[0] * 3600 + parts[1] * 60 + parts[2]
+                            if sec > 0:
+                                ht_limit_s = float(sec)
+                except Exception:
+                    pass
+                base_timeout = max(base_timeout, min(7500.0, max(1200.0, ht_limit_s + 180.0)))
             if getattr(rec, 'task', None) in ('Nian', 'DemonEncounter', 'Hunt'):
                 base_timeout = max(base_timeout, 720.0)
             if getattr(rec, 'task', None) == 'Exploration':

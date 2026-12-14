@@ -438,6 +438,7 @@ class ChessBrain:
         if prev_here is not None and prev_here.romaji == romaji:
             carried_souls = list(prev_here.souls)
             carried_protect = prev_here.has_protect
+        eff_star = max(1, star if star is not None else self.star_by_unit.get(romaji, 1))
         # Remove if already tracked at another slot (unless explicitly tracking an auto-deployed duplicate!)
         if not allow_duplicate:
             for old_slot, u in list(self.board.items()):
@@ -447,12 +448,47 @@ class ChessBrain:
                         carried_protect = carried_protect or u.has_protect
                     self.slot_souls.pop(old_slot, None)
                     del self.board[old_slot]
+        else:
+            # v132: Even with allow_duplicate=True, enforce mathematical merge invariants so unit slot-shifts
+            # NEVER clone impossible ghosts (fixes 4f0169 3x 2* komatsumaru & 6bf1e0 2x 2* ubume!):
+            # (a) prune any same-romaji slot absent from a flat board scan,
+            # (b) never allow >=3 copies of the same star (auto-merges!),
+            # (c) never allow 2x 2*+ copies when ledger < 6 copies!
+            has_flat_obs = len(self.observed_stars) >= 2
+            other_same = [
+                (old_slot, u) for old_slot, u in list(self.board.items())
+                if u.romaji == romaji and old_slot != slot
+            ]
+            for old_slot, u in list(other_same):
+                if has_flat_obs and old_slot not in self.observed_stars:
+                    if not carried_souls and u.souls:
+                        carried_souls = list(u.souls)
+                        carried_protect = carried_protect or u.has_protect
+                    self.slot_souls.pop(old_slot, None)
+                    del self.board[old_slot]
+                    other_same.remove((old_slot, u))
+            same_star = [(sl_o, u_o) for sl_o, u_o in other_same if u_o.star == eff_star]
+            over_cap_2star_clone = bool(
+                eff_star >= 2
+                and len(same_star) >= 1
+                and self.owned_copies_ledger.get(romaji, 0) < 6
+                and len(self.board) >= self.level
+            )
+            need_prune_star = len(same_star) >= 2 or over_cap_2star_clone
+            if need_prune_star:
+                same_star.sort(key=lambda item: (len(self.slot_souls.get(item[0], item[1].souls)), item[0]))
+                drop_n = len(same_star) if over_cap_2star_clone else (len(same_star) - 1)
+                for old_slot, u in same_star[:max(1, drop_n)]:
+                    if not carried_souls and u.souls:
+                        carried_souls = list(u.souls)
+                        carried_protect = carried_protect or u.has_protect
+                    self.slot_souls.pop(old_slot, None)
+                    self.board.pop(old_slot, None)
         if prev_here is None or prev_here.romaji != romaji:
             # New/different unit on this slot starts with fresh 0/2 equipment unless carried above
             self.slot_souls.pop(slot, None)
             self.slot_emblem_ineligible.pop(slot, None)
             self.slot_protect_ineligible.discard(slot)
-        eff_star = max(1, star if star is not None else self.star_by_unit.get(romaji, 1))
         self.board[slot] = BoardUnit(
             romaji=romaji,
             slot=slot,

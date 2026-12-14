@@ -601,6 +601,38 @@ def _resolve_goryou_action_budget(inst, args, req_budget: int) -> int:
     return max(int(req_budget), needed)
 
 
+def _resolve_hero_test_action_budget(inst, args, req_budget: int) -> int:
+    """Scale HeroTest max_actions with configured herotest.limit_count (~5-8 actions/battle)."""
+    limit_count = 100
+    found = False
+    try:
+        runner_obj = getattr(inst, 'runner', None)
+        cfg_obj = getattr(runner_obj, 'config', None)
+        ht_root = getattr(cfg_obj, 'hero_test', None) or getattr(
+            getattr(cfg_obj, 'model', None), 'hero_test', None
+        )
+        ht_cfg = getattr(ht_root, 'herotest', None)
+        raw_cnt = getattr(ht_cfg, 'limit_count', None)
+        if raw_cnt is not None:
+            limit_count = max(1, int(raw_cnt))
+            found = True
+    except Exception:
+        pass
+    if not found:
+        try:
+            cfg_path = Path(args.oas) / 'config' / f'{args.config}.json'
+            if cfg_path.is_file():
+                raw_cfg = json.loads(cfg_path.read_text(encoding='utf-8-sig'))
+                raw_cnt = ((raw_cfg.get('hero_test') or {}).get('herotest') or {}).get('limit_count')
+                if raw_cnt is not None:
+                    limit_count = max(1, int(raw_cnt))
+        except Exception:
+            pass
+    # 每场英杰试炼实测约 5~8 步（挑战 + 可选满级确认/准备 + 2 次结算 + 可选战后祝福 2 步），按 8 步/场 + 40 步导航/返庭院缓冲放大。
+    needed = min(2400, max(120, limit_count * 8 + 40))
+    return max(int(req_budget), needed)
+
+
 def main():
     ap=argparse.ArgumentParser()
     ap.add_argument('--task',required=True);ap.add_argument('--config',required=True)
@@ -699,7 +731,7 @@ def main():
                     from server.teacher_student import HybridTeacherPolicy
                     _LONG_BUDGET_TASKS = {
                         'Secret', 'WantedQuests', 'Duel', 'RyouToppa', 'RealmRaid', 'HeroTest',
-                        'DraftDuel', 'OtherWorldTwilight', 'TrueOrochi', 'Nian',
+                        'GoryouRealm', 'DraftDuel', 'OtherWorldTwilight', 'TrueOrochi', 'Nian',
                         'Exploration', 'DemonEncounter', 'Hunt', 'VersionActivity',
                     }
                     extended_budget = (
@@ -753,7 +785,10 @@ def main():
                                 elif args.task == 'RealmRaid' and req_budget >= 15:
                                     r_kw = dict(r_kw, max_actions=max(req_budget, 260))
                                 elif args.task == 'HeroTest' and req_budget >= 15:
-                                    r_kw = dict(r_kw, max_actions=max(req_budget, 120))
+                                    r_kw = dict(
+                                        r_kw,
+                                        max_actions=_resolve_hero_test_action_budget(inst, args, req_budget),
+                                    )
                                 elif args.task == 'DraftDuel' and req_budget >= 15:
                                     r_kw = dict(r_kw, max_actions=max(req_budget, 120))
                                 elif args.task == 'Nian' and req_budget >= 15:

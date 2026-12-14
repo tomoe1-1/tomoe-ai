@@ -1723,6 +1723,71 @@ class FastSettleAndOverlayGuardTests(unittest.TestCase):
         )
         self.assertEqual(pol._st_entering_records_at, 0.0)
 
+    def test_demon_encounter_gather_courtyard_uses_effective_budget_not_default_245s(self):
+        # Regression for 2026-12-14 4588be75:
+        # _wrapped_demon_in_gather_courtyard checked self.time_budget_s (245s -> 200s cutoff) instead of
+        # _effective_time_budget_s() (620s -> 560s cutoff), causing DemonEncounter at +250s to exit the
+        # active 鬼灵歌伎 gathering room via I_UI_BACK_YELLOW -> I_UI_CONFIRM_YES!
+        from types import SimpleNamespace
+        import time as _t
+
+        pol = HybridTeacherPolicy(
+            "DemonEncounter",
+            base_model=SimpleNamespace(predict_with_backoff=lambda s, t: (None, 0.0, "abstain"), predict_one=lambda s: (None, 0.0)),
+            llm_callable=lambda *a, **kw: None,
+            enable_archive=False,
+            enable_cfc=False,
+            enable_reference_fallback=False,
+        )
+        live = SimpleNamespace(
+            runner=SimpleNamespace(device=SimpleNamespace(image=None)),
+            stats={"de_gather_waiting": 5},
+            _demon_in_gather_courtyard=lambda: True,
+        )
+        pol.bind_live_runner(live)
+        # Simulate +250s elapsed (> default 245s - 45s = 200s, but well within 620s - 60s = 560s)
+        pol._started_monotonic = _t.monotonic() - 250.0
+        self.assertTrue(live._demon_in_gather_courtyard())
+        # Once past 565s (near 620s effective budget), safely yields so courtyard return can run
+        pol._started_monotonic = _t.monotonic() - 565.0
+        self.assertFalse(live._demon_in_gather_courtyard())
+
+    def test_cross_task_escapes_stray_version_activity_pages_without_llm(self):
+        # Regression for 2026-12-14 4588be75 (DemonEncounter) & 2c597a25 (Hunt):
+        # When VersionActivity is stopped mid-run, the next task starts on page_version_activity_map / hub / event
+        # which registers as page=None for non-VA tasks and used to burn ~3.5 minutes in LLM fallback.
+        from types import SimpleNamespace
+
+        runner = SimpleNamespace(device=SimpleNamespace(image=None))
+        pol = HybridTeacherPolicy.__new__(HybridTeacherPolicy)
+        pol.task = "Hunt"
+        pol.live = SimpleNamespace(runner=runner, stats={})
+        pol._recent_actions = []
+        pol._emitted = []
+        pol._emit = lambda **kw: pol._emitted.append(kw)
+        pol._unban_labels = lambda *a, **kw: None
+        pol._clear_device_click_history = lambda: None
+        pol._any_battle_or_settlement_visible = lambda: False
+        pol._stray_summon_result_confirm_action = lambda r, p: None
+
+        visible = {"I_UI_BACK_YELLOW"}
+        pol._rule_appears = lambda *names: any(n in visible for n in names)
+        st_none = SimpleNamespace(page=None, last_changed=True)
+
+        # Event modal -> closes via C_VA_EVENT_CLOSE
+        pol._va_analyze_frame = lambda r: {"page": "page_version_activity_event"}
+        self.assertEqual(
+            pol._handle_task_oas_lifecycle(st_none, None),
+            ("click:C_VA_EVENT_CLOSE", 0.96, "oas_modal_action"),
+        )
+        # Map / hub / trial / act_list -> immediately backs out via I_UI_BACK_YELLOW (0 LLM)
+        for stray_p in ("page_version_activity_map", "page_version_activity_hub", "page_version_activity_trial", "page_act_list"):
+            pol._va_analyze_frame = lambda r, p=stray_p: {"page": p}
+            self.assertEqual(
+                pol._handle_task_oas_lifecycle(st_none, None),
+                ("click:I_UI_BACK_YELLOW", 0.96, "oas_modal_action"),
+            )
+
 
 if __name__ == "__main__":
     unittest.main()

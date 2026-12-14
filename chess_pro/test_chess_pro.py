@@ -3777,6 +3777,109 @@ class TestChampionshipBrain(unittest.TestCase):
         self.assertEqual(len(eq), 1)
         self.assertEqual(eq[0][1], 3, f"Expected 伤魂鸟 on tracked 山风 slot 3 (NOT untracked slot 2 薰!), got {eq}")
 
+    def test_v132_no_impossible_dup_clones_and_smart_pending_seed(self) -> None:
+        from collections import Counter
+        import numpy as np
+        from chess_pro.runner import LiveChessRunner, REFRESH_XY
+
+        # 1) Regression for 4f0169 (3x 2* komatsumaru) & 6bf1e0 (2x 2* ubume):
+        #    record_deploy(..., allow_duplicate=True) MUST NEVER allow 2x 2* when ledger<6 or 3x identical stars!
+        b = ChessBrain("qijiaoshan", policy_mode="rule")
+        b.update_hud(round_no=21, level=8, gold=10, hp=20)
+        b.owned_copies_ledger["komatsumaru"] = 3
+        b.observed_stars = {1: 2, 2: 2, 3: 2, 4: 2, 6: 2, 7: 2, 8: 2, 10: 2}
+        for sl_f, rom_f in ((1, "ichimoku_ren"), (2, "kaoru"), (3, "shiki"), (6, "hakurou"), (7, "hotarugusa"), (10, "yamakaze"), (11, "kotodama")):
+            b.record_deploy(rom_f, sl_f, is_worker=False, star=2)
+        b.record_deploy("komatsumaru", 4, is_worker=False, star=2, allow_duplicate=True)
+        b.record_soul_equipped(4, "fuyi")
+        # Slot shift to 8 on full 8/8 board with only 3 owned copies MUST move (not clone) komatsumaru 2* and carry fuyi!
+        b.record_deploy("komatsumaru", 8, is_worker=False, star=2, allow_duplicate=True)
+        k_slots = [sl for sl, bu in b.board.items() if bu.romaji == "komatsumaru"]
+        self.assertEqual(k_slots, [8], f"Expected single shifted komatsumaru at slot 8, got {k_slots}")
+        self.assertIn("fuyi", b.slot_souls.get(8, []))
+        # Even with >=6 copies (two 2* legal), a 3rd 2* is mathematically impossible (3x2* merges to 3*)!
+        b.owned_copies_ledger["komatsumaru"] = 7
+        b.observed_stars = {4: 2, 8: 2, 12: 2}
+        b.record_deploy("komatsumaru", 4, is_worker=False, star=2, allow_duplicate=True)
+        b.record_deploy("komatsumaru", 12, is_worker=False, star=2, allow_duplicate=True)
+        k_slots2 = [sl for sl, bu in b.board.items() if bu.romaji == "komatsumaru" and bu.star == 2]
+        self.assertLessEqual(len(k_slots2), 2, f"Never >=3 identical 2* copies on board! got {k_slots2}")
+
+        # 2) Regression for 3012b3 R22 (G=58 HP=3): unswappable P2 bench clutter MUST NOT inflate pending_bench_units
+        #    and stop rolling at rem=8 with 58g unspent!
+        class _Dev58:
+            def __init__(self):
+                self.taps = []
+            def screenshot(self):
+                return np.zeros((720, 1280, 3), dtype=np.uint8)
+            def tap(self, x, y, after_s=0.0):
+                self.taps.append((x, y))
+
+        class _Vis58:
+            def __init__(self):
+                self.calls = 0
+            def is_game_over(self, rgb): return False
+            def is_grigri_visible(self, rgb): return False
+            def is_shop_open(self, rgb): return True
+            def read_round_mode_time(self, rgb):
+                self.calls += 1
+                return (22, "备", 8 if self.calls == 1 else 2)
+            def read_gold(self, rgb): return 58
+            def read_level(self, rgb): return 8
+            def read_exp(self, rgb): return (0, 66)
+            def read_free_refresh(self, rgb): return 0
+            def scan_shop(self, rgb, ocr_unknowns=True):
+                return [
+                    ShopCard(5, "kappa", "河童", 1, (440, 155)),
+                    ShopCard(4, "kaoru", "薰", 1, (620, 155)),
+                    ShopCard(3, "hakurou", "白狼", 1, (800, 155)),
+                    ShopCard(2, "kaku", "觉", 1, (990, 155)),
+                    ShopCard(1, "yamausagi", "山兔", 1, (1180, 155)),
+                ]
+
+        dev58 = _Dev58()
+        runner58 = LiveChessRunner.__new__(LiveChessRunner)
+        runner58.device = dev58
+        runner58.vision = _Vis58()
+        runner58.debug_shots = False
+        runner58._match_events = []
+        runner58._bought_since_hand = Counter()
+        runner58._round_bench_recoveries = 0
+        runner58._round_carry_sell_recoveries = 0
+        runner58._round_touched_slots = set()
+        runner58._handle_wanted_invite = lambda rgb, game_id="", round_no=0: (False, rgb)
+        runner58.ensure_shop_state = lambda want_open=True: True
+        runner58._log_event = lambda *a, **kw: None
+        runner58._maybe_cache_s4_template = lambda *a, **kw: None
+
+        b_hs = ChessBrain("hanshuang", policy_mode="rule")
+        b_hs.update_hud(round_no=22, level=8, gold=58, exp_cur=0, exp_max=66, hp=3)
+        for sl, rom in (
+            (1, "yuki_onna"), (2, "yuki_douji"), (4, "keisei_chihime"),
+            (6, "fuu_youkunn"), (8, "zenhyou_setsunajo"), (10, "yuki_gozen"),
+        ):
+            b_hs.record_deploy(rom, sl, is_worker=False, star=2)
+        b_hs.update_observed_bonds({"寒霜": 6})
+        # Bench has 2 unswappable 1* P2 cards (plan_worker_swap returns None) -> MUST roll at rem=8 with 58g!
+        clutter_hand = [
+            HandCard("shikigami", "kachou_fuugetsu", "花鸟卷", (250, 628), (220, 560, 60, 110), 0.96, star=1),
+            HandCard("shikigami", "aoandon", "青行灯", (350, 628), (320, 560, 60, 110), 0.96, star=1),
+        ]
+        runner58._do_shop_and_economy(
+            "test_58g", b_hs, phase_mode="备", min_rem_s=3, hand_size_est=len(clutter_hand), initial_hand=clutter_hand
+        )
+        self.assertIn(REFRESH_XY, dev58.taps, f"3 HP with 58g & unswappable P2 bench clutter MUST roll! taps={dev58.taps}")
+
+        # 3) Regression for a9f2a1 (2* hangan chase_3star=True holding 阴摩罗/贝吹坊 while 5-cost 阎魔 has 0 souls):
+        #    plan_soul_strips & should_strip_soul_from MUST strip hangan for enma!
+        b_mf = ChessBrain("mingfu", policy_mode="rule")
+        b_mf.update_hud(round_no=22, level=8, gold=10, hp=30)
+        b_mf.record_deploy("hangan", 6, is_worker=False, star=2)
+        b_mf.record_soul_equipped(6, "yinmoluo")
+        b_mf.record_deploy("enma", 10, is_worker=False, star=1)
+        self.assertIn(6, b_mf.plan_soul_strips(observed_stars={6: 2, 10: 1}))
+        self.assertTrue(b_mf.should_strip_soul_from(6, "yinmoluo", observed_stars={6: 2, 10: 1}))
+
 
 if __name__ == "__main__":
     unittest.main()
