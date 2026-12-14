@@ -1,17 +1,20 @@
 {
   "ok": true,
-  "version": "1.0.10",
-  "engine_version": "1.0.10",
-  "models_version": "1.0.10",
+  "version": "1.0.11",
+  "engine_version": "1.0.11",
+  "models_version": "1.0.11",
   "channel": "stable",
   "kind": "full",
   "source_included": true,
   "bundle_kind": "tomoe-ai-only",
-  "published_at": "2026-12-07T21:48:03+08:00",
-  "notes": "百鬼棋局（Chess Pro）迭代至 v114：荒川切换为 fast8->Lv9 节奏，修复 R19+ reroll7 与 R22+ <Lv8 经验保底卡 7 人口问题，补充自动上阵错行详情核验与换位；延续完整 Python 源码纯后端结构（配套独立桌面端请升级至 tomoe-bot v0.7.3）。",
-  "filename": "tomoe-update-1.0.10-full.zip",
-  "files_count": 4745,
-  "size_bytes": 108734525,
-  "sha256": "ea8d7de1cfdd447171a1b61fea7f0b214225bc77804f3449b8fb0c18a456e3a3",
-  "download_url": "https://github.com/tomoe1-1/tomoe-ai/releases/download/v1.0.10/tomoe-update-1.0.10-full.zip"
+  "published_at": "2026-12-14T09:35:02+08:00",
+  "notes": "1. 修复别的用户无法拉取更新与上传数据默认地址缺失：内置官方默认 Hub 与更新清单地址并自动回填历史空配置；OTA 增量包瘦身至 ~3MB、新增异步下载进度与 GitHub/Cloudflare Hub 双源自动回退；2. 步进耗时提速 3~4 倍，新增限时版本活动（命局无归）、御灵/探索/突破多战闭环、探索突破券满自动让路个人突破、结界育成智能放入与确认窗修复、MuMu 5555/7555 端口去重、启动清理孤儿 Worker；3. 百鬼棋局（Chess Pro）迭代至 v131 与 E2E 影子评估增强（配套桌面端请升级至 tomoe-bot v0.7.4）。",
+  "filename": "tomoe-update-1.0.11-full.zip",
+  "files_count": 1507,
+  "size_bytes": 13332722,
+  "sha256": "f2e930111ab392e7074c9fa786b1bdff45015b66a175fc339b5215da64264b4d",
+  "download_url": "https://github.com/tomoe1-1/tomoe-ai/releases/download/v1.0.11/tomoe-update-1.0.11-full.zip",
+  "fallback_download_urls": [
+    "https://tomoe-ai-hub.tomoe-ai.workers.dev/api/v1/releases/download/v1.0.11/tomoe-update-1.0.11-full.zip"
+  ]
 }
