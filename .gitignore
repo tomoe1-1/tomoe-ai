@@ -19,6 +19,7 @@ vision/.venv/
 /datasets/
 /training/
 /dist/
+/dist_ci/
 /data/
 /backups/
 /shots/

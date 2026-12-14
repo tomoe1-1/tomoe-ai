@@ -1,0 +1,176 @@
+name: Auto Publish Tomoe AI OTA Release
+
+on:
+  push:
+    branches:
+      - main
+    paths-ignore:
+      - "latest.json"
+      - "**/*.md"
+      - ".github/**"
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Optional version override (e.g. 1.0.12). Leave empty to auto-bump patch."
+        required: false
+        default: ""
+      notes:
+        description: "Optional Chinese release notes. Leave empty to summarize recent commits."
+        required: false
+        default: ""
+
+permissions:
+  contents: write
+
+concurrency:
+  group: tomoe-ai-auto-ota-release
+  cancel-in-progress: false
+
+jobs:
+  publish-ota:
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.actor != 'github-actions[bot]' &&
+       !contains(github.event.head_commit.message, '[skip ci]') &&
+       !contains(github.event.head_commit.message, '[skip release]'))
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Setup Python 3.13
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+
+      - name: Resolve version and release notes
+        id: meta
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          INPUT_VERSION: ${{ inputs.version }}
+          INPUT_NOTES: ${{ inputs.notes }}
+        run: |
+          python3 - <<'PY'
+          import json, os, re, subprocess
+          from pathlib import Path
+
+          def parse_ver(s):
+              nums = [int(x) for x in re.findall(r"\d+", str(s or ""))]
+              while len(nums) < 3:
+                  nums.append(0)
+              return tuple(nums[:3])
+
+          cur_ver = (1, 0, 11)
+          prev_tag = ""
+          latest_path = Path("latest.json")
+          if latest_path.is_file():
+              try:
+                  d = json.loads(latest_path.read_text(encoding="utf-8-sig"))
+                  if d.get("version"):
+                      cur_ver = max(cur_ver, parse_ver(d["version"]))
+              except Exception:
+                  pass
+
+          res = subprocess.run(
+              ["gh", "release", "list", "--limit", "5", "--json", "tagName"],
+              capture_output=True, text=True, check=False
+          )
+          if res.returncode == 0 and res.stdout.strip():
+              try:
+                  rels = json.loads(res.stdout)
+                  for r in rels:
+                      t = str(r.get("tagName") or "")
+                      if re.match(r"^v\d+\.\d+\.\d+$", t):
+                          v = parse_ver(t)
+                          if v >= cur_ver:
+                              cur_ver = v
+                              prev_tag = t
+              except Exception:
+                  pass
+
+          override = os.environ.get("INPUT_VERSION", "").strip().lstrip("vV")
+          if override:
+              next_ver = override
+          else:
+              next_ver = f"{cur_ver[0]}.{cur_ver[1]}.{cur_ver[2] + 1}"
+          tag = f"v{next_ver}"
+
+          notes = os.environ.get("INPUT_NOTES", "").strip()
+          if not notes:
+              log_range = f"{prev_tag}..HEAD" if prev_tag else "-n 5"
+              cmd = ["git", "log", "--no-merges", "--pretty=format:%s"]
+              if prev_tag:
+                  cmd.append(log_range)
+              else:
+                  cmd.extend(["-n", "5"])
+              gl = subprocess.run(cmd, capture_output=True, text=True, check=False)
+              lines = [
+                  ln.strip() for ln in gl.stdout.splitlines()
+                  if ln.strip() and not ln.startswith("chore(release):")
+              ][:8]
+              notes = "；".join(lines) if lines else f"Tomoe AI {tag} 自动增量更新"
+
+          out = Path(os.environ["GITHUB_OUTPUT"])
+          with out.open("a", encoding="utf-8") as fh:
+              fh.write(f"version={next_ver}\n")
+              fh.write(f"tag={tag}\n")
+              fh.write("notes<<EOF\n")
+              fh.write(notes + "\n")
+              fh.write("EOF\n")
+          print(f"Resolved next release: {tag} (prev_tag={prev_tag})")
+          print(f"Notes: {notes}")
+          PY
+
+      - name: Build lightweight OTA update zip & latest.json
+        run: |
+          python3 tools/ci_build_ota_update.py \
+            --version "${{ steps.meta.outputs.version }}" \
+            --notes "${{ steps.meta.outputs.notes }}" \
+            --out-dir dist_ci
+
+      - name: Publish GitHub Release ${{ steps.meta.outputs.tag }}
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TAG="${{ steps.meta.outputs.tag }}"
+          VER="${{ steps.meta.outputs.version }}"
+          ZIP_FILE="dist_ci/tomoe-update-${VER}-full.zip"
+          BODY_FILE="dist_ci/release_body.md"
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          m = json.loads(Path("dist_ci/latest.json").read_text(encoding="utf-8"))
+          mb = m["size_bytes"] / (1024 * 1024)
+          body = (
+              f"## Tomoe AI `v{m['version']}`（云端自动构建 OTA 增量更新）\n\n"
+              f"- **更新说明**：{m['notes']}\n"
+              f"- **更新包**：`{m['filename']}`（{mb:.2f} MB，{m['files_count']} 个文件，SHA256 `{m['sha256']}`）\n"
+              f"- **客户端拉取方式**：在 Tomoe Bot「自动学习 → 协同进化 · 更新」点击「检查最新更新 → 拉取并应用」，或双击根目录 `检查更新.bat`。\n"
+              f"- **新用户首次安装**：请下载最近一个带 `TomoeAI-Release-win64.zip` 的发行包，然后直接拉取本更新即可。\n"
+          )
+          Path("dist_ci/release_body.md").write_text(body, encoding="utf-8")
+          PY
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" dist_ci/latest.json "$ZIP_FILE" --clobber
+            gh release edit "$TAG" --title "Tomoe AI ${TAG}（源码 OTA 更新）" --notes-file "$BODY_FILE" --latest
+          else
+            gh release create "$TAG" dist_ci/latest.json "$ZIP_FILE" \
+              --target main \
+              --title "Tomoe AI ${TAG}（源码 OTA 更新）" \
+              --notes-file "$BODY_FILE" \
+              --latest
+          fi
+
+      - name: Sync latest.json back to main
+        run: |
+          cp dist_ci/latest.json latest.json
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          if ! git diff --quiet latest.json; then
+            git add latest.json
+            git commit -m "chore(release): sync ${{ steps.meta.outputs.tag }} latest.json [skip ci]"
+            git pull --rebase origin main
+            git push origin main
+          fi
