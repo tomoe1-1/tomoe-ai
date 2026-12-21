@@ -67,6 +67,52 @@ def _detect_engine_update_skip_point(img, ocr_results=None) -> tuple[int, int] |
         return None
 
 
+def _is_server_disconnect_modal(img) -> bool:
+    """Detect Onmyoji '已断开游戏服务器，需要重新连接' + '确定' modal via OAS two-template verification."""
+    if img is None:
+        return False
+    try:
+        from tasks.Component.server_disconnect import matches as _sd_matches
+        return bool(_sd_matches(img, 'question') and _sd_matches(img, 'confirm'))
+    except Exception:
+        return False
+
+
+def _server_disconnect_confirm_xy() -> tuple[int, int]:
+    """Center of the verified '确定' button inside the server-disconnect modal."""
+    try:
+        from tasks.Component.server_disconnect import REGIONS as _sd_regions
+        x, y, w, h = _sd_regions['confirm']
+        return (int(x + w // 2), int(y + h // 2))
+    except Exception:
+        return (643, 405)
+
+
+def _is_connecting_banner(img) -> bool:
+    """Fast local RGB detector for the centered sakura '正在连接......' scroll overlay."""
+    if img is None or getattr(img, 'ndim', 0) != 3:
+        return False
+    h, w = img.shape[:2]
+    if h < 180 or w < 320:
+        return False
+    try:
+        import cv2
+        sx, sy = w / 1280.0, h / 720.0
+        scroll = img[int(326 * sy):int(394 * sy), int(560 * sx):int(795 * sx)]
+        sakura = img[int(315 * sy):int(410 * sy), int(488 * sx):int(598 * sx)]
+        if scroll.size == 0 or sakura.size == 0:
+            return False
+        hsv_scroll = cv2.cvtColor(scroll, cv2.COLOR_RGB2HSV)
+        beige_ratio = float(((hsv_scroll[:, :, 1] < 65) & (hsv_scroll[:, :, 2] > 165)).mean())
+        r = sakura[:, :, 0].astype(int)
+        g = sakura[:, :, 1].astype(int)
+        b = sakura[:, :, 2].astype(int)
+        pink_ratio = float(((r > 190) & ((r - g) > 35) & (b > 130)).mean())
+        return beige_ratio >= 0.45 and pink_ratio >= 0.22
+    except Exception:
+        return False
+
+
 def _auto_enter_courtyard_if_login(inst, args, stop_event, sink, *, game_launched: bool = False):
     """If the game was just launched or is sitting on splash/login screen, automatically enter courtyard.
 
@@ -92,6 +138,7 @@ def _auto_enter_courtyard_if_login(inst, args, stop_event, sink, *, game_launche
         return
 
     # Fast check: if already inside courtyard or any known in-game page (not login), do nothing!
+    server_disconnected = False
     try:
         task.screenshot()
         if courtyard_visible(task):
@@ -114,7 +161,12 @@ def _auto_enter_courtyard_if_login(inst, args, stop_event, sink, *, game_launche
                 if b_rule is not None and callable(getattr(task, 'appear', None)) and task.appear(b_rule):
                     return
     except Exception:
-        if not game_launched:
+        # When the game is sitting on 「已断开游戏服务器，需要重新连接 -> 确定」, BaseTask.screenshot()
+        # raises TaskRecoveryFailed via reject_server_disconnect(). Do NOT silently bail out here —
+        # enter the bounded reconnect + auto-login recovery flow below (regression: 2026-12-16 22267116).
+        if _is_server_disconnect_modal(getattr(dev, 'image', None)):
+            server_disconnected = True
+        elif not game_launched:
             return
 
     # Instantiate LoginService and, when game was NOT freshly launched, verify a real login/popup indicator
@@ -128,7 +180,7 @@ def _auto_enter_courtyard_if_login(inst, args, stop_event, sink, *, game_launche
     )
     expired_keywords = ('用户登录失效', '重新登录', '登录失效', '请重新登录', '扫码登录', '账号密码')
 
-    if not game_launched:
+    if not game_launched and not server_disconnected:
         has_login_signal = False
         try:
             for attr in ('I_LOGIN_8', 'I_LOGIN_SPECIFIC_SERVE', 'I_CREATE_ACCOUNT'):
@@ -157,18 +209,97 @@ def _auto_enter_courtyard_if_login(inst, args, stop_event, sink, *, game_launche
 
     confirm_timer = Timer(1.2, count=2).start()
     last_engine_update_click = 0.0
+    disconnect_clicks = 0
+    last_disconnect_click = 0.0
+    max_disconnect_clicks = int(os.environ.get('TOMOE_SERVER_DISCONNECT_MAX_RETRIES', '2') or '2')
+    disconnect_cooldown_s = float(os.environ.get('TOMOE_SERVER_DISCONNECT_COOLDOWN_S', '4.0') or '4.0')
+    disconnect_wait_s = float(os.environ.get('TOMOE_SERVER_DISCONNECT_WAIT_S', '2.5') or '2.5')
+    enter_game_clicks = 0
+    last_enter_game_click = 0.0
+    app_restarted = False
+    max_enter_game_clicks = int(os.environ.get('TOMOE_LOGIN_ENTER_GAME_MAX_RETRIES', '2') or '2')
+    enter_game_interval_s = float(os.environ.get('TOMOE_LOGIN_ENTER_GAME_INTERVAL_S', '7.0') or '7.0')
+    allow_stale_relaunch = os.environ.get('TOMOE_LOGIN_STALE_RELAUNCH', '1').strip().lower() not in ('0', 'false', 'no')
     deadline = time.monotonic() + float(os.environ.get('TOMOE_AUTO_LOGIN_TIMEOUT_S', '90'))
-    skip_login_animation = True
+    skip_login_animation = not server_disconnected
     started_at = time.time()
     entered = False
-    sink({'type': 'game_login_started', 'game_launched': bool(game_launched), 'ts': started_at})
+    sink({
+        'type': 'game_login_started',
+        'game_launched': bool(game_launched),
+        'server_disconnected': bool(server_disconnected),
+        'ts': started_at,
+    })
 
     while time.monotonic() < deadline:
         if stop_event.is_set():
             return
-        login.screenshot()
+        try:
+            login.screenshot()
+        except Exception as _sc_exc:
+            if _is_server_disconnect_modal(getattr(dev, 'image', None)):
+                confirm_timer.reset()
+                now_mono = time.monotonic()
+                if disconnect_clicks < max_disconnect_clicks:
+                    if disconnect_clicks == 0 or (now_mono - last_disconnect_click) >= disconnect_cooldown_s:
+                        disconnect_clicks += 1
+                        last_disconnect_click = now_mono
+                        cx, cy = _server_disconnect_confirm_xy()
+                        try:
+                            dev.click_record_clear()
+                            if hasattr(dev, '_verified_click'):
+                                dev._verified_click = None
+                            dev.click(x=cx, y=cy, control_name='SERVER_DISCONNECT_RECONNECT')
+                        except Exception:
+                            dev.click_record_clear()
+                            if hasattr(dev, '_verified_click'):
+                                dev._verified_click = None
+                        sink({
+                            'type': 'server_disconnect_reconnect_click',
+                            'attempt': disconnect_clicks,
+                            'max_attempts': max_disconnect_clicks,
+                            'xy': [cx, cy],
+                            'ts': time.time(),
+                        })
+                        if disconnect_wait_s > 0:
+                            time.sleep(disconnect_wait_s)
+                    else:
+                        time.sleep(0.4)
+                    continue
+                if (now_mono - last_disconnect_click) < disconnect_cooldown_s:
+                    time.sleep(0.4)
+                    continue
+                sink({
+                    'type': 'server_disconnect_still_offline',
+                    'attempts': disconnect_clicks,
+                    'ts': time.time(),
+                })
+                raise RuntimeError(
+                    f'服务器持续断开连接（可能在停服维护或网络中断），已自动尝试重连 {disconnect_clicks} 次仍未恢复'
+                )
+            if (
+                disconnect_clicks > 0
+                and 'server disconnect' in str(_sc_exc).lower()
+                and (time.monotonic() - last_disconnect_click) < 8.0
+            ):
+                # Mid-dismiss transition after clicking 确定 (e.g. confirm vanished before question faded; 2c8817d6).
+                confirm_timer.reset()
+                time.sleep(0.8)
+                continue
+            raise
+
+        # If the centered sakura 「正在连接......」 banner is still spinning right after clicking reconnect,
+        # wait patiently instead of mistaking the dimmed background behind it for a ready courtyard.
+        if _is_connecting_banner(getattr(dev, 'image', None)):
+            confirm_timer.reset()
+            time.sleep(0.8)
+            continue
 
         # 1. Already in courtyard?
+        if disconnect_clicks > 0 and disconnect_wait_s > 0 and (time.monotonic() - last_disconnect_click) < min(2.0, disconnect_wait_s):
+            confirm_timer.reset()
+            time.sleep(0.4)
+            continue
         if courtyard_visible(login) and not login.appear(login.I_MAIN_GOTO_SHIKIGAMI_RECORDS):
             if expand_courtyard_scroll(login):
                 continue
@@ -286,10 +417,90 @@ def _auto_enter_courtyard_if_login(inst, args, stop_event, sink, *, game_launche
                 if hasattr(dev, '_verified_click'):
                     dev._verified_click = None
         try:
-            if login._login_enter_game_click(login.O_LOGIN_ENTER_GAME, interval=2.5) or login._login_enter_game_click(login.O_LOGIN_ENTER_GAME_OLD, interval=2.5):
-                skip_login_animation = False
-                time.sleep(1.5)
-                continue
+            now_mono = time.monotonic()
+            if enter_game_clicks >= max_enter_game_clicks and (now_mono - last_enter_game_click) >= enter_game_interval_s:
+                if login.ocr_appear(login.O_LOGIN_ENTER_GAME) or login.ocr_appear(login.O_LOGIN_ENTER_GAME_OLD):
+                    # After a server disconnect/kick, an already-running Onmyoji process can hold a stale
+                    # UniSDK/hotfix session where clicking 「进入游戏」 spins the loading circle then silently
+                    # returns to the title screen forever (regression: 2026-12-16 b4f5ae68).
+                    # Perform at most ONE clean app force-stop + relaunch so boot-time hotfix & auto-login run fresh.
+                    if allow_stale_relaunch and (not game_launched) and (not app_restarted):
+                        pkg = str(getattr(dev, 'package', '') or '').strip()
+                        relaunch_ok = False
+                        if pkg and callable(getattr(dev, 'adb_shell', None)):
+                            try:
+                                dev.adb_shell(['am', 'force-stop', pkg])
+                                time.sleep(1.5)
+                                start_out = str(
+                                    dev.adb_shell(['am', 'start', '-W', '-n', f'{pkg}/com.netease.onmyoji.Client']) or ''
+                                )
+                                if 'Error' in start_out or 'Exception' in start_out:
+                                    dev.adb_shell(['monkey', '-p', pkg, '-c', 'android.intent.category.LAUNCHER', '1'])
+                                relaunch_ok = True
+                            except Exception:
+                                relaunch_ok = False
+                        if relaunch_ok:
+                            app_restarted = True
+                            enter_game_clicks = 0
+                            last_enter_game_click = 0.0
+                            skip_login_animation = True
+                            confirm_timer.reset()
+                            dev.stuck_record_clear()
+                            dev.click_record_clear()
+                            if hasattr(dev, '_verified_click'):
+                                dev._verified_click = None
+                            deadline = max(deadline, time.monotonic() + 75.0)
+                            sink({
+                                'type': 'game_login_stale_relaunch',
+                                'package': pkg,
+                                'ts': time.time(),
+                            })
+                            time.sleep(5.0)
+                            continue
+                    diag_text = ''
+                    try:
+                        diag_ocr = RuleOcr(
+                            roi=(120, 120, 1040, 480), area=(120, 120, 1040, 480),
+                            mode='Single', method='Default', keyword='', name='login_blocked_diag',
+                        )
+                        diag_text = str(diag_ocr.ocr(login.device.image) or '').strip()[:120]
+                    except Exception:
+                        pass
+                    sink({
+                        'type': 'game_login_maintenance_or_blocked',
+                        'enter_game_clicks': enter_game_clicks,
+                        'app_restarted': bool(app_restarted),
+                        'diag_text': diag_text,
+                        'ts': time.time(),
+                    })
+                    raise RuntimeError(
+                        f'连续点击「进入游戏」{enter_game_clicks} 次后仍停留在登录页（app_restarted={app_restarted}），已安全退出等待重试'
+                    )
+            if enter_game_clicks < max_enter_game_clicks and (
+                enter_game_clicks == 0 or (now_mono - last_enter_game_click) >= enter_game_interval_s
+            ):
+                dev.click_record_clear()
+                if login._login_enter_game_click(login.O_LOGIN_ENTER_GAME, interval=2.5) or login._login_enter_game_click(login.O_LOGIN_ENTER_GAME_OLD, interval=2.5):
+                    enter_game_clicks += 1
+                    last_enter_game_click = time.monotonic()
+                    skip_login_animation = False
+                    if enter_game_clicks == 1 and getattr(args, 'events', None):
+                        # Capture one diagnostic frame ~1.5s after first Enter-Game click to reveal transient toasts/popups.
+                        time.sleep(1.5)
+                        try:
+                            import cv2
+                            dev.screenshot()
+                            img_dbg = getattr(dev, 'image', None)
+                            if img_dbg is not None and getattr(img_dbg, 'ndim', 0) == 3:
+                                dbg_path = Path(args.events).parent / ('login_after_enter_relaunch.png' if app_restarted else 'login_after_enter_1.png')
+                                cv2.imwrite(str(dbg_path), cv2.cvtColor(img_dbg, cv2.COLOR_RGB2BGR))
+                        except Exception:
+                            pass
+                    else:
+                        time.sleep(1.5)
+                    continue
+        except RuntimeError:
+            raise
         except Exception:
             dev.click_record_clear()
             if hasattr(dev, '_verified_click'):

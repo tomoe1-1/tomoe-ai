@@ -296,6 +296,17 @@ def analyze_version_activity_frame(
                 info["cancel_box"] = it["box"]
                 break
 
+    # 1b. 排除非版本活动页面（英杰试炼：梦墟秘境/梦虚秘境/兵藏秘境/传承试炼/鬼兵演武，或旧队伍冲突弹窗），
+    #     避免其底栏「奖励预览 / 队伍预设 / 式神录 / 挑战」与顶部「阵容助手」误判为 page_version_activity_event（回归：7fe50874）。
+    all_joined = " ".join(it["text"] for it in items)
+    if (
+        any(k in center_joined for k in ("已经在队伍中", "返回旧队伍", "退出当前队伍"))
+        or ("返回队伍" in center_joined and "退出" in center_joined)
+        or any(k in all_joined for k in ("梦墟秘境", "梦虚秘境", "兵藏秘境", "传承试炼", "鬼兵演武", "关卡进度", "历练技能"))
+        or ("历练" in all_joined and "局内" in all_joined and "祝福" in all_joined)
+    ):
+        return info
+
     # 2. 活动总览（page_act_list）
     has_overview_title = any(
         _in_rect(it, (110, 5, 220, 62)) and ("活动总览" in it["text"] or "活动列表" in it["text"])

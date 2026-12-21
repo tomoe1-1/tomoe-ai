@@ -1788,6 +1788,664 @@ class FastSettleAndOverlayGuardTests(unittest.TestCase):
                 ("click:I_UI_BACK_YELLOW", 0.96, "oas_modal_action"),
             )
 
+    def test_network_connecting_overlay_waits_recovers_and_times_out_cleanly(self):
+        # Regression for 2026-12-16 3c19b7fe:
+        # During Wednesday maintenance or transient network reconnect, Onmyoji shows the center sakura
+        # 「正在连接......」 scroll while page_main stays dimmed underneath. Previously predict_with_backoff
+        # blindly spammed click:I_WQ_SEAL 10 times until CIRCUIT_BREAKER killed the run.
+        from types import SimpleNamespace
+        from pathlib import Path
+        import numpy as np
+        import cv2
+
+        def _synth_connecting_img():
+            img = np.full((720, 1280, 3), 40, dtype=np.uint8)
+            # Center beige scroll [326..394, 560..795] (RGB)
+            img[326:394, 560:795] = (232, 224, 210)
+            # Left pink sakura blossom [315..410, 488..598] (RGB)
+            img[315:410, 488:598] = (242, 162, 198)
+            return img
+
+        def _synth_clean_img():
+            return np.full((720, 1280, 3), 60, dtype=np.uint8)
+
+        emitted = []
+        base = SimpleNamespace(
+            predict_with_backoff=lambda s, t: ("click:I_WQ_SEAL", 0.96, "base"),
+            predict_one=lambda s: ("click:I_WQ_SEAL", 0.96),
+        )
+        pol = HybridTeacherPolicy(
+            "WantedQuests",
+            base_model=base,
+            llm_callable=lambda *a, **kw: None,
+            enable_archive=False,
+            enable_cfc=False,
+            enable_reference_fallback=False,
+            sink=emitted.append,
+        )
+        pol._net_connect_sleep_s = 0.0
+        pol._net_connect_max_waits = 3
+        ocr_calls = []
+        pol._net_connect_ocr = SimpleNamespace(ocr=lambda img: (ocr_calls.append(1) or "正在连接..."))
+        runner = SimpleNamespace(device=SimpleNamespace(image=_synth_clean_img()), appear=lambda r: False)
+        live = SimpleNamespace(
+            runner=runner,
+            stats={},
+            _queue_progress_stop=lambda p: None,
+            _backrow_progress_stop=lambda p: None,
+            _dt_wait_main=0,
+        )
+        pol.bind_live_runner(live)
+
+        # 1) Clean frame: visual gate rejects immediately with 0 OCR calls
+        self.assertFalse(pol._network_connecting_overlay_visible())
+        self.assertEqual(len(ocr_calls), 0)
+
+        # 2) Real captured connecting frames (if present on disk) vs real clean frames
+        real_conn = Path(r"F:\tomoe-ai\data\e2e_trajectories\WantedQuests\20261216-074433-cbe4be83\frames\step_0000.jpg")
+        real_clean = Path(r"F:\tomoe-ai\data\e2e_trajectories\WantedQuests\20261216-063557-11bba97e\frames\step_0069.jpg")
+        if real_conn.exists() and real_clean.exists():
+            runner.device.image = cv2.cvtColor(cv2.imread(str(real_conn)), cv2.COLOR_BGR2RGB)
+            self.assertTrue(pol._network_connecting_overlay_visible())
+            runner.device.image = cv2.cvtColor(cv2.imread(str(real_clean)), cv2.COLOR_BGR2RGB)
+            self.assertFalse(pol._network_connecting_overlay_visible())
+
+        # 3) Transient connecting overlay: waits without clicking, then resets counter when cleared
+        st_main = SimpleNamespace(page="page_main", last_changed=False)
+        runner.device.image = _synth_connecting_img()
+        pol._handle_wanted_invite_if_open = lambda: False
+        self.assertEqual(pol.predict_with_backoff(st_main), (None, 1.0, "cooldown_exhausted"))
+        self.assertEqual(pol._net_connect_waits, 1)
+        self.assertFalse(pol._net_connect_timed_out)
+        self.assertEqual(emitted[-1]["type"], "network_connecting_wait")
+
+        # Overlay disappears -> counter resets and normal task flow resumes
+        runner.device.image = _synth_clean_img()
+        pol._handle_task_oas_lifecycle = lambda s, p: ("click:I_WQ_SEAL", 0.96, "oas_modal_action")
+        self.assertEqual(pol.predict_with_backoff(st_main), ("click:I_WQ_SEAL", 0.96, "oas_modal_action"))
+        self.assertEqual(pol._net_connect_waits, 0)
+
+        # 4) Persistent connecting overlay (maintenance) -> times out cleanly with task_completed=False
+        runner.device.image = _synth_connecting_img()
+        for expected_wait in (1, 2, 3):
+            self.assertEqual(pol.predict_with_backoff(st_main), (None, 1.0, "cooldown_exhausted"))
+            self.assertEqual(pol._net_connect_waits, expected_wait)
+        self.assertTrue(pol._net_connect_timed_out)
+        self.assertEqual(emitted[-1]["type"], "network_connecting_timeout")
+        stop_reason = live._queue_progress_stop("page_main")
+        self.assertEqual(stop_reason, "network_connecting_timeout")
+        self.assertIs(live.stats["task_completed"], False)
+        self.assertEqual(live.stats["network_connecting_timeout"], 3)
+
+        # 5) AreaBoss also honors _consume_network_connecting_timeout_stop
+        pol_ab = HybridTeacherPolicy(
+            "AreaBoss",
+            base_model=base,
+            llm_callable=lambda *a, **kw: None,
+            enable_archive=False,
+            enable_cfc=False,
+            enable_reference_fallback=False,
+        )
+        live_ab = SimpleNamespace(
+            runner=SimpleNamespace(device=SimpleNamespace(image=_synth_connecting_img()), appear=lambda r: False),
+            stats={},
+            _queue_progress_stop=lambda p: None,
+        )
+        pol_ab.bind_live_runner(live_ab)
+        pol_ab._net_connect_timed_out = True
+        pol_ab._net_connect_waits = 16
+        self.assertEqual(live_ab._queue_progress_stop("page_main"), "network_connecting_timeout")
+        self.assertIs(live_ab.stats["task_completed"], False)
+
+    def test_worker_auto_reconnects_server_disconnect_and_aborts_during_maintenance(self):
+        # Regression for 2026-12-16 32380b41..22267116:
+        # When game sits on 「已断开游戏服务器，需要重新连接 -> 确定」, BaseTask.screenshot() raises
+        # TaskRecoveryFailed via reject_server_disconnect(). _auto_enter_courtyard_if_login must click
+        # 确定, wait through 正在连接......, and recover to courtyard — or cleanly fail after 2 retries
+        # if server maintenance is still ongoing.
+        import os
+        import threading
+        from types import SimpleNamespace
+        from unittest.mock import patch
+        import numpy as np
+        import tools.model_run_worker as worker_mod
+        from module.exception import TaskRecoveryFailed
+
+        def _make_disconnect_img():
+            from tasks.Component.server_disconnect import REGIONS, _template
+            img = np.full((720, 1280, 3), 50, dtype=np.uint8)
+            for name, (x, y, w, h) in REGIONS.items():
+                img[y:y + h, x:x + w] = _template(name)
+            return img
+
+        def _make_connecting_img():
+            img = np.full((720, 1280, 3), 40, dtype=np.uint8)
+            img[326:394, 560:795] = (232, 224, 210)
+            img[315:410, 488:598] = (242, 162, 198)
+            return img
+
+        def _make_clean_img():
+            return np.full((720, 1280, 3), 80, dtype=np.uint8)
+
+        disc_img = _make_disconnect_img()
+        conn_img = _make_connecting_img()
+        clean_img = _make_clean_img()
+        self.assertTrue(worker_mod._is_server_disconnect_modal(disc_img))
+        self.assertFalse(worker_mod._is_server_disconnect_modal(clean_img))
+        self.assertTrue(worker_mod._is_connecting_banner(conn_img))
+        self.assertFalse(worker_mod._is_connecting_banner(clean_img))
+
+        def _run_case(frames_after_click, *, adb_cmds=None, recover_after_relaunch=False):
+            state = {"idx": 0, "clicks": [], "events": [], "adb_cmds": adb_cmds if adb_cmds is not None else [], "relaunched": False}
+
+            def _fake_adb_shell(cmd):
+                state["adb_cmds"].append(list(cmd))
+                if cmd and cmd[0] == "am" and len(cmd) > 1 and cmd[1] == "start":
+                    state["relaunched"] = True
+                return "Status: ok"
+
+            dev = SimpleNamespace(
+                image=disc_img,
+                package="com.netease.onmyoji.wyzymnqsd_cps",
+                adb_shell=_fake_adb_shell,
+                stuck_record_clear=lambda: None,
+                click_record_clear=lambda: None,
+                click=lambda **kw: state["clicks"].append(kw),
+            )
+
+            def _next_frame_screenshot():
+                if not state["clicks"]:
+                    dev.image = disc_img
+                    raise TaskRecoveryFailed("Server disconnected")
+                if recover_after_relaunch and state["relaunched"]:
+                    dev.image = clean_img
+                    return dev.image
+                seq = frames_after_click
+                frame_kind = seq[min(state["idx"], len(seq) - 1)]
+                state["idx"] += 1
+                if frame_kind == "disconnect":
+                    dev.image = disc_img
+                    raise TaskRecoveryFailed("Server disconnected")
+                elif frame_kind == "fade_disconnect":
+                    dev.image = clean_img
+                    raise TaskRecoveryFailed("Server disconnect question visible; modal identity incomplete")
+                elif frame_kind == "connecting":
+                    dev.image = conn_img
+                elif frame_kind == "login_stuck":
+                    dev.image = np.full((720, 1280, 3), 25, dtype=np.uint8)
+                else:
+                    dev.image = clean_img
+                return dev.image
+
+            task_obj = SimpleNamespace(
+                device=dev,
+                config=SimpleNamespace(restart=SimpleNamespace()),
+                screenshot=_next_frame_screenshot,
+                get_current_page=lambda: SimpleNamespace(key="page_main" if dev.image is clean_img else "page_login"),
+                appear=lambda *a, **kw: False,
+            )
+            inst = SimpleNamespace(runner=task_obj)
+            args = SimpleNamespace(preflight_only=False)
+            stop_ev = threading.Event()
+
+            class _FakeLoginService:
+                I_MAIN_GOTO_SHIKIGAMI_RECORDS = object()
+                I_CREATE_ACCOUNT = object()
+                I_LOGIN_8 = object()
+                I_LOGIN_SPECIFIC_SERVE = object()
+                O_LOGIN_ENTER_GAME = object()
+                O_LOGIN_ENTER_GAME_OLD = object()
+                O_LOGIN_ANIMATION_SKIP = object()
+                C_LOGIN_ANIMATION_CENTER = object()
+                I_RETURN_CHESS_CANCEL = object()
+                I_CANCEL_BATTLE = object()
+                I_HARVEST_ZIDU = object()
+                I_UI_CONFIRM_SAMLL = object()
+                I_LOGIN_LOAD_DOWN = object()
+                I_WATCH_VIDEO_CANCEL = object()
+                I_LOGIN_RED_CLOSE = object()
+                I_LOGIN_YELLOW_CLOSE = object()
+                I_LOGIN_LOGIN_GOTO_BIND_PHONE = object()
+                I_LOGIN_LOGIN_ONMYOJI_GENIE = object()
+                I_CHARACTARS = object()
+                I_EARLY_SERVER = object()
+                character = ""
+                def __init__(self, cfg, d):
+                    self.device = d
+                def screenshot(self):
+                    return _next_frame_screenshot()
+                def appear(self, rule, **kw):
+                    return rule is self.I_MAIN_GOTO_SHIKIGAMI_RECORDS and dev.image is clean_img
+                def appear_then_click(self, *a, **kw):
+                    return False
+                def _login_default_character(self):
+                    return False
+                def ocr_appear(self, rule, **kw):
+                    return rule is self.O_LOGIN_ENTER_GAME_OLD and dev.image is not clean_img and dev.image is not disc_img and dev.image is not conn_img
+                def ocr_appear_click(self, *a, **kw):
+                    return False
+                def click(self, *a, **kw):
+                    return False
+                def _login_enter_game_click(self, target, **kw):
+                    if target is self.O_LOGIN_ENTER_GAME_OLD and self.ocr_appear(target):
+                        state["clicks"].append({"control_name": "LOGIN_ENTER_GAME_OLD"})
+                        return True
+                    return False
+
+            env_patch = {
+                "TOMOE_AUTO_LOGIN_TIMEOUT_S": "10",
+                "TOMOE_SERVER_DISCONNECT_MAX_RETRIES": "2",
+                "TOMOE_SERVER_DISCONNECT_COOLDOWN_S": "0.01",
+                "TOMOE_SERVER_DISCONNECT_WAIT_S": "0.0",
+                "TOMOE_LOGIN_ENTER_GAME_MAX_RETRIES": "3",
+                "TOMOE_LOGIN_ENTER_GAME_INTERVAL_S": "0.0",
+            }
+            with patch.dict(os.environ, env_patch, clear=False), \
+                 patch("tasks.Component.Login.service.LoginService", _FakeLoginService), \
+                 patch("tasks.GameUi.courtyard.courtyard_visible", lambda obj: getattr(obj.device, "image", None) is clean_img), \
+                 patch("tasks.GameUi.courtyard.expand_courtyard_scroll", lambda obj: False), \
+                 patch("time.sleep", lambda s: None):
+                class _InstantTimer:
+                    def __init__(self, *a, **kw): pass
+                    def start(self): return self
+                    def reset(self): return self
+                    def reached(self): return True
+                with patch("module.base.timer.Timer", _InstantTimer):
+                    worker_mod._auto_enter_courtyard_if_login(inst, args, stop_ev, state["events"].append, game_launched=False)
+            return state
+
+        # Case 1: Click 确定 -> mid-fade incomplete modal (2c8817d6) -> Connecting banner -> Recovered courtyard!
+        res_ok = _run_case(["fade_disconnect", "connecting", "clean", "clean", "clean"])
+        self.assertEqual(len(res_ok["clicks"]), 1)
+        self.assertEqual(res_ok["clicks"][0]["control_name"], "SERVER_DISCONNECT_RECONNECT")
+        self.assertEqual((res_ok["clicks"][0]["x"], res_ok["clicks"][0]["y"]), (643, 405))
+        ev_types = [e["type"] for e in res_ok["events"]]
+        self.assertIn("server_disconnect_reconnect_click", ev_types)
+        self.assertIn("game_login_ready", ev_types)
+
+        # Case 2: Persistent disconnect (Wednesday maintenance) -> retries 2x then cleanly raises RuntimeError!
+        with self.assertRaises(RuntimeError) as ctx:
+            _run_case(["disconnect", "disconnect", "disconnect", "disconnect"])
+        self.assertIn("服务器持续断开连接", str(ctx.exception))
+
+        # Case 3: Stale process stuck on 「进入游戏」 (b4f5ae68) -> 1-shot am force-stop + am start -> recovers cleanly!
+        res_rel = _run_case(["login_stuck"] * 12, recover_after_relaunch=True)
+        self.assertIn("game_login_stale_relaunch", [e["type"] for e in res_rel["events"]])
+        self.assertIn("game_login_ready", [e["type"] for e in res_rel["events"]])
+        self.assertEqual(len([c for c in res_rel["adb_cmds"] if c[:2] == ["am", "force-stop"]]), 1)
+
+        # Case 4: Real maintenance (still stuck even after 1-shot relaunch) -> aborts cleanly, NEVER restarts twice!
+        adb_cmds_m = []
+        with self.assertRaises(RuntimeError) as ctx4:
+            _run_case(["login_stuck"] * 20, adb_cmds=adb_cmds_m, recover_after_relaunch=False)
+        self.assertIn("连续点击「进入游戏」3 次", str(ctx4.exception))
+        self.assertIn("app_restarted=True", str(ctx4.exception))
+        self.assertEqual(len([c for c in adb_cmds_m if c[:2] == ["am", "force-stop"]]), 1)
+
+    def test_courtyard_char_menu_dismiss_and_no_post_reward_during_courtyard_return(self):
+        # Regression for 2026-12-16 9d0e3cad (DraftDuel) -> 62ee854d (WantedQuests):
+        # 1) During courtyard return (self._cr.pending=True), a transition None frame after I_TOWN_GOTO_MAIN
+        #    must NOT fire post_settlement_overlay C_RANDOM_RIGHT (which tapped the Onmyoji and zoomed the camera).
+        # 2) If courtyard arrives zoomed-in with 「切换皮肤/观察/替换/姿度配饰」 open, predict_with_backoff must
+        #    tap safe sky C_MAIN_DISMISS_CHAR_MENU so 「封」/「探索」 come back on screen.
+        from types import SimpleNamespace
+        from pathlib import Path
+        import cv2
+        import numpy as np
+
+        base = SimpleNamespace(
+            predict_with_backoff=lambda s, t: (None, 0.0, "abstain"),
+            predict_one=lambda s: (None, 0.0),
+        )
+        # Part 1: _cr.pending blocks blind post_settlement_overlay click on transition None frame
+        pol_dd = HybridTeacherPolicy(
+            "DraftDuel",
+            base_model=base,
+            llm_callable=lambda *a, **kw: None,
+            enable_archive=False,
+            enable_cfc=False,
+            enable_reference_fallback=False,
+        )
+        pol_dd._generic_battle_saw_settlement = True
+        pol_dd._cr.pending = True
+        runner_dd = SimpleNamespace(device=SimpleNamespace(image=np.zeros((720, 1280, 3), dtype=np.uint8)), appear=lambda r: False)
+        pol_dd.bind_live_runner(SimpleNamespace(runner=runner_dd, stats={}, _resolve_rule=lambda name: None))
+        pol_dd._rule_appears = lambda *names: False
+        self.assertIsNone(pol_dd._handle_battle_phase(None))
+
+        # Part 2: Zoomed-in courtyard character radial menu detected & dismissed cleanly
+        pol_wq = HybridTeacherPolicy(
+            "WantedQuests",
+            base_model=base,
+            llm_callable=lambda *a, **kw: None,
+            enable_archive=False,
+            enable_cfc=False,
+            enable_reference_fallback=False,
+        )
+        runner_wq = SimpleNamespace(device=SimpleNamespace(image=np.zeros((720, 1280, 3), dtype=np.uint8)), appear=lambda r: False)
+        pol_wq.bind_live_runner(SimpleNamespace(runner=runner_wq, stats={}))
+        pol_wq._handle_wanted_invite_if_open = lambda: False
+        pol_wq._network_connecting_overlay_visible = lambda: False
+        pol_wq._any_battle_or_settlement_visible = lambda: False
+        pol_wq._handle_battle_phase = lambda p: None
+
+        # Normal courtyard (I_MAIN_GOTO_EXPLORATION visible) -> 0 OCR calls
+        ocr_calls = []
+        pol_wq._main_char_menu_ocr = SimpleNamespace(
+            detect_and_ocr=lambda img: (ocr_calls.append(1) or [SimpleNamespace(ocr_text="切换"), SimpleNamespace(ocr_text="皮肤")])
+        )
+        pol_wq._rule_appears = lambda *names: "I_MAIN_GOTO_EXPLORATION" in names
+        self.assertFalse(pol_wq._courtyard_character_menu_visible())
+        self.assertEqual(len(ocr_calls), 0)
+
+        # Zoomed-in courtyard (I_MAIN_GOTO_EXPLORATION hidden, radial menu visible) -> clicks C_MAIN_DISMISS_CHAR_MENU
+        pol_wq._rule_appears = lambda *names: False
+        self.assertTrue(pol_wq._courtyard_character_menu_visible())
+        act = pol_wq.predict_with_backoff(SimpleNamespace(page="page_main", last_changed=False))
+        self.assertEqual(act, ("click:C_MAIN_DISMISS_CHAR_MENU", 0.96, "stray_courtyard_char_menu_dismiss"))
+        self.assertTrue(hasattr(runner_wq, "C_MAIN_DISMISS_CHAR_MENU"))
+
+        # Real captured 62ee854d frame check (if present on disk)
+        real_f = Path(r"F:\tomoe-ai\data\model-runs\62ee854d\cleanup\frame_01.png")
+        if real_f.exists():
+            pol_wq._main_char_menu_ocr = None
+            runner_wq.device.image = cv2.cvtColor(cv2.imread(str(real_f)), cv2.COLOR_BGR2RGB)
+            self.assertTrue(pol_wq._courtyard_character_menu_visible())
+
+    def test_demon_encounter_deterministic_fast_boss_join_and_expired_reselect(self):
+        # Regression for 2026-12-16 17345472:
+        # DemonEncounter previously fell back to slow 65s external LLM on every map/sheet click,
+        # letting the 53s boss gather countdown expire before clicking I_BOSS_FIRE, then looping 7x
+        # on the dead 00:00 sheet until no_actionable_target_left.
+        from types import SimpleNamespace
+
+        llm_calls = []
+        base = SimpleNamespace(
+            predict_with_backoff=lambda s, t: (None, 0.0, "abstain"),
+            predict_one=lambda s: (None, 0.0),
+        )
+        pol = HybridTeacherPolicy(
+            "DemonEncounter",
+            base_model=base,
+            llm_callable=lambda *a, **kw: (llm_calls.append(1) or None),
+            enable_archive=False,
+            enable_cfc=False,
+            enable_reference_fallback=False,
+        )
+        pol._is_demon_encounter_open_window = lambda now=None: True
+        pol._any_battle_or_settlement_visible = lambda: False
+
+        people = [62, 238, 300]
+        runner = SimpleNamespace(
+            device=SimpleNamespace(image=None),
+            config=None,
+            C_DM_BOSS_CLICK=object(),
+            O_DE_BOSS_PEOPLE=SimpleNamespace(ocr=lambda img: tuple(people)),
+        )
+        live = SimpleNamespace(runner=runner, stats={}, _demon_in_gather_courtyard=lambda: False)
+        pol.bind_live_runner(live)
+
+        visible = set()
+        pol._rule_appears = lambda *names: any(n in visible for n in names)
+
+        # 1) Courtyard -> Town -> DemonEncounter -> Search Boss -> Center Click -> Instant Fire (0 LLM!)
+        visible = {"I_MAIN_GOTO_TOWN"}
+        self.assertEqual(pol._handle_task_oas_lifecycle(SimpleNamespace(page="page_main", last_changed=True), "page_main"),
+                         ("click:I_MAIN_GOTO_TOWN", 0.96, "oas_modal_action"))
+        visible = {"I_TOWN_GOTO_DEMON_ENCOUNTER"}
+        self.assertEqual(pol._handle_task_oas_lifecycle(SimpleNamespace(page="page_town", last_changed=True), "page_town"),
+                         ("click:I_TOWN_GOTO_DEMON_ENCOUNTER", 0.96, "oas_modal_action"))
+        visible = {"I_DE_BOSS", "I_DE_BOSS_BEST"}
+        self.assertEqual(pol._handle_task_oas_lifecycle(SimpleNamespace(page="page_demon_encounter", last_changed=True), "page_demon_encounter"),
+                         ("click:I_DE_BOSS", 0.96, "oas_modal_action"))
+        self.assertEqual(pol._handle_task_oas_lifecycle(SimpleNamespace(page="page_demon_encounter", last_changed=True), "page_demon_encounter"),
+                         ("click:C_DM_BOSS_CLICK", 0.96, "oas_modal_action"))
+
+        # Boss sheet opens -> immediate click:I_BOSS_FIRE (0 LLM)
+        visible = {"I_BOSS_FIRE", "I_DE_SHEET_CLOSE", "I_DE_BOSS"}
+        self.assertEqual(pol._handle_task_oas_lifecycle(SimpleNamespace(page="page_demon_encounter", last_changed=True), "page_demon_encounter"),
+                         ("click:I_BOSS_FIRE", 0.96, "oas_modal_action"))
+
+        # 2) If room expired (2 consecutive unchanged I_BOSS_FIRE clicks) -> close sheet & re-search fresh boss!
+        self.assertEqual(pol._handle_task_oas_lifecycle(SimpleNamespace(page="page_demon_encounter", last_changed=False), "page_demon_encounter"),
+                         ("click:I_BOSS_FIRE", 0.96, "oas_modal_action"))
+        self.assertEqual(pol._handle_task_oas_lifecycle(SimpleNamespace(page="page_demon_encounter", last_changed=False), "page_demon_encounter"),
+                         ("click:I_DE_SHEET_CLOSE", 0.96, "oas_modal_action"))
+        self.assertEqual(pol._de_boss_reselects, 1)
+        self.assertFalse(pol._de_boss_searched)
+
+        # Map re-search picks a fresh boss immediately
+        visible = {"I_DE_BOSS"}
+        self.assertEqual(pol._handle_task_oas_lifecycle(SimpleNamespace(page="page_demon_encounter", last_changed=True), "page_demon_encounter"),
+                         ("click:I_DE_BOSS", 0.96, "oas_modal_action"))
+
+        # 3) Confirm dialog -> click I_BOSS_CONFIRM -> gather courtyard waits cleanly
+        visible = {"I_BOSS_CONFIRM"}
+        self.assertEqual(pol._handle_task_oas_lifecycle(SimpleNamespace(page="page_demon_encounter", last_changed=True), "page_demon_encounter"),
+                         ("click:I_BOSS_CONFIRM", 0.96, "oas_modal_action"))
+        visible = {"I_BOSS_GATHER"}
+        self.assertEqual(pol._handle_task_oas_lifecycle(SimpleNamespace(page=None, last_changed=True), None),
+                         (None, 1.0, "cooldown_exhausted"))
+        self.assertEqual(len(llm_calls), 0)
+
+    def test_network_connecting_rejects_bright_exp_pink_sea_and_stray_exp_chapter_escapes(self):
+        # Regression for 2026-12-16 89ad4416 (WantedQuests) & f8d1a40b (RyouToppa):
+        # 1) Bright Exploration Ch.28 pink sea + pale clouds matched beige/pink ratios and OCR returned ""
+        #    ("No text detected in ROI"), which previously fell through to pure-color fallback -> 16x false timeout.
+        # 2) Subsequent non-Exploration task (RyouToppa) starting on residual Exploration Ch.28 / exit dialog
+        #    must NOT click I_E_EXIT_CANCEL, and must deterministically escape via I_UI_BACK_YELLOW -> I_E_EXIT_CONFIRM.
+        from types import SimpleNamespace
+        from pathlib import Path
+        import numpy as np
+        import cv2
+
+        base = SimpleNamespace(
+            predict_with_backoff=lambda s, t: ("click:I_RT_FIRE", 0.9, "base"),
+            predict_one=lambda s: ("click:I_RT_FIRE", 0.9),
+        )
+        pol = HybridTeacherPolicy(
+            "RyouToppa",
+            base_model=base,
+            llm_callable=lambda *a, **kw: None,
+            enable_archive=False,
+            enable_cfc=False,
+            enable_reference_fallback=False,
+        )
+        ocr_calls = []
+        pol._net_connect_ocr = SimpleNamespace(ocr=lambda img: (ocr_calls.append(1) or ""))
+
+        # Bright pink sea + pale cloud synthetic frame (no dimmed backdrop)
+        bright_pink = np.full((720, 1280, 3), (235, 195, 205), dtype=np.uint8)
+        bright_pink[326:394, 560:795] = (232, 224, 210)
+        bright_pink[315:410, 488:598] = (242, 162, 198)
+
+        visible = set()
+        rule_names = (
+            "I_E_CHECK_EXIT", "I_E_EXIT_CONFIRM", "I_E_EXIT_CANCEL",
+            "I_E_SETTINGS_BUTTON", "I_E_AUTO_ROTATE_ON", "I_E_AUTO_ROTATE_OFF",
+            "I_UI_BACK_YELLOW", "I_CHECK_EXPLORATION", "I_EXPLORATION_TITLE", "I_EXPLORATION_GOTO_REALM_RAID",
+        )
+        rules = {k: SimpleNamespace(name=k, match=lambda *a: True) for k in rule_names}
+        runner = SimpleNamespace(
+            device=SimpleNamespace(image=bright_pink, click_record_clear=lambda: None, stuck_record_clear=lambda: None),
+            appear=lambda r: getattr(r, "name", None) in visible,
+            **rules,
+        )
+        live = SimpleNamespace(
+            runner=runner,
+            stats={},
+            _resolve_rule=lambda nm: getattr(runner, nm, None),
+            _battle_exit_confirm_visible=lambda: False,
+            _queue_progress_stop=lambda pg: None,
+        )
+        pol.bind_live_runner(live)
+
+        # 1a) Bright pink sea rejected at dimmed-backdrop pre-gate with 0 OCR calls
+        self.assertFalse(pol._network_connecting_overlay_visible())
+        self.assertEqual(len(ocr_calls), 0)
+
+        # 1b) Real captured false-positive frame (if present) rejected with 0 OCR calls
+        real_fp = Path(r"F:\tomoe-ai\data\model-runs\89ad4416\cleanup\frame_01.png")
+        if real_fp.exists():
+            runner.device.image = cv2.cvtColor(cv2.imread(str(real_fp)), cv2.COLOR_BGR2RGB)
+            self.assertFalse(pol._network_connecting_overlay_visible())
+            self.assertEqual(len(ocr_calls), 0)
+
+        # 1c) Dark backdrop with beige+pink shapes where OCR succeeds with "" -> MUST return False (no color fallback!)
+        dark_empty = np.full((720, 1280, 3), 40, dtype=np.uint8)
+        dark_empty[326:394, 560:795] = (232, 224, 210)
+        dark_empty[315:410, 488:598] = (242, 162, 198)
+        runner.device.image = dark_empty
+        self.assertFalse(pol._network_connecting_overlay_visible())
+        self.assertEqual(len(ocr_calls), 1)
+
+        # 2a) Non-Exploration task MUST NOT trigger battle_exit_confirm_visible on I_E_EXIT_CANCEL
+        visible.clear()
+        visible.update({"I_E_CHECK_EXIT", "I_E_EXIT_CONFIRM", "I_E_EXIT_CANCEL"})
+        self.assertFalse(live._battle_exit_confirm_visible())
+
+        # 2b) Non-Exploration task starting inside stray page_exp_main (labeled page_exploration) clicks I_UI_BACK_YELLOW
+        runner.device.image = bright_pink
+        visible.clear()
+        visible.update({"I_E_SETTINGS_BUTTON", "I_E_AUTO_ROTATE_ON", "I_UI_BACK_YELLOW"})
+        self.assertEqual(
+            pol.predict_with_backoff(SimpleNamespace(page="page_exploration", last_changed=True)),
+            ("click:I_UI_BACK_YELLOW", 0.96, "stray_exp_chapter_back"),
+        )
+
+        # 2c) Exit dialog pops -> deterministically confirms I_E_EXIT_CONFIRM
+        visible.clear()
+        visible.update({"I_E_CHECK_EXIT", "I_E_EXIT_CONFIRM", "I_E_EXIT_CANCEL"})
+        self.assertEqual(
+            pol.predict_with_backoff(SimpleNamespace(page=None, last_changed=True)),
+            ("click:I_E_EXIT_CONFIRM", 0.96, "stray_exp_chapter_exit_confirm"),
+        )
+
+    def test_already_in_team_modal_dismissed_and_hero_test_blocked_status(self):
+        """回归 dfc3796e / 7fe50874：
+        1) 「检测到您已经在队伍中了，请选择返回旧队伍还是退出当前队伍。」弹窗必须点右侧黄色「退出」解除旧队伍，严禁点「返回队伍」或「退出游戏」；
+        2) HeroTest 点击挑战后遇到此弹窗时，点击「退出」并重置 _ht_fire_clicked/_ht_fire_inert_retries，绝不误停 hero_test_fire_blocked；
+        3) 返庭院期间遇到此弹窗也会优先点「退出」解除遮挡；
+        4) 若仍触发 courtyard_return_incomplete 或 hero_test_fire_blocked，必须标为 task_completed=False / blocked，严禁判完成。
+        """
+        import time as _t
+        from pathlib import Path
+        from types import SimpleNamespace
+        import cv2
+        import numpy as np
+        import server.completion as completion_mod
+        from server.teacher_student import HybridTeacherPolicy
+
+        base = SimpleNamespace(
+            predict_with_backoff=lambda *a, **kw: (None, 0.0, "abstain"),
+            predict_one=lambda *a, **kw: (None, 0.0),
+        )
+        pol = HybridTeacherPolicy(
+            "HeroTest",
+            base_model=base,
+            llm_callable=lambda *a, **kw: None,
+            enable_archive=False,
+            enable_cfc=False,
+            enable_reference_fallback=False,
+        )
+        dummy_img = np.full((720, 1280, 3), 60, dtype=np.uint8)
+        runner = SimpleNamespace(
+            device=SimpleNamespace(image=dummy_img, click_record_clear=lambda: None, stuck_record_clear=lambda: None),
+            appear=lambda r: False,
+        )
+        live = SimpleNamespace(
+            runner=runner,
+            stats={},
+            _resolve_rule=lambda nm: getattr(runner, nm, None),
+            _queue_progress_stop=lambda pg: None,
+        )
+        pol.bind_live_runner(live)
+
+        def _fake_ocr_item(txt, x0, y0, w, h):
+            box = np.array([[x0, y0], [x0 + w, y0], [x0 + w, y0 + h], [x0, y0 + h]], dtype=np.float32)
+            return SimpleNamespace(ocr_text=txt, box=box)
+
+        # Mock OCR inside ROI (340, 220, 600, 290) — relative coordinates match dfc3796e/cleanup/frame_01.png
+        ocr_items = [
+            _fake_ocr_item("检测到您已经在队伍中了，请选择返", 86, 67, 430, 25),
+            _fake_ocr_item("回旧队伍还是退出当前队伍。", 88, 97, 332, 24),
+            _fake_ocr_item("返回队伍", 119, 201, 131, 31),
+            _fake_ocr_item("退出", 377, 197, 69, 40),
+        ]
+        pol._already_in_team_modal_ocr = SimpleNamespace(detect_and_ocr=lambda img, **kw: list(ocr_items))
+
+        # 1) HeroTest on page_hero_mode with _ht_fire_clicked=True -> clicks right yellow 「退出」 and resets fire counters
+        pol._ht_fire_clicked = True
+        pol._ht_fire_inert_retries = 2
+        pol._ht_fire_wait_polls = 1
+        act = pol.predict_with_backoff(SimpleNamespace(page="page_hero_mode", last_changed=False))
+        self.assertEqual(act, ("click:C_ALREADY_IN_TEAM_EXIT", 0.96, "already_in_team_exit"))
+        self.assertFalse(pol._ht_fire_clicked)
+        self.assertEqual(pol._ht_fire_inert_retries, 0)
+        self.assertEqual(pol._ht_fire_wait_polls, 0)
+        rule_exit = getattr(runner, "C_ALREADY_IN_TEAM_EXIT", None)
+        self.assertIsNotNone(rule_exit)
+        rx, ry, rw, rh = rule_exit.roi_front
+        cx, cy = rx + rw // 2, ry + rh // 2
+        self.assertGreaterEqual(cx, 700)  # right yellow 退出, NOT left red 返回队伍 (~524)
+        self.assertLessEqual(cx, 800)
+        self.assertGreaterEqual(cy, 410)
+        self.assertLessEqual(cy, 465)
+
+        # 2) Courtyard return pending -> also dismisses modal via already_in_team_exit
+        pol._latch_generic_courtyard_return("page_hero_mode", "hero_test_time_limit", hook_name="_queue_progress_stop")
+        act_cr = pol._drive_generic_courtyard_return("page_hero_mode", last_changed=False)
+        self.assertEqual(act_cr, ("click:C_ALREADY_IN_TEAM_EXIT", 0.96, "return_to_courtyard"))
+
+        # 3) Safety guardrail: exit-game modal MUST NEVER trigger already_in_team_exit
+        pol._cr.pending = False
+        pol._already_in_team_modal_ocr = SimpleNamespace(
+            detect_and_ocr=lambda img, **kw: [
+                _fake_ocr_item("确定要退出游戏吗", 110, 90, 260, 30),
+                _fake_ocr_item("退出", 377, 197, 69, 40),
+            ]
+        )
+        self.assertIsNone(pol._already_in_team_exit_action(runner, "page_hero_mode"))
+
+        # 4) Real screenshot regression (dfc3796e/cleanup/frame_01.png) with live RuleOcr if present
+        real_modal = Path(r"F:\tomoe-ai\data\model-runs\dfc3796e\cleanup\frame_01.png")
+        if real_modal.exists():
+            pol._already_in_team_modal_ocr = None
+            runner.device.image = cv2.imread(str(real_modal))
+            self.assertEqual(pol._already_in_team_exit_action(runner, "page_hero_mode"), "click:C_ALREADY_IN_TEAM_EXIT")
+            rx2, ry2, rw2, rh2 = runner.C_ALREADY_IN_TEAM_EXIT.roi_front
+            self.assertGreaterEqual(rx2 + rw2 // 2, 700)
+
+        # 5) courtyard_return_incomplete explicitly sets task_completed=False
+        pol._latch_generic_courtyard_return("page_hero_mode", "hero_test_fire_blocked", hook_name="_queue_progress_stop")
+        pol._cr.steps = pol._cr.max_steps
+        stop_r = pol._intercept_progress_stop("_queue_progress_stop", lambda p: None, "page_hero_mode")
+        self.assertEqual(stop_r, "hero_test_fire_blocked")
+        self.assertIs(live.stats.get("courtyard_return_incomplete"), True)
+        self.assertIs(live.stats.get("task_completed"), False)
+
+        # 6) completion.verify_record rejects hero_test_fire_blocked even if wrongly marked finished
+        now = _t.time()
+        bad_st = {"reason": "hero_test_fire_blocked", "task_completed": False, "courtyard_verified": False}
+        rec = {
+            "id": "ht-blocked-1",
+            "task": "HeroTest",
+            "config": "tomoe2",
+            "mode": "model",
+            "status": "finished",
+            "started": now - 40,
+            "finished": now - 1,
+            "worker_alive": False,
+            "stats": dict(bad_st),
+            "events": [
+                {"type": "start", "run_id": "ht-blocked-1", "task": "HeroTest", "config": "tomoe2", "ts": now - 39},
+                {"type": "done", "run_id": "ht-blocked-1", "task": "HeroTest", "config": "tomoe2", "terminal": True, "stats": dict(bad_st), "ts": now - 1},
+            ],
+        }
+        v = completion_mod.verify_record(rec, expected_id="ht-blocked-1", expected_task="HeroTest", expected_config="tomoe2", now=now)
+        self.assertEqual(v["state"], "needs_verification")
+        self.assertFalse(v["can_advance"])
+
 
 if __name__ == "__main__":
     unittest.main()

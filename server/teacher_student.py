@@ -493,6 +493,17 @@ class HybridTeacherPolicy:
         self._st_donated_count: int = 0
         self._st_entering_records_at: float = 0.0
         self._st_records_load_waits: int = 0
+        # 逢魔之时（DemonEncounter）确定性极速进本闭环状态（回归：2026-12-16 17345472）
+        self._de_boss_searched: bool = False
+        self._de_boss_center_clicks: int = 0
+        self._de_boss_fire_unchanged: int = 0
+        self._de_boss_reselects: int = 0
+        # 通用「正在连接......」网络重连/维护樱花卷轴浮层等待与超时自愈（回归：3c19b7fe）
+        self._net_connect_waits: int = 0
+        self._net_connect_timed_out: bool = False
+        self._net_connect_max_waits: int = 16
+        self._net_connect_sleep_s: float = 1.5
+        self._net_connect_ocr = None
         # 秘闻副本（Secret）多层连打与斗技（Duel）战后状态追踪
         self._secret_layers_cleared: int = 0
         self._secret_current_layer: Optional[int] = None
@@ -564,6 +575,10 @@ class HybridTeacherPolicy:
         self._wq_exp_exiting: bool = False
         self._wq_verify_reenter: int = 0
         self._wq_unusable_routes: int = 0
+        self._wq_untrace_detail_clicks: int = 0
+        self._wq_untraced_total: int = 0
+        self._wq_goto_clicked_at: float = 0.0
+        self._wq_goto_wait_polls: int = 0
         self._wq_unrevealed_mystery: bool = False
         self._wq_challenge_locked: bool = False
         # 寮突破（RyouToppa）确定性多场闭环状态：
@@ -1076,9 +1091,10 @@ class HybridTeacherPolicy:
                     exit_fire_count["n"] = 0
                     return False
                 if (
-                    self._rule_appears("I_E_EXIT_CANCEL")
+                    self.task == "Exploration"
+                    and not self._exp_need_exit_chapter
                     and not self._cr.pending
-                    and not (self.task == "Exploration" and self._exp_need_exit_chapter)
+                    and self._rule_appears("I_E_EXIT_CANCEL")
                 ):
                     exit_fire_count["n"] += 1
                     return exit_fire_count["n"] <= 2
@@ -1413,6 +1429,9 @@ class HybridTeacherPolicy:
             orig_q_stop = getattr(live_runner, "_queue_progress_stop", None)
 
             def _hooked_queue_progress_stop(page):
+                nc_stop = self._consume_network_connecting_timeout_stop()
+                if nc_stop is not None:
+                    return nc_stop
                 ab_stop = self._check_area_boss_courtyard_completion(page)
                 if ab_stop is not None:
                     return ab_stop
@@ -3083,6 +3102,7 @@ class HybridTeacherPolicy:
         overlay_cap = 2 if self.task == "DraftDuel" else 4
         post_settlement_overlay = (
             page is None
+            and not self._cr.pending
             and not non_battle_back_visible
             and not dd_on_active_screen
             and not ht_on_active_screen
@@ -5367,6 +5387,10 @@ class HybridTeacherPolicy:
 
     def _intercept_progress_stop(self, hook_name: str, orig_fn, page: Optional[str]) -> Optional[str]:
         """拦截常规任务的内部早停钩子：未回到庭院前先驱返庭院，确认回到庭院后再放行停止。"""
+        if hook_name == "_queue_progress_stop":
+            nc_stop = self._consume_network_connecting_timeout_stop()
+            if nc_stop is not None:
+                return nc_stop
         if self._cr.completed_emitted:
             return None
         if self._cr.pending:
@@ -5385,6 +5409,7 @@ class HybridTeacherPolicy:
                     stats["courtyard_return_incomplete"] = True
                     stats["courtyard_return_trigger"] = reason
                     stats["courtyard_return_steps"] = self._cr.steps
+                    stats["task_completed"] = False
                 self._emit(
                     type="courtyard_return_incomplete",
                     task=self.task,
@@ -5642,6 +5667,185 @@ class HybridTeacherPolicy:
         except Exception:
             return False
 
+    def _courtyard_character_menu_visible(self) -> bool:
+        """检测庭院是否因误触阴阳师角色而放大右移并弹出「切换皮肤/观察/替换/姿度配饰」菱形菜单（回归：2026-12-16 62ee854d）。
+
+        先用廉价模板门控（探索灯笼可见则绝非镜头放大态）避免常规帧调用 OCR。
+        """
+        if self.live is None or getattr(self.live, "runner", None) is None:
+            return False
+        runner = self.live.runner
+        dev = getattr(runner, "device", None)
+        img = getattr(dev, "image", None) if dev is not None else None
+        if img is None or getattr(img, "ndim", 0) != 3 or img.shape[:2] != (720, 1280):
+            return False
+        if self._rule_appears("I_MAIN_GOTO_EXPLORATION", "PAGE_MAIN_GOTO_EXPLORATION"):
+            return False
+        try:
+            ocr_probe = getattr(self, "_main_char_menu_ocr", None)
+            if ocr_probe is None:
+                from module.atom.ocr import RuleOcr
+                ocr_probe = RuleOcr(
+                    roi=(650, 320, 360, 290),
+                    area=(650, 320, 360, 290),
+                    mode="Full",
+                    method="Default",
+                    keyword="",
+                    name="main_char_menu_probe",
+                )
+                self._main_char_menu_ocr = ocr_probe
+            items = ocr_probe.detect_and_ocr(img) or []
+            joined = "".join(str(getattr(it, "ocr_text", "") or "").replace(" ", "") for it in items)
+            if not joined:
+                return False
+            return (
+                ("切换" in joined and "皮肤" in joined)
+                or ("姿度" in joined and "配饰" in joined)
+                or ("观察" in joined and "替换" in joined)
+            )
+        except Exception:
+            return False
+
+    def _consume_network_connecting_timeout_stop(self) -> Optional[str]:
+        """若持续「正在连接......」超时（例如周三维护或断网），以非完成原因安全停机，避免盲点触发 circuit_breaker。"""
+        if not getattr(self, "_net_connect_timed_out", False):
+            return None
+        stats = getattr(self.live, "stats", None) if self.live is not None else None
+        if isinstance(stats, dict):
+            stats["task_completed"] = False
+            stats["network_connecting_timeout"] = int(getattr(self, "_net_connect_waits", 0) or 0)
+        return "network_connecting_timeout"
+
+    def _network_connecting_overlay_visible(self) -> bool:
+        """检测全屏压暗中央的樱花卷轴「正在连接......」网络重连/维护浮层（回归：2026-12-16 3c19b7fe、89ad4416、f8d1a40b）。
+
+        1. 零 RPC 本地像素门控：除米色卷轴 + 左侧粉色樱花外，必须同时满足全屏压暗背景对比度
+           （卷轴上下邻域压暗且明显暗于卷轴），从源头排除探索第 28 章粉海/浅云等明亮画面。
+        2. 候选帧做一次小框 RuleOcr 复核：若 OCR 正常返回（含空串 `""`），严格以 OCR 结果为准，
+           绝不因空文本回退到纯颜色兜底（防止明亮粉白场景误触发 16 次超时停机）。
+        3. 仅当 OCR 引擎异常不可用时，才启用含压暗对比度 + 卷轴内深色文字笔画的强视觉兜底。
+        """
+        if self.live is None or getattr(self.live, "runner", None) is None:
+            return False
+        runner = self.live.runner
+        dev = getattr(runner, "device", None)
+        img = getattr(dev, "image", None) if dev is not None else None
+        if img is None or getattr(img, "ndim", 0) != 3:
+            return False
+        h, w = img.shape[:2]
+        if h < 180 or w < 320:
+            return False
+        try:
+            import cv2  # type: ignore
+
+            sx, sy = w / 1280.0, h / 720.0
+            scroll = img[int(326 * sy):int(394 * sy), int(560 * sx):int(795 * sx)]
+            sakura = img[int(315 * sy):int(410 * sy), int(488 * sx):int(598 * sx)]
+            above = img[int(260 * sy):int(305 * sy), int(520 * sx):int(800 * sx)]
+            below = img[int(415 * sy):int(460 * sy), int(520 * sx):int(800 * sx)]
+            if scroll.size == 0 or sakura.size == 0 or above.size == 0 or below.size == 0:
+                return False
+            hsv_scroll = cv2.cvtColor(scroll, cv2.COLOR_RGB2HSV)
+            beige_ratio = float(((hsv_scroll[:, :, 1] < 65) & (hsv_scroll[:, :, 2] > 165)).mean())
+            r = sakura[:, :, 0].astype(int)
+            g = sakura[:, :, 1].astype(int)
+            b = sakura[:, :, 2].astype(int)
+            pink_ratio = float(((r > 190) & ((r - g) > 35) & (b > 130)).mean())
+            if beige_ratio < 0.45 or pink_ratio < 0.22:
+                return False
+            scroll_v = float(hsv_scroll[:, :, 2].mean())
+            above_v = float(cv2.cvtColor(above, cv2.COLOR_RGB2HSV)[:, :, 2].mean())
+            below_v = float(cv2.cvtColor(below, cv2.COLOR_RGB2HSV)[:, :, 2].mean())
+            # 真实「正在连接......」浮层必带半透明黑纱全屏压暗（实测 above_v≈56、below_v≈61、scroll_v≈188）；
+            # 探索第 28 章粉海浅云（89ad4416 / f8d1a40b）above_v≈202、below_v≈217，零 RPC 直接拒绝。
+            if above_v > 145.0 or below_v > 145.0 or (scroll_v - above_v) < 45.0 or (scroll_v - below_v) < 45.0:
+                return False
+            # 候选帧做 OCR 复核（兼容 1280x720 与缩放图）
+            try:
+                ocr_probe = getattr(self, "_net_connect_ocr", None)
+                if ocr_probe is None:
+                    from module.atom.ocr import RuleOcr
+                    ocr_probe = RuleOcr(
+                        roi=(560, 326, 240, 70),
+                        area=(560, 326, 240, 70),
+                        mode="Single",
+                        method="Default",
+                        keyword="",
+                        name="network_connecting_probe",
+                    )
+                    self._net_connect_ocr = ocr_probe
+                ocr_img = img if (h == 720 and w == 1280) else cv2.resize(img, (1280, 720))
+                txt = str(ocr_probe.ocr(ocr_img) or "").replace(" ", "").strip()
+                return bool(txt and any(k in txt for k in ("正在连接", "连接", "重连", "断线", "网络")))
+            except Exception:
+                pass
+            # 仅当 OCR 不可用/抛异常时，启用强视觉 + 压暗对比 + 卷轴深色文字笔画兜底
+            dark_in_scroll = float((hsv_scroll[:, :, 2] < 130).mean())
+            return (
+                beige_ratio >= 0.60
+                and pink_ratio >= 0.35
+                and dark_in_scroll >= 0.05
+                and above_v <= 120.0
+                and below_v <= 120.0
+                and (scroll_v - above_v) >= 60.0
+                and (scroll_v - below_v) >= 60.0
+            )
+        except Exception:
+            return False
+
+    def _stray_exp_chapter_escape_action(self, page: Optional[str]) -> Optional[tuple[str, float, str]]:
+        """跨任务残留在探索副本章节（page_exp_main / page_exp_exit）的自愈逃逸（回归：2026-12-16 89ad4416 -> f8d1a40b）。
+
+        当非 Exploration/WantedQuests 任务因前序任务异常退出而停在探索章节地图或退出确认弹窗时，
+        确定性点击 I_UI_BACK_YELLOW -> I_E_EXIT_CONFIRM 退出章节回到探索大地图，避免误留在章节内或误点取消。
+        """
+        if (
+            self.task in ("Exploration", "WantedQuests")
+            or self._cr.pending
+            or self._any_battle_or_settlement_visible()
+            or page not in (None, "page_exploration", "page_exp_main", "page_exp_exit")
+            or self.live is None
+            or getattr(self.live, "runner", None) is None
+        ):
+            return None
+        runner = self.live.runner
+        if not hasattr(runner, "appear"):
+            return None
+        need_assets = (
+            "I_E_CHECK_EXIT",
+            "I_E_EXIT_CONFIRM",
+            "I_E_SETTINGS_BUTTON",
+            "I_E_AUTO_ROTATE_ON",
+            "I_E_AUTO_ROTATE_OFF",
+        )
+        missing = [nm for nm in need_assets if getattr(runner, nm, None) is None]
+        if missing:
+            try:
+                from tasks.Exploration.assets import ExplorationAssets as _EA
+                for nm in missing:
+                    rule = getattr(_EA, nm, None)
+                    if rule is not None:
+                        setattr(runner, nm, rule)
+            except Exception:
+                pass
+        if self._rule_appears("I_E_CHECK_EXIT") and self._rule_appears("I_E_EXIT_CONFIRM"):
+            lab = "click:I_E_EXIT_CONFIRM"
+            self._unban_labels(lab)
+            self._clear_device_click_history()
+            self._recent_actions.append(lab)
+            return lab, 0.96, "stray_exp_chapter_exit_confirm"
+        if (
+            not self._rule_appears("I_CHECK_EXPLORATION", "I_EXPLORATION_TITLE", "I_EXPLORATION_GOTO_REALM_RAID")
+            and self._rule_appears("I_E_SETTINGS_BUTTON", "I_E_AUTO_ROTATE_ON", "I_E_AUTO_ROTATE_OFF")
+            and self._rule_appears("I_UI_BACK_YELLOW")
+        ):
+            lab = "click:I_UI_BACK_YELLOW"
+            self._unban_labels(lab)
+            self._clear_device_click_history()
+            self._recent_actions.append(lab)
+            return lab, 0.96, "stray_exp_chapter_back"
+        return None
+
     def _draft_temp_leave_appears(self, runner) -> bool:
         """跨任务检测残留的「确认退出协同对弈? -> 暂离」弹窗，防止前一轮协同对弈异常残留卡死后续全部任务。"""
         if self.live is None or runner is None:
@@ -5738,6 +5942,12 @@ class HybridTeacherPolicy:
         # 跨任务安全退出残留的协同对弈确认弹窗「暂离」(OAS DraftDuelAssets.I_DRAFT_TEMP_LEAVE)
         if page != "page_main" and self._draft_temp_leave_appears(getattr(self.live, "runner", None)):
             return _pick("I_DRAFT_TEMP_LEAVE", "draft_duel_temp_leave")
+
+        # 跨任务安全关闭「检测到您已经在队伍中了，请选择返回旧队伍还是退出当前队伍。」弹窗（点右侧黄色「退出」，严禁点「返回队伍」或「退出游戏」）
+        if page != "page_main":
+            team_exit_lab = self._already_in_team_exit_action(getattr(self.live, "runner", None), page)
+            if team_exit_lab:
+                return _pick(team_exit_lab.split(":", 1)[-1], "already_in_team_exit")
 
         # 跨任务安全关闭斗技页「部分被动阴阳术已卸下，是否一键装备？」提示弹窗（点「忽略」解除遮挡后再点左上角返回）
         if page in ("page_duel", None):
@@ -7744,7 +7954,7 @@ class HybridTeacherPolicy:
         monster_name = ""
         for t, (ax, ay, aw, ah) in parsed:
             if ax >= 500 and ay <= 245 and "击败" in t:
-                m_mon = re.search(r"击败([\u4e00-\u9fffA-Za-z·]+)", t)
+                m_mon = re.search(r"击败(?:\d+[个只名]?)?([\u4e00-\u9fffA-Za-z·]+)", t)
                 if m_mon:
                     monster_name = m_mon.group(1).strip()
                     break
@@ -7802,23 +8012,26 @@ class HybridTeacherPolicy:
                 "goto_box": click_box,
             })
 
-        trace_items = [
-            b for t, b in parsed
+        trace_entries = [
+            (t, b) for t, b in parsed
             if b[0] >= 1085 and b[1] >= 520 and any(k in t for k in ("追", "踪", "取消"))
         ]
         trace_box = None
-        if trace_items:
-            x1 = min(b[0] for b in trace_items)
-            y1 = min(b[1] for b in trace_items)
-            x2 = max(b[0] + b[2] for b in trace_items)
-            y2 = max(b[1] + b[3] for b in trace_items)
+        trace_is_cancel = False
+        if trace_entries:
+            x1 = min(b[0] for _, b in trace_entries)
+            y1 = min(b[1] for _, b in trace_entries)
+            x2 = max(b[0] + b[2] for _, b in trace_entries)
+            y2 = max(b[1] + b[3] for _, b in trace_entries)
             trace_box = (x1, y1, x2 - x1, y2 - y1)
+            trace_is_cancel = any("取消" in t for t, _ in trace_entries)
 
         return {
             "monster": monster_name,
             "routes": routes,
             "goto_count": len(goto_items),
             "trace_box": trace_box,
+            "trace_is_cancel": trace_is_cancel,
         }
 
     def _wq_analyze_panel(self, runner) -> dict:
@@ -8120,7 +8333,12 @@ class HybridTeacherPolicy:
         visible_gotos = [nm for nm in ("I_GOTO_1", "I_GOTO_2", "I_GOTO_3", "I_GOTO_4") if self._rule_appears(nm)]
         detail_ocr = None if visible_gotos else self._wq_parse_detail_ocr(runner)
         if not visible_gotos and (detail_ocr is None or not detail_ocr.get("routes")):
-            return {"action": "untrace", "reason": "no_goto_visible"}
+            return {
+                "action": "untrace",
+                "reason": "no_goto_visible",
+                "trace_box": (detail_ocr or {}).get("trace_box"),
+                "trace_is_cancel": bool((detail_ocr or {}).get("trace_is_cancel", False)),
+            }
         img = getattr(getattr(runner, "device", None), "image", None) if runner is not None else None
         monster_name = str((detail_ocr or {}).get("monster") or "").strip()
         if not monster_name and img is not None:
@@ -8136,7 +8354,12 @@ class HybridTeacherPolicy:
         }
         if monster_name and monster_name in unwanted_set:
             self._wq_skipped_names.add(monster_name)
-            return {"action": "skip_boss", "monster": monster_name}
+            return {
+                "action": "skip_boss",
+                "monster": monster_name,
+                "trace_box": (detail_ocr or {}).get("trace_box"),
+                "trace_is_cancel": bool((detail_ocr or {}).get("trace_is_cancel", False)),
+            }
 
         if not visible_gotos and detail_ocr is not None:
             raw_prio = self._oas_cfg_str("wanted_quests_config", "battle_priority") or ""
@@ -8190,7 +8413,13 @@ class HybridTeacherPolicy:
                     "monster": monster_name,
                     "boss_only": monster_name in {"酒吞", "酒吞童子", "阎魔"},
                 }
-            return {"action": "untrace", "reason": "no_executable_route", "monster": monster_name}
+            return {
+                "action": "untrace",
+                "reason": "no_executable_route",
+                "monster": monster_name,
+                "trace_box": (detail_ocr or {}).get("trace_box"),
+                "trace_is_cancel": bool((detail_ocr or {}).get("trace_is_cancel", False)),
+            }
 
         if img is not None and hasattr(runner, "get_ordered_wq_infos") and callable(runner.get_ordered_wq_infos):
             try:
@@ -8224,7 +8453,13 @@ class HybridTeacherPolicy:
                         "monster": monster_name,
                         "boss_only": monster_name in {"酒吞", "酒吞童子", "阎魔"},
                     }
-                return {"action": "untrace", "reason": "no_executable_route", "monster": monster_name}
+                return {
+                "action": "untrace",
+                "reason": "no_executable_route",
+                "monster": monster_name,
+                "trace_box": (detail_ocr or {}).get("trace_box"),
+                "trace_is_cancel": bool((detail_ocr or {}).get("trace_is_cancel", False)),
+            }
             except Exception:
                 pass
 
@@ -8240,19 +8475,104 @@ class HybridTeacherPolicy:
             "boss_only": False,
         }
 
-    def _wq_find_exp_highlight(self, runner) -> Optional[tuple[int, int, int, int]]:
-        """在探索章节内查找悬赏目标怪的闪烁高亮标记（OAS HighLight.TEMPLATE_GIF）。"""
-        if runner is None or not hasattr(runner, "appear"):
+    def _wq_find_exp_golden_halo_battle(self, img, runner) -> Optional[tuple[int, int, int, int]]:
+        """在探索章节内本地检测带金色高亮光环的悬赏目标双剑图标（抗动画旋转相位抖动，零 RPC 延迟）。"""
+        if img is None or getattr(img, "ndim", 0) != 3:
             return None
         try:
-            gif = getattr(runner, "TEMPLATE_GIF", None)
-            if gif is not None and runner.appear(gif):
-                roi = getattr(gif, "roi_front", None)
-                if isinstance(roi, (list, tuple)) and len(roi) >= 4:
-                    return (int(roi[0]), int(roi[1]), int(roi[2]), int(roi[3]))
+            import cv2
+            import numpy as np
+            h_img, w_img = int(img.shape[0]), int(img.shape[1])
+            if h_img < 300 or w_img < 600:
+                return None
+            work = img if (w_img == 1280 and h_img == 720) else cv2.resize(img, (1280, 720), interpolation=cv2.INTER_LINEAR)
+            tpl_rgb = getattr(self, "_wq_normal_battle_tpl_rgb", None)
+            if tpl_rgb is None:
+                tpl_path = None
+                nb = getattr(runner, "I_NORMAL_BATTLE_BUTTON", None) if runner is not None else None
+                raw_file = getattr(nb, "file", None) if nb is not None else None
+                cands = []
+                if raw_file:
+                    p_raw = Path(str(raw_file))
+                    cands.append(p_raw)
+                    if not p_raw.is_absolute():
+                        cands.append(Path(self.oas_repo) / p_raw)
+                cands.append(Path(self.oas_repo) / "tasks" / "Exploration" / "res" / "res_normal_battle_button.png")
+                for cand in cands:
+                    if cand.is_file():
+                        tpl_path = cand
+                        break
+                if tpl_path is None:
+                    return None
+                raw_tpl = cv2.imread(str(tpl_path))
+                if raw_tpl is None:
+                    return None
+                tpl_rgb = cv2.cvtColor(raw_tpl, cv2.COLOR_BGR2RGB)
+                self._wq_normal_battle_tpl_rgb = tpl_rgb
+            th, tw = int(tpl_rgb.shape[0]), int(tpl_rgb.shape[1])
+            y_top, y_bot = 80, 560
+            crop = work[y_top:y_bot, :]
+            if crop.shape[0] < th or crop.shape[1] < tw:
+                return None
+            res = cv2.matchTemplate(crop, tpl_rgb, cv2.TM_CCOEFF_NORMED)
+            ys, xs = np.where(res >= 0.75)
+            if len(xs) == 0:
+                return None
+            pts = sorted(
+                ((float(res[int(y), int(x)]), int(x), int(y) + y_top) for y, x in zip(ys, xs)),
+                reverse=True,
+            )
+            kept: list[tuple[float, int, int]] = []
+            for sc, x, y in pts:
+                if all(abs(x - kx) > 45 or abs(y - ky) > 45 for _, kx, ky in kept):
+                    kept.append((sc, x, y))
+                    if len(kept) >= 8:
+                        break
+            best_ratio = 0.0
+            best_box: Optional[tuple[int, int, int, int]] = None
+            r_out = 58
+            for _, x, y in kept:
+                cx, cy = x + tw // 2, y + th // 2
+                x0, y0 = max(0, cx - r_out), max(0, cy - r_out)
+                x1, y1 = min(1280, cx + r_out), min(720, cy + r_out)
+                patch = work[y0:y1, x0:x1]
+                hsv = cv2.cvtColor(patch, cv2.COLOR_RGB2HSV)
+                ph, pw = patch.shape[:2]
+                yy, xx = np.ogrid[:ph, :pw]
+                r2 = (xx - (cx - x0)) ** 2 + (yy - (cy - y0)) ** 2
+                ring = (r2 >= 34 ** 2) & (r2 <= 54 ** 2)
+                ring_px = int(ring.sum())
+                if ring_px <= 0:
+                    continue
+                bright_halo = ring & (
+                    ((hsv[..., 2] >= 220) & (hsv[..., 0] >= 14) & (hsv[..., 0] <= 38) & (hsv[..., 1] >= 80))
+                    | ((hsv[..., 2] >= 242) & (hsv[..., 1] <= 90))
+                )
+                ratio = float(bright_halo.sum()) / float(ring_px)
+                if ratio > best_ratio:
+                    best_ratio = ratio
+                    best_box = (int(x), int(y), tw, th)
+            if best_box is not None and best_ratio >= 0.045:
+                return best_box
         except Exception:
             pass
         return None
+
+    def _wq_find_exp_highlight(self, runner) -> Optional[tuple[int, int, int, int]]:
+        """在探索章节内查找悬赏目标怪的闪烁高亮标记（先尝试 OAS HighLight.TEMPLATE_GIF，未命中时回退金色光环双剑本地检测）。"""
+        if runner is None:
+            return None
+        if hasattr(runner, "appear"):
+            try:
+                gif = getattr(runner, "TEMPLATE_GIF", None)
+                if gif is not None and runner.appear(gif):
+                    roi = getattr(gif, "roi_front", None)
+                    if isinstance(roi, (list, tuple)) and len(roi) >= 4:
+                        return (int(roi[0]), int(roi[1]), int(roi[2]), int(roi[3]))
+            except Exception:
+                pass
+        img = getattr(getattr(runner, "device", None), "image", None)
+        return self._wq_find_exp_golden_halo_battle(img, runner)
 
     @staticmethod
     def _wq_secret_dialogue_visible(runner) -> bool:
@@ -9002,6 +9322,69 @@ class HybridTeacherPolicy:
                 RuleClick(roi_front=ignore_box, roi_back=ignore_box, name="duel_passive_ignore"),
             )
             return "click:C_DUEL_PASSIVE_IGNORE"
+        except Exception:
+            return None
+
+    def _already_in_team_exit_action(self, runner, page: Optional[str]) -> Optional[str]:
+        """识别通用旧队伍冲突弹窗「检测到您已经在队伍中了，请选择返回旧队伍还是退出当前队伍。」并返回点击右侧黄色「退出」动作。"""
+        if runner is None or page in ("page_main", "page_battle", "page_battle_result", "page_reward"):
+            return None
+        if self._any_battle_or_settlement_visible():
+            return None
+        img = getattr(getattr(runner, "device", None), "image", None)
+        if img is None or getattr(img, "ndim", 0) != 3:
+            return None
+        if int(img.shape[0]) < 480 or int(img.shape[1]) < 880:
+            return None
+        try:
+            from module.atom.click import RuleClick
+            from module.atom.ocr import RuleOcr
+            modal_ocr = getattr(self, "_already_in_team_modal_ocr", None)
+            if modal_ocr is None:
+                modal_ocr = RuleOcr(
+                    roi=(340, 220, 600, 290),
+                    area=(340, 220, 600, 290),
+                    mode="Full",
+                    method="Default",
+                    keyword="",
+                    name="already_in_team_modal",
+                )
+                self._already_in_team_modal_ocr = modal_ocr
+            items = modal_ocr.detect_and_ocr(img, logDisplay=False) or []
+            joined = "".join(str(getattr(it, "ocr_text", "") or "").replace(" ", "") for it in items)
+            if not joined or "退出游戏" in joined:
+                return None
+            matched = (
+                "已经在队伍中" in joined
+                or "返回旧队伍" in joined
+                or "退出当前队伍" in joined
+                or ("返回队伍" in joined and "退出" in joined)
+            )
+            if not matched:
+                return None
+            exit_box = (680, 412, 145, 50)
+            for it in items:
+                txt = str(getattr(it, "ocr_text", "") or "").replace(" ", "").strip()
+                if (
+                    "退出" in txt
+                    and not any(bad in txt for bad in ("队伍", "当前", "返回", "游戏"))
+                    and getattr(it, "box", None) is not None
+                ):
+                    try:
+                        mx, my = it.box.mean(axis=0)
+                        cx = int(mx) + 340
+                        cy = int(my) + 220
+                        if cx >= 600 and cy >= 380:
+                            exit_box = (max(0, cx - 55), max(0, cy - 22), 110, 44)
+                            break
+                    except Exception:
+                        pass
+            setattr(
+                runner,
+                "C_ALREADY_IN_TEAM_EXIT",
+                RuleClick(roi_front=exit_box, roi_back=exit_box, name="already_in_team_exit"),
+            )
+            return "click:C_ALREADY_IN_TEAM_EXIT"
         except Exception:
             return None
 
@@ -11225,6 +11608,8 @@ class HybridTeacherPolicy:
 
             # 1) 挑战券战斗界面（I_WQC_FIRE）
             if page == "page_wanted_challenge" or self._rule_appears("I_WQC_FIRE"):
+                self._wq_goto_clicked_at = 0.0
+                self._wq_goto_wait_polls = 0
                 if self._wq_current_route_fights >= self._wq_current_target_fights:
                     self._wq_current_route_type = None
                     for b in ("I_UI_BACK_RED", "UI_UI_BACK_RED", "I_UI_BACK_YELLOW"):
@@ -11241,6 +11626,8 @@ class HybridTeacherPolicy:
             if page == "page_secret_chapter" or self._rule_appears(
                 "I_WQSE_FIRE", "I_SE_FIRE", "I_WQSE_SPECIAL_FIRE",
             ):
+                self._wq_goto_clicked_at = 0.0
+                self._wq_goto_wait_polls = 0
                 if self._rule_appears("I_CHAT_CLOSE_BUTTON"):
                     return _act("click:I_CHAT_CLOSE_BUTTON")
                 if self._rule_appears("I_WQSE_SPECIAL_FIRE") or (
@@ -11257,6 +11644,8 @@ class HybridTeacherPolicy:
 
             # 3) 探索章节地图内（page_exp_main）
             if page == "page_exp_main":
+                self._wq_goto_clicked_at = 0.0
+                self._wq_goto_wait_polls = 0
                 if self._rule_appears("I_BATTLE_REWARD"):
                     return _act("click:I_BATTLE_REWARD")
                 if self._rule_appears("I_GET_REWARD") and self._rule_appears("I_RED_CLOSE"):
@@ -11287,6 +11676,8 @@ class HybridTeacherPolicy:
 
             # 4) 探索章节入口弹窗（page_exp_entrance）
             if page == "page_exp_entrance" or self._rule_appears("I_E_EXPLORATION_CLICK"):
+                self._wq_goto_clicked_at = 0.0
+                self._wq_goto_wait_polls = 0
                 if self._wq_exp_exiting:
                     self._wq_exp_exiting = False
                     self._wq_exp_chapter_passes += 1
@@ -11336,6 +11727,9 @@ class HybridTeacherPolicy:
                     self._wq_exp_fought_in_chapter = False
                     self._wq_exp_exiting = False
                     self._wq_challenge_locked = False
+                    self._wq_untrace_detail_clicks = 0
+                    self._wq_goto_clicked_at = time.monotonic()
+                    self._wq_goto_wait_polls = 0
                     self._wq_executed_routes.add(
                         (str(choice["route_type"]), str(choice["dest"]), int(choice["number"]))
                     )
@@ -11348,9 +11742,23 @@ class HybridTeacherPolicy:
                         goto=choice["goto_attr"],
                     )
                     return _act(f"click:{choice['goto_attr']}")
-                self._wq_unusable_routes += 1
                 if self._rule_appears("I_TRACE_TRUE"):
+                    self._wq_untrace_detail_clicks += 1
+                    self._wq_untraced_total += 1
                     return _act("click:I_TRACE_TRUE")
+                untrace_box = choice.get("trace_box")
+                if (
+                    untrace_box is not None
+                    and bool(choice.get("trace_is_cancel", False))
+                    and self._wq_untrace_detail_clicks < 2
+                    and self._wq_untraced_total < 8
+                ):
+                    self._wq_untrace_detail_clicks += 1
+                    self._wq_untraced_total += 1
+                    return _act(self._wq_ensure_click_rule(runner, "C_WQ_UNTRACE_OCR", untrace_box))
+                if self._wq_untrace_detail_clicks == 0:
+                    self._wq_unusable_routes += 1
+                self._wq_untrace_detail_clicks = 0
                 for b in ("I_UI_BACK_RED", "UI_UI_BACK_RED"):
                     if self._rule_appears(b):
                         return _act(f"click:{b}")
@@ -11573,13 +11981,28 @@ class HybridTeacherPolicy:
             # 7) 探索大地图（page_exploration）
             if page == "page_exploration":
                 self._wq_visited_exploration = True
+                self._wq_untrace_detail_clicks = 0
                 if self._wq_exp_exiting:
                     self._wq_exp_exiting = False
                     self._wq_exp_chapter_passes = 0
                 if self._wq_phase == "verify_panel":
+                    self._wq_goto_clicked_at = 0.0
+                    self._wq_goto_wait_polls = 0
                     for b in ("I_EXPLORATION_TO_MAIN", "I_UI_BACK_YELLOW", "UI_UI_BACK_YELLOW"):
                         if self._rule_appears(b):
                             return _act(f"click:{b}")
+                # 点完「前往」后探索地图会先收起详情卷轴并自动平移视角再弹出目标章节/式神碎片界面（约 1~2s），
+                # 短等 1~2 拍让跳转落地，避免立刻误点左侧悬赏栏把详情卷轴重新盖到目标章节上（回归：1159d0e7 step_0005->0007）。
+                if (
+                    self._wq_goto_clicked_at > 0.0
+                    and (time.monotonic() - self._wq_goto_clicked_at) < 4.0
+                    and self._wq_goto_wait_polls < 2
+                    and self._wq_current_route_type in ("挑战", "探索", "秘闻")
+                ):
+                    self._wq_goto_wait_polls += 1
+                    return _wait("wq_goto_transition_wait", sleep_s=1.0)
+                self._wq_goto_clicked_at = 0.0
+                self._wq_goto_wait_polls = 0
                 if self._wq_unusable_routes >= 2:
                     if self._wq_list_scrolls < 4 and hasattr(runner, "S_WQ_LIST_UP"):
                         self._wq_unusable_routes = 0
@@ -12991,15 +13414,119 @@ class HybridTeacherPolicy:
                     return _return_courtyard("not_open")
                 return _wait("guild_banquet_check", sleep_s=0.5)
 
-        # 21. DemonEncounter（逢魔之时）：对齐 OAS check_time（17:00-23:00），非开放时段直接安全返回庭院
-        if self.task == "DemonEncounter":
+        # 21. DemonEncounter（逢魔之时）：对齐 OAS DemonEncounter/script_task.py：
+        #     非开放时段（非 17:00-23:00）直接安全返回庭院；开放时段走 0-LLM 确定性极速进本闭环
+        #     （庭院 -> 町中 -> 逢魔 -> 搜首领 -> 点集结地图 -> 秒点「集结挑战」-> 确认/集结等待），
+        #     杜绝外部 LLM 65s 慢响应导致 53s 集结倒计时归零且在过期面板死循环（回归：2026-12-16 17345472）。
+        if self.task == "DemonEncounter" and not self._generic_battle_entered and not self._generic_battle_saw_settlement:
             if (
-                not self._generic_battle_entered
-                and not self._generic_battle_saw_settlement
-                and page in ("page_main", "page_town", "page_demon_encounter")
+                page in ("page_main", "page_town", "page_demon_encounter")
                 and not self._is_demon_encounter_open_window()
             ):
                 return _return_courtyard("not_open")
+
+            if not self._any_battle_or_settlement_visible():
+                # 21a. 庭院/町中确定性入口导航（0 LLM）
+                if page == "page_main":
+                    for btn in ("I_MAIN_GOTO_TOWN", "PAGE_MAIN_GOTO_TOWN"):
+                        if self._rule_appears(btn):
+                            return _act(f"click:{btn}")
+                if page == "page_town":
+                    for btn in ("I_TOWN_GOTO_DEMON_ENCOUNTER", "PAGE_TOWN_GOTO_DEMON_ENCOUNTER"):
+                        if self._rule_appears(btn):
+                            return _act(f"click:{btn}")
+
+                # 21b. 首次点击集结挑战后的确认框（对齐 OAS L162-165）
+                if self._rule_appears("I_BOSS_CONFIRM"):
+                    self._de_boss_fire_unchanged = 0
+                    if self._rule_appears("I_BOSS_NO_SELECT"):
+                        return _act("click:I_BOSS_NO_SELECT")
+                    return _act("click:I_BOSS_CONFIRM")
+
+                # 21c. 已进入首领集结庭院：安全等待开战，不触发慢速 LLM 或乱点
+                in_de_gather_now = self._rule_appears("I_BOSS_GATHER")
+                if not in_de_gather_now and self.live is not None:
+                    fn_g = getattr(self.live, "_demon_in_gather_courtyard", None)
+                    if callable(fn_g):
+                        try:
+                            in_de_gather_now = bool(fn_g())
+                        except Exception:
+                            in_de_gather_now = False
+                if in_de_gather_now:
+                    self._de_boss_fire_unchanged = 0
+                    return _wait("de_boss_gather_wait", sleep_s=2.0)
+
+                # 21d. 首领集结详情面板已打开（I_BOSS_FIRE / I_BEST_BOSS_FIRE 可见）：秒点挑战或满员/过期换车
+                fire_btn = None
+                if self._rule_appears("I_BEST_BOSS_FIRE"):
+                    fire_btn = "I_BEST_BOSS_FIRE"
+                elif self._rule_appears("I_BOSS_FIRE"):
+                    fire_btn = "I_BOSS_FIRE"
+                if fire_btn is not None:
+                    last_lab = self._recent_actions[-1] if self._recent_actions else ""
+                    if last_lab in ("click:I_BOSS_FIRE", "click:I_BEST_BOSS_FIRE") and last_changed is False:
+                        self._de_boss_fire_unchanged = int(getattr(self, "_de_boss_fire_unchanged", 0) or 0) + 1
+                    else:
+                        self._de_boss_fire_unchanged = 0
+                    room_full = False
+                    try:
+                        img_de = getattr(getattr(runner, "device", None), "image", None)
+                        people_ocr = getattr(
+                            runner,
+                            "O_DE_BEST_BOSS_PEOPLE" if fire_btn == "I_BEST_BOSS_FIRE" else "O_DE_BOSS_PEOPLE",
+                            None,
+                        )
+                        if img_de is not None and people_ocr is not None and callable(getattr(people_ocr, "ocr", None)):
+                            cur_p, _, tot_p = people_ocr.ocr(img_de)
+                            if int(tot_p or 0) == 300 and int(cur_p or 0) >= 290:
+                                room_full = True
+                    except Exception:
+                        room_full = False
+                    if room_full or self._de_boss_fire_unchanged >= 2:
+                        self._de_boss_fire_unchanged = 0
+                        self._de_boss_searched = False
+                        self._de_boss_center_clicks = 0
+                        self._de_boss_reselects = int(getattr(self, "_de_boss_reselects", 0) or 0) + 1
+                        for close_btn in ("I_DE_SHEET_CLOSE", "I_UI_BACK_RED"):
+                            if self._rule_appears(close_btn):
+                                return _act(f"click:{close_btn}")
+                        if self._de_boss_reselects >= 3:
+                            return _return_courtyard("quota_exhausted")
+                    return _act(f"click:{fire_btn}")
+
+                # 21e. 逢魔地图页（page_demon_encounter）：按配置搜首领/极逢魔 -> 点中央集结区打开详情
+                if page == "page_demon_encounter":
+                    self._de_boss_fire_unchanged = 0
+                    if int(getattr(self, "_de_boss_reselects", 0) or 0) >= 3:
+                        return _return_courtyard("quota_exhausted")
+                    use_best = False
+                    try:
+                        de_cfg = getattr(getattr(runner, "config", None), "demon_encounter", None)
+                        best_cfg = getattr(de_cfg, "best_demon_boss_config", None)
+                        if best_cfg is not None:
+                            from tasks.DemonEncounter.config import BossType
+                            bname = BossType(datetime.now().weekday()).name
+                            use_best = bool(getattr(best_cfg, f"best_demon_{bname}_select", False))
+                    except Exception:
+                        use_best = False
+                    search_btn = "I_DE_BOSS_BEST" if (use_best and self._rule_appears("I_DE_BOSS_BEST")) else "I_DE_BOSS"
+                    if not getattr(self, "_de_boss_searched", False):
+                        if self._rule_appears(search_btn):
+                            self._de_boss_searched = True
+                            self._de_boss_center_clicks = 0
+                            return _act(f"click:{search_btn}")
+                    else:
+                        if int(getattr(self, "_de_boss_center_clicks", 0) or 0) < 2 and hasattr(runner, "C_DM_BOSS_CLICK"):
+                            self._de_boss_center_clicks = int(getattr(self, "_de_boss_center_clicks", 0) or 0) + 1
+                            return _act("click:C_DM_BOSS_CLICK")
+                        self._de_boss_searched = False
+                        self._de_boss_center_clicks = 0
+                        self._de_boss_reselects = int(getattr(self, "_de_boss_reselects", 0) or 0) + 1
+                        if self._de_boss_reselects >= 3:
+                            return _return_courtyard("quota_exhausted")
+                        if self._rule_appears(search_btn):
+                            self._de_boss_searched = True
+                            return _act(f"click:{search_btn}")
 
         # 22. Nian（年兽）：对齐 OAS Nian/script_task.py：庭院 -> 组队 -> 选年兽 -> 校验 4h 冷却 -> 自动匹配等待；
         #     超时或步数余量不足时必须主动取消 I_N_WAITING 排队再返庭院，绝不留残余队列污染后续任务。
@@ -13863,6 +14390,41 @@ class HybridTeacherPolicy:
 
         self._predict_calls = int(getattr(self, "_predict_calls", 0) or 0) + 1
         page = getattr(state, "page", None)
+        # 跨任务网络重连/周三维护「正在连接......」浮层保护：
+        # 浮层存在时游戏点击全部无效，若直接放行会原地连点 10 次撞 CIRCUIT_BREAKER（回归：3c19b7fe）。
+        # 改为耐心等待恢复；若持续超时（~30s，典型为停服维护或断网），则以 network_connecting_timeout 安全停机。
+        if self._network_connecting_overlay_visible():
+            self._net_connect_waits = int(getattr(self, "_net_connect_waits", 0) or 0) + 1
+            self._reset_device_stuck_timer()
+            if self.task == "DailyTrifles" and self.live is not None:
+                try:
+                    setattr(self.live, "_dt_wait_main", 0)
+                except Exception:
+                    pass
+            max_waits = max(1, int(getattr(self, "_net_connect_max_waits", 16) or 16))
+            if self._net_connect_waits >= max_waits:
+                self._net_connect_timed_out = True
+                self._emit(
+                    type="network_connecting_timeout",
+                    task=self.task,
+                    page=page,
+                    waits=self._net_connect_waits,
+                    max_waits=max_waits,
+                )
+                return None, 1.0, "cooldown_exhausted"
+            sleep_s = float(getattr(self, "_net_connect_sleep_s", 1.5) or 0.0)
+            if sleep_s > 0.0:
+                time.sleep(sleep_s)
+            self._emit(
+                type="network_connecting_wait",
+                task=self.task,
+                page=page,
+                waits=self._net_connect_waits,
+                max_waits=max_waits,
+            )
+            return None, 1.0, "cooldown_exhausted"
+        if getattr(self, "_net_connect_waits", 0):
+            self._net_connect_waits = 0
         self._confirm_oas_page_progress(page, last_changed=getattr(state, "last_changed", None))
         if (
             self.task == "AreaBoss"
@@ -13875,6 +14437,82 @@ class HybridTeacherPolicy:
         battle_action = self._handle_battle_phase(page)
         if battle_action is not None:
             return battle_action
+
+        # 跨任务庭院镜头自愈：若前序任务误点阴阳师导致庭院放大右移并弹出「切换皮肤/观察/替换/姿度配饰」菜单
+        # （导致左侧「探索」「封」移出画面，回归：62ee854d），轻点左上方安全空白天空立即收起菜单并复位广角镜头。
+        if (
+            page == "page_main"
+            and not self._cr.pending
+            and not self._any_battle_or_settlement_visible()
+            and self._courtyard_character_menu_visible()
+            and self.live is not None
+            and getattr(self.live, "runner", None) is not None
+        ):
+            runner_cm = self.live.runner
+            if not hasattr(runner_cm, "C_MAIN_DISMISS_CHAR_MENU"):
+                from module.atom.click import RuleClick
+                setattr(
+                    runner_cm,
+                    "C_MAIN_DISMISS_CHAR_MENU",
+                    RuleClick(
+                        roi_front=(320, 175, 110, 75),
+                        roi_back=(320, 175, 110, 75),
+                        name="main_dismiss_char_menu",
+                    ),
+                )
+            lab = "click:C_MAIN_DISMISS_CHAR_MENU"
+            self._unban_labels(lab)
+            self._clear_device_click_history()
+            self._recent_actions.append(lab)
+            return lab, 0.96, "stray_courtyard_char_menu_dismiss"
+
+        stray_exp_action = self._stray_exp_chapter_escape_action(page)
+        if stray_exp_action is not None:
+            return stray_exp_action
+
+        # 跨任务通用自愈：检测到旧队伍冲突弹窗「检测到您已经在队伍中了，请选择返回旧队伍还是退出当前队伍。」
+        # （例如前序协同对弈暂离或协战残留组队状态，导致英杰试炼/版本活动/突破/秘闻/鬼王等点挑战被拦截）
+        # 优先点击右侧黄色「退出」解除旧队伍并重置挑战连点状态，严禁点「返回队伍」或放任触发 hero_test_fire_blocked / circuit_breaker（回归：dfc3796e / 7fe50874）。
+        if (
+            not self._cr.pending
+            and self.live is not None
+            and getattr(self.live, "runner", None) is not None
+            and not self._any_battle_or_settlement_visible()
+            and page not in ("page_main", "page_battle", "page_battle_result", "page_reward")
+            and (
+                getattr(state, "last_changed", None) is False
+                or page is None
+                or page in (
+                    "page_hero_mode",
+                    "page_version_activity_event",
+                    "page_version_activity_trial",
+                    "page_area_boss",
+                    "page_realm_raid",
+                    "page_ryou_toppa",
+                    "page_secret",
+                    "page_goryou_realm",
+                    "page_soul_zones",
+                    "page_orochi",
+                    "page_exploration",
+                )
+                or bool(getattr(self, "_ht_fire_clicked", False))
+                or int(getattr(self, "_predict_calls", 0) or 0) <= 3
+            )
+        ):
+            team_exit_lab = self._already_in_team_exit_action(getattr(self.live, "runner", None), page)
+            if team_exit_lab:
+                self._ht_fire_clicked = False
+                self._ht_fire_clicked_at = 0.0
+                self._ht_fire_wait_polls = 0
+                self._ht_fire_inert_retries = 0
+                if hasattr(self, "_rr_fire_unchanged"):
+                    self._rr_fire_unchanged = 0
+                if hasattr(self, "_rt_fire_unchanged"):
+                    self._rt_fire_unchanged = 0
+                self._unban_labels(team_exit_lab)
+                self._clear_device_click_history()
+                self._recent_actions.append(team_exit_lab)
+                return team_exit_lab, 0.96, "already_in_team_exit"
 
         if self.task == "AreaBoss":
             # 若刚在 _handle_battle_phase 轮询后落回鬼王页，刷新当前真实页面再跑闭环状态机

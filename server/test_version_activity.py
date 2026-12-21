@@ -759,6 +759,46 @@ class VersionActivityTests(unittest.TestCase):
         lab5, _, _ = policy.predict_with_backoff(st_map)
         self.assertEqual(lab5, "click:C_VA_MAP_CARD_REALM_GO")
 
+    def test_hero_test_mxmj_and_team_conflict_not_misclassified_as_va_event(self):
+        """回归 7fe50874：英杰试炼「梦墟秘境」或「检测到您已经在队伍中了」弹窗绝不能误判为 page_version_activity_event。"""
+        from tasks.VersionActivity.recognizer import analyze_version_activity_frame
+
+        mxmj_ocr = [
+            _ocr_box("梦墟秘境", 151, 17, 131, 38),
+            _ocr_box("阵容", 416, 14, 40, 22),
+            _ocr_box("助手", 417, 35, 39, 20),
+            _ocr_box("123/200", 711, 26, 98, 26),
+            _ocr_box("关卡进度", 1136, 151, 80, 31),
+            _ocr_box("历练", 31, 424, 49, 28),
+            _ocr_box("技能", 23, 448, 57, 33),
+            _ocr_box("局内", 33, 495, 47, 29),
+            _ocr_box("祝福", 26, 524, 52, 30),
+            _ocr_box("奖励预览", 30, 571, 104, 33),
+            _ocr_box("阴阳术队伍预设式神录", 800, 604, 250, 29),
+            _ocr_box("挑战", 1123, 594, 101, 53),
+        ]
+        res_plain = analyze_version_activity_frame(None, ocr_items=mxmj_ocr)
+        self.assertIsNone(res_plain["page"])
+
+        team_modal_ocr = [
+            _ocr_box("检测到您已经在队伍中了，请选择返", 426, 287, 430, 25),
+            _ocr_box("回旧队伍还是退出当前队伍。", 428, 317, 332, 24),
+            _ocr_box("返回队伍", 459, 421, 131, 31),
+            _ocr_box("退出", 717, 417, 69, 40),
+            _ocr_box("奖励预览", 30, 571, 104, 33),
+            _ocr_box("队伍预设", 860, 604, 110, 29),
+            _ocr_box("挑战", 1123, 594, 101, 53),
+        ]
+        res_modal = analyze_version_activity_frame(None, ocr_items=team_modal_ocr)
+        self.assertIsNone(res_modal["page"])
+
+        real_fp = Path(r"F:\tomoe-ai\data\model-runs\dfc3796e\cleanup\frame_01.png")
+        if real_fp.exists():
+            import cv2
+            img = cv2.imread(str(real_fp))
+            res_real = analyze_version_activity_frame(img, input_color="bgr")
+            self.assertIsNone(res_real["page"])
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

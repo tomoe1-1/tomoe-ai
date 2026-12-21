@@ -226,7 +226,8 @@ def verify_record(rec, *, expected_id, expected_task, expected_config='tomoe1',
     terminal_reasons += [str(e.get('reason') or '') for e in dones]
     terminal_reasons += [str(e['stats'].get('reason') or '') for e in dones]
     incomplete_reasons = {'budget_exhausted', 'abstain', 'too_many_unsupported',
-                          'circuit_breaker', 'user_stop', 'fatal'}
+                          'circuit_breaker', 'network_connecting_timeout', 'user_stop', 'fatal',
+                          'hero_test_fire_blocked'}
     if any(r.lower() in incomplete_reasons or any(x in r.lower() for x in UNCERTAIN_ERRORS)
            for r in terminal_reasons):
         return result('needs_verification', '终态原因表示中断/失败/未知，不能被完成标记覆盖', 'terminal_conflict')

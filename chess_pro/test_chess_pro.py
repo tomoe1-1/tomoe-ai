@@ -341,25 +341,21 @@ class TestChampionshipBrain(unittest.TestCase):
         self.assertNotIn(deploys[0][1], {7, 8, 9, 10})
 
     def test_v44_qijiaoshan_lv6_chases_two_3stars(self) -> None:
-        import dataclasses
         from chess_pro.policy_model import ChessProPolicyValueNet
 
-        # Explicit reroll6 mode still holds Lv6 & chases 3x 3* before unlocking Lv7!
+        # User Directive (v133): 七角山6级先追2个3星，2个3星达成后立刻升7级继续追3星！
         net = ChessProPolicyValueNet()
         net.loaded = True
         net.predict_economy_probs = lambda _feat: {"stop": 0.05, "level_up": 0.90, "refresh": 0.05}  # type: ignore[method-assign]
         brain = ChessBrain("qijiaoshan", policy_mode="hybrid", policy_net=net)
-        brain.playbook = dataclasses.replace(brain.playbook, archetype="reroll6", target_roll_level=6)
         brain.update_hud(round_no=15, gold=62, level=6, exp_cur=0, exp_max=28, hp=60)
         brain.record_deploy("kaoru", 2, star=3)
         brain.record_deploy("hotarugusa", 4, star=2)
         self.assertEqual(brain.target_level_for_round(), 6)
         self.assertEqual(brain.decide_economy_action(), "refresh")
 
+        # 2nd 3* hits at Lv6 -> immediately unlocks Lv7!
         brain.record_deploy("hotarugusa", 4, star=3)
-        self.assertEqual(brain.target_level_for_round(), 6)
-        self.assertEqual(brain.decide_economy_action(), "refresh")
-        brain.record_deploy("yamakaze", 10, star=3)
         self.assertEqual(brain.target_level_for_round(), 7)
         self.assertEqual(brain.decide_economy_action(), "level_up")
 
@@ -1166,14 +1162,17 @@ class TestChampionshipBrain(unittest.TestCase):
         for rom in ("kaoru", "hotarugusa", "hakurou", "yamakaze", "komatsumaru", "ichimoku_ren"):
             self.assertTrue(qjs_map[rom].chase_3star, f"{rom} should be chase_3star in qijiaoshan")
 
-        # 2) v128 ablated V2_QJS_fast8 (+7% Top-2, +4% Top-4): at R18 Lv7 with 55g, 七角山 pushes Lv8 cleanly
-        #    to unlock 5-cost 寻森小鹿男 + 8-unit cap instead of rotting at Lv6/Lv7 against Lv8 lobbies!
+        # 2) User Directive (v133): 七角山6级先追2个3星，7级继续追3星！
+        #    At R18 Lv7 with 3x 3*, keep chasing 4th 3* at Lv7; once 4th 3* hits -> push Lv8 cleanly!
         b = ChessBrain("qijiaoshan", policy_mode="rule")
         b.update_hud(round_no=18, gold=55, level=7, exp_cur=16, exp_max=48, hp=45)
         for sl, rom in ((2, "kaoru"), (4, "hotarugusa"), (6, "hakurou")):
             b.record_deploy(rom, sl, star=3)
         for sl, rom in ((8, "komatsumaru"), (10, "yamakaze"), (1, "ichimoku_ren")):
             b.record_deploy(rom, sl, star=2)
+        self.assertEqual(b.target_level_for_round(), 7)
+        self.assertEqual(b.decide_economy_action(), "refresh")
+        b.record_deploy("yamakaze", 10, star=3)
         self.assertEqual(b.target_level_for_round(), 8)
         self.assertEqual(b.decide_economy_action(), "level_up")
 
@@ -2247,7 +2246,8 @@ class TestChampionshipBrain(unittest.TestCase):
 
         class _StubVis:
             def is_grigri_visible(self, rgb):
-                return True
+                # Closes cleanly once a valid non-blank card (y==360) is tapped; stays open on refresh taps (y==560)!
+                return not any(ty == 360 and tx != 640 for tx, ty in taps)
             def scan_grigri(self, rgb):
                 return opts
 
@@ -2352,7 +2352,7 @@ class TestChampionshipBrain(unittest.TestCase):
         b.record_soul_equipped(9, "kuanggu")
         b.record_soul_equipped(9, "bangjing")
         b.record_deploy("yuki_douji", 11, is_worker=False, star=1)
-        b.record_soul_equipped(11, "zhaocaimao")
+        b.record_soul_equipped(11, "wangqie")
         strips = b.plan_soul_strips(observed_stars={8: 2, 9: 2, 11: 1})
         self.assertIn(9, strips, f"Expected 2* yuki_onna with mismatched kuanggu in strips, got {strips}")
         self.assertIn(11, strips, f"Expected 1* yuki_douji in strips, got {strips}")
@@ -3621,10 +3621,10 @@ class TestChampionshipBrain(unittest.TestCase):
         from chess_pro.vision import ChessObservation
 
         # 1) Regression for b89028 #2 R26 qijiaoshan (5x3* stuck at Lv7 R17-R23!):
-        #    Hybrid NN refresh MUST NEVER hijack Priority-1 level_up!
+        #    Once 4x 3* hit at Lv7 (or 2x 3* at Lv6), hybrid NN refresh MUST NEVER hijack Priority-1 level_up!
         b_qjs = ChessBrain("qijiaoshan", policy_mode="hybrid")
-        b_qjs.update_hud(round_no=17, level=7, gold=73, exp_cur=0, exp_max=48, hp=56)
-        b_qjs.observed_stars = {1: 2, 2: 3, 3: 3, 6: 2, 7: 2, 8: 2, 10: 2}
+        b_qjs.update_hud(round_no=20, level=7, gold=73, exp_cur=0, exp_max=48, hp=56)
+        b_qjs.observed_stars = {1: 2, 2: 3, 3: 3, 6: 3, 7: 2, 8: 3, 10: 2}
         b_qjs.observed_board_count = 7
         self.assertEqual(b_qjs._decide_economy_rule(), "level_up")
         self.assertEqual(b_qjs.decide_economy_action(), "level_up")
@@ -3879,6 +3879,1749 @@ class TestChampionshipBrain(unittest.TestCase):
         b_mf.record_deploy("enma", 10, is_worker=False, star=1)
         self.assertIn(6, b_mf.plan_soul_strips(observed_stars={6: 2, 10: 1}))
         self.assertTrue(b_mf.should_strip_soul_from(6, "yinmoluo", observed_stars={6: 2, 10: 1}))
+
+    def test_v133_qijiaoshan_lv6_two_3stars_then_lv7_chase(self) -> None:
+        # User Directive: 七角山6级最好先追2个3星，7级继续追3星！
+        self.assertEqual(PLAYBOOKS["qijiaoshan"].archetype, "reroll6")
+        self.assertEqual(PLAYBOOKS["qijiaoshan"].target_roll_level, 6)
+
+        b = ChessBrain("qijiaoshan", policy_mode="hybrid")
+        # 1) At Lv6 with 0 or 1 three-star -> hold Lv6 and slow-roll above 50g!
+        b.update_hud(round_no=14, level=6, gold=58, exp_cur=0, exp_max=28, hp=66)
+        b.record_deploy("kaoru", 2, star=3)
+        b.record_deploy("hakurou", 6, star=2)
+        b.record_deploy("hotarugusa", 7, star=2)
+        b.record_deploy("komatsumaru", 8, star=2)
+        b.record_deploy("yamakaze", 10, star=2)
+        b.record_deploy("ichimoku_ren", 1, star=2)
+        self.assertEqual(b.target_level_for_round(), 6)
+        self.assertEqual(b.decide_economy_action(), "refresh")
+
+        # 2) Hit 2nd three-star at Lv6 -> IMMEDIATELY push Lv7!
+        b.record_deploy("hakurou", 6, star=3)
+        self.assertEqual(b.target_level_for_round(), 7)
+        self.assertEqual(b.decide_economy_action(), "level_up")
+
+        # 3) At Lv7 with 2 or 3 three-stars -> CONTINUE slow-rolling at Lv7 for 3rd/4th 3*!
+        b.update_hud(round_no=17, level=7, gold=62, exp_cur=0, exp_max=48, hp=56)
+        self.assertEqual(b.target_level_for_round(), 7)
+        self.assertEqual(b.decide_economy_action(), "refresh")
+        b.record_deploy("hotarugusa", 7, star=3)
+        self.assertEqual(b.target_level_for_round(), 7)
+        self.assertEqual(b.decide_economy_action(), "refresh")
+
+        # 4) Hit 4th three-star at Lv7 -> push Lv8 cleanly for 5-cost 寻森小鹿男!
+        b.record_deploy("yamakaze", 10, star=3)
+        self.assertEqual(b.target_level_for_round(), 8)
+        self.assertEqual(b.decide_economy_action(), "level_up")
+
+    def test_v134_cost_tier_odds_and_hyakki_bench_protection(self) -> None:
+        import numpy as np
+        from chess_pro.runner import LiveChessRunner
+        from chess_pro.vision import GrigriOption
+
+        # 1) 七角山 Lv5 1g finish (28% 1g odds): 7 copies of 1g kaoru at R11 G=56 HP=65 -> slow-roll at Lv5!
+        b5 = ChessBrain("qijiaoshan", policy_mode="rule")
+        b5.update_hud(round_no=11, level=5, gold=56, exp_cur=0, exp_max=20, hp=65)
+        b5.record_deploy("kaoru", 2, star=2)
+        b5.owned_copies_ledger["kaoru"] = 7
+        self.assertEqual(b5.target_level_for_round(), 5)
+        self.assertEqual(b5.decide_economy_action(), "refresh")
+
+        # 2) Regression for ba6fcf R16: 七角山 at Lv6 with 2 active chases (ichimoku_ren=6, hakurou=5) and 6 bench cards
+        #    MUST still buy 2g main_dps yamakaze instead of rejecting with -18!
+        b6 = ChessBrain("qijiaoshan", policy_mode="rule")
+        b6.update_hud(round_no=16, level=6, gold=85, exp_cur=0, exp_max=28, hp=31)
+        for sl, rom in ((1, "ichimoku_ren"), (2, "kaoru"), (6, "hakurou"), (7, "hotarugusa"), (8, "komatsumaru"), (10, "yamakaze")):
+            b6.record_deploy(rom, sl, star=2)
+        b6.owned_copies_ledger["ichimoku_ren"] = 6
+        b6.owned_copies_ledger["hakurou"] = 5
+        b6.owned_copies_ledger["yamakaze"] = 3
+        sc_yk = b6.score_shop_card(ShopCard(1, "yamakaze", "山风", 2, (440, 155)), hand_size=6)
+        self.assertGreater(sc_yk, 0.0, f"qijiaoshan Lv6 must NOT skip yamakaze (ba6fcf regression), got {sc_yk}")
+
+        # 3) 七角山 Lv7 cost-tier shift (1g drops to 12%): skip far-away 1g kaoru (<=4 copies, already 2* on board),
+        #    while STILL buying 2g yamakaze!
+        b7 = ChessBrain("qijiaoshan", policy_mode="rule")
+        b7.update_hud(round_no=17, level=7, gold=55, exp_cur=0, exp_max=48, hp=45)
+        b7.record_deploy("kaoru", 2, star=2)
+        b7.record_deploy("yamakaze", 10, star=2)
+        b7.owned_copies_ledger["kaoru"] = 4
+        b7.owned_copies_ledger["yamakaze"] = 4
+        self.assertLess(b7.score_shop_card(ShopCard(1, "kaoru", "薰", 1, (440, 155)), hand_size=5), 0.0)
+        self.assertGreater(b7.score_shop_card(ShopCard(2, "yamakaze", "山风", 2, (620, 155)), hand_size=5), 0.0)
+
+        # 4) 平安京 (zero 5g P1/P2 core) deep-rolls Lv8 when unstabilized (<5x2* & 妖刀姬<2*), then unlocks Lv9 once stabilized!
+        b_paj = ChessBrain("pinganjing", policy_mode="rule")
+        b_paj.update_hud(round_no=20, level=8, gold=58, exp_cur=0, exp_max=66, hp=55)
+        for sl, rom, st in ((1, "yasha", 2), (2, "yamausagi", 2), (4, "kachou_fuugetsu", 2), (6, "ubume", 2), (8, "aoandon", 1), (10, "youtou_hime", 1)):
+            b_paj.record_deploy(rom, sl, star=st)
+        b_paj.update_observed_bonds({"平安京": 6})
+        self.assertEqual(b_paj.target_level_for_round(), 8)
+        b_paj.record_deploy("youtou_hime", 10, star=2)
+        self.assertEqual(b_paj.target_level_for_round(), 9)
+
+        # 5) Triple-5g 海国 unlocks Lv9 cleanly at R20 once 4x2* & HP>=38!
+        b_hg = ChessBrain("haiguo", policy_mode="rule")
+        b_hg.update_hud(round_no=20, level=8, gold=64, exp_cur=0, exp_max=66, hp=44)
+        for sl, rom in ((1, "kanihime"), (3, "umi_no_Chou"), (5, "bakekujira"), (6, "kujira")):
+            b_hg.record_deploy(rom, sl, star=2)
+        self.assertEqual(b_hg.target_level_for_round(), 9)
+
+        # 6) Fast-8 Lv8+ 2g stop-loss: 大江山 at Lv8 skips 2g onikiri (<=5 copies, already 2* on board), buys at 6 copies!
+        b_djs = ChessBrain("dajiangshan", policy_mode="rule")
+        b_djs.update_hud(round_no=19, level=8, gold=40, exp_cur=0, exp_max=66, hp=40)
+        b_djs.record_deploy("onikiri", 8, star=2)
+        b_djs.owned_copies_ledger["onikiri"] = 4
+        self.assertLess(b_djs.score_shop_card(ShopCard(1, "onikiri", "鬼切", 2, (440, 155)), hand_size=4), 0.0)
+        b_djs.owned_copies_ledger["onikiri"] = 6
+        self.assertGreater(b_djs.score_shop_card(ShopCard(1, "onikiri", "鬼切", 2, (440, 155)), hand_size=4), 0.0)
+
+        # 7) Post-Hyakki soul inflation regression (640c36 & ba6fcf R19): 6 shikigami + 4 souls = 10 hand cards
+        #    MUST NOT sell un-deployed shiki or active chase_3star yamakaze/kaoru!
+        b_hy = ChessBrain("qijiaoshan", policy_mode="rule")
+        b_hy.update_hud(round_no=19, level=7, gold=45, hp=15)
+        for sl, rom in ((1, "ichimoku_ren"), (2, "kaoru"), (6, "hakurou"), (7, "hotarugusa"), (8, "komatsumaru"), (10, "yamakaze")):
+            b_hy.record_deploy(rom, sl, star=2)
+        b_hy.owned_copies_ledger["yamakaze"] = 5
+        b_hy.owned_copies_ledger["kaoru"] = 5
+        hand_hy = [
+            HandCard("shikigami", "shiki", "季", (200, 628), (170, 560, 60, 110), 0.96, star=1),
+            HandCard("shikigami", "yamakaze", "山风", (280, 628), (250, 560, 60, 110), 0.96, star=1),
+            HandCard("shikigami", "yamakaze", "山风", (360, 628), (330, 560, 60, 110), 0.96, star=1),
+            HandCard("shikigami", "kaoru", "薰", (440, 628), (410, 560, 60, 110), 0.96, star=1),
+            HandCard("shikigami", "kaoru", "薰", (520, 628), (490, 560, 60, 110), 0.96, star=1),
+            HandCard("shikigami", "ashura", "阿修罗", (600, 628), (570, 560, 60, 110), 0.96, star=1),
+            HandCard("soul", "poshi", "破势", (680, 628), (650, 560, 60, 110), 0.96),
+            HandCard("soul", "wangqie", "网切", (760, 628), (730, 560, 60, 110), 0.96),
+            HandCard("soul", "dizangxiang", "地藏像", (840, 628), (810, 560, 60, 110), 0.96),
+            HandCard("soul", "yinmoluo", "阴摩罗", (920, 628), (890, 560, 60, 110), 0.96),
+        ]
+        b_hy.sync_hand(hand_hy)
+        sells_hy = [c.name for c in b_hy.plan_bench_sells(hand_hy, urgent=True)]
+        self.assertEqual(sells_hy, ["ashura"], f"Only off-lineup ashura may be sold on post-Hyakki soul overflow, got {sells_hy}")
+
+        # 8) _handle_grigri anti-stuck guard (fab987 regression): if slot 1 fails to close modal, fallback picks slot 3!
+        class _DevGr:
+            def __init__(self):
+                self.taps = []
+            def tap(self, x, y, after_s=0.0):
+                self.taps.append((x, y))
+            def screenshot(self):
+                return np.zeros((720, 1280, 3), dtype=np.uint8)
+
+        class _VisGr:
+            def __init__(self, dev):
+                self.dev = dev
+            def is_grigri_visible(self, rgb):
+                # Slot 1 (x~366) fails; slot 3 (x~920) succeeds and closes modal!
+                return not any(tx >= 850 for tx, _ in self.dev.taps)
+            def scan_grigri(self, rgb):
+                return [
+                    GrigriOption(1, "silver", "大江山朱印·贰", "大江山朱印1", (366, 270), (366, 540), 1),
+                    GrigriOption(2, "silver", "_", "_", (643, 270), (643, 540), 1),
+                    GrigriOption(3, "silver", "冥府朱印·贰", "冥府朱印贰", (920, 270), (920, 540), 1),
+                ]
+
+        dev_gr = _DevGr()
+        runner_gr = LiveChessRunner.__new__(LiveChessRunner)
+        runner_gr.device = dev_gr
+        runner_gr.vision = _VisGr(dev_gr)
+        runner_gr._log_event = lambda *a, **kw: None
+        b_gr = ChessBrain("dajiangshan", policy_mode="rule")
+        b_gr.update_hud(round_no=17, level=7, gold=50, hp=40)
+        runner_gr._handle_grigri("test_gr", b_gr, np.zeros((720, 1280, 3), dtype=np.uint8))
+        self.assertEqual(b_gr.grigris_picked, ["冥府朱印·贰"], f"Expected fallback pick once slot 1 stuck, got {b_gr.grigris_picked}")
+
+    def test_v135_fast8_tempo_carry_swap_protect_and_qjs_rule_align(self) -> None:
+        # 1) Regression for 108836 R17-R20 & 3ecfd2 R17-R19: ALL fast8 comps MUST hit Lv7 on R14-R15 (down to 40g)
+        #    and spike Lv8 cleanly at R17 (down to 20g) / R18-R19 (down to 16g) instead of stalling at Lv7!
+        b_djs = ChessBrain("dajiangshan", policy_mode="rule")
+        b_djs.update_hud(round_no=14, level=6, gold=52, exp_cur=20, exp_max=32, hp=75)
+        self.assertEqual(b_djs.level_up_floor(3), 40)
+        self.assertEqual(b_djs.decide_economy_action(), "level_up")
+
+        b_hy = ChessBrain("huyao", policy_mode="rule")
+        b_hy.update_hud(round_no=17, level=7, gold=56, exp_cur=16, exp_max=48, hp=55)
+        self.assertEqual(b_hy.level_up_floor(8), 20)
+        self.assertEqual(b_hy.decide_economy_action(), "level_up")
+
+        b_hy.update_hud(round_no=19, level=7, gold=52, exp_cur=12, exp_max=48, hp=50)
+        self.assertEqual(b_hy.level_up_floor(9), 16)
+        self.assertEqual(b_hy.decide_economy_action(), "level_up")
+
+        # 2) Regression for 108836 R26 & bc78ce R26: with 7/6 大江山 (emblem surplus), swapping in 1* aoandon
+        #    for 2鬼火 MUST recall 1-cost 2* 山童/觉 — NEVER 4-cost P1 main_dps 1* 茨木童子!
+        b_sw = ChessBrain("dajiangshan", policy_mode="rule")
+        b_sw.update_hud(round_no=26, level=9, gold=5, hp=16)
+        b_sw.record_deploy("yamawaro", 1, star=2)
+        b_sw.record_deploy("kaku", 3, star=2)
+        b_sw.record_deploy("keisei_chihime", 4, star=2)
+        b_sw.record_deploy("bakedanuki", 5, star=2)
+        b_sw.record_deploy("onikiri", 6, star=2)
+        b_sw.record_deploy("ibaraki_douji", 8, star=1)
+        b_sw.record_deploy("youtou_hime", 10, star=2)
+        b_sw.record_deploy("shuten_douji", 7, star=2)
+        b_sw.update_observed_bonds({"大江山": 7, "强体": 4, "追击": 2, "鬼火": 1})
+        hand_ao = [HandCard("shikigami", "aoandon", "青行灯", (400, 628), (370, 560, 60, 110), 0.96, star=1)]
+        sw = b_sw.plan_worker_swap(hand_ao, observed_stars={1: 2, 3: 2, 4: 2, 5: 2, 6: 2, 7: 2, 8: 1, 10: 2})
+        self.assertIsNotNone(sw)
+        self.assertIn(sw[0], (1, 3, 6), f"Must recall surplus 1-2g filler (slot 1/3/6), NEVER 1* 茨木童子 (slot 8)! got {sw}")
+
+        # 3) Regression for da102f R19 (HP=8, Lv6, 20g < 28g needed for Lv7, 2x3*): MUST NOT pump unreachable
+        #    partial EXP clicks at HP<=34 — must roll for power instead!
+        b_qjs = ChessBrain("qijiaoshan", policy_mode="hybrid")
+        b_qjs.update_hud(round_no=19, level=6, gold=20, exp_cur=0, exp_max=28, hp=8)
+        for sl, rom, st in ((1, "ichimoku_ren", 2), (2, "kaoru", 3), (6, "hakurou", 3), (7, "hotarugusa", 2), (8, "komatsumaru", 2), (10, "yamakaze", 2)):
+            b_qjs.record_deploy(rom, sl, star=st)
+        self.assertEqual(b_qjs.decide_economy_action(), "refresh")
+
+        # 4) Regression for 3ecfd2 R20: even when bench_tight (7+ cards), NEVER fallback-equip attack soul 狂骨
+        #    onto a known front_tank (yume_san_byakuzou/miketsu)!
+        b_eq = ChessBrain("huyao", policy_mode="rule")
+        b_eq.update_hud(round_no=20, level=8, gold=10, hp=45)
+        b_eq.record_deploy("miketsu", 1, star=2)
+        b_eq.record_deploy("yume_san_byakuzou", 3, star=2)
+        hand_7 = [
+            HandCard("soul", "kuanggu", "狂骨", (200, 620), (170, 560, 60, 110), 0.96),
+        ] + [
+            HandCard("shikigami", "youko", "妖狐", (300 + i * 70, 628), (270 + i * 70, 560, 60, 110), 0.96, star=1)
+            for i in range(6)
+        ]
+        eqs = b_eq.plan_soul_equips(hand_7, observed_stars={1: 2, 3: 2})
+        self.assertEqual(eqs, [], f"Must NOT dump 狂骨 onto front_tank slots 1/3 even when bench_tight, got {eqs}")
+
+    def test_v136_qjs_lv7_lv8_escape_5g_3star_focus_and_swap_bond_guard(self) -> None:
+        # 1) Regression for 2f7426 (qijiaoshan): once 2x3* hit at Lv6 R17 (G=51, HP=47), push Lv7 immediately
+        #    down to 30g instead of sitting at Lv6 for 2 extra rounds!
+        b_q6 = ChessBrain("qijiaoshan", policy_mode="hybrid")
+        b_q6.update_hud(round_no=17, level=6, gold=51, exp_cur=16, exp_max=36, hp=47)
+        for sl, rom, st in ((1, "ichimoku_ren", 2), (2, "kaoru", 3), (6, "hakurou", 3), (7, "hotarugusa", 2), (8, "komatsumaru", 2), (10, "yamakaze", 2)):
+            b_q6.record_deploy(rom, sl, star=st)
+        self.assertEqual(b_q6.level_up_floor(5), 30)
+        self.assertEqual(b_q6.decide_economy_action(free_refresh=5), "level_up")
+
+        # 2) Regression for 2f7426 R23 (qijiaoshan Lv7, HP=12, G=52, 3x3*, free_refresh=7): MUST spike Lv8
+        #    BEFORE wasting prep time on free_refresh!
+        b_q7 = ChessBrain("qijiaoshan", policy_mode="hybrid")
+        b_q7.update_hud(round_no=23, level=7, gold=52, exp_cur=0, exp_max=48, hp=12)
+        for sl, rom, st in ((1, "ichimoku_ren", 2), (2, "kaoru", 3), (6, "hakurou", 3), (7, "hotarugusa", 3), (8, "komatsumaru", 2), (10, "yamakaze", 2), (3, "shiki", 2)):
+            b_q7.record_deploy(rom, sl, star=st)
+        self.assertEqual(b_q7.target_level_for_round(), 8)
+        self.assertEqual(b_q7.decide_economy_action(free_refresh=7), "level_up")
+
+        # 3) Regression for f11714 #2 R31 (alive=2, 5-cost 月读 at 7/9): stop buying unrelated already-2* 4g tank
+        #    (kumon_fuken_gaku at 3 copies) so every gold funds rolls for 3* 月读!
+        b_ld = ChessBrain("liudao", policy_mode="rule")
+        b_ld.update_hud(round_no=31, level=9, gold=14, hp=28, alive_players=2)
+        b_ld.record_deploy("tsukuyomi", 8, star=2)
+        b_ld.record_deploy("kumon_fuken_gaku", 7, star=2)
+        b_ld.owned_copies_ledger["tsukuyomi"] = 7
+        b_ld.owned_copies_ledger["kumon_fuken_gaku"] = 3
+        self.assertLess(b_ld.score_shop_card(ShopCard(1, "kumon_fuken_gaku", "云间不见岳", 4, (440, 155)), hand_size=4), 0.0)
+        self.assertGreater(b_ld.score_shop_card(ShopCard(2, "tsukuyomi", "月读", 5, (620, 155)), hand_size=4), 100.0)
+
+        # 4) Regression for d17e13 R20: at 5/6 大江山, NEVER recall a unique 大江山 unit for 1* non-primary aoandon!
+        b_djs = ChessBrain("dajiangshan", policy_mode="rule")
+        b_djs.update_hud(round_no=20, level=8, gold=6, hp=36)
+        b_djs.record_deploy("onikiri", 12, star=1)
+        b_djs.record_deploy("ibaraki_douji", 8, star=1)
+        b_djs.update_observed_bonds({"大江山": 5, "强体": 4, "鬼火": 1})
+        hand_ao = [HandCard("shikigami", "aoandon", "青行灯", (400, 628), (370, 560, 60, 110), 0.96, star=1)]
+        self.assertIsNone(b_djs.plan_worker_swap(hand_ao, observed_stars={12: 1, 8: 1}))
+
+        # 5) Regression for 07ffe8 R16-R17: Fast-8 stuck Lv6 at R16-R17 with 52g MUST finish Lv7 down to 30g!
+        b_pa = ChessBrain("pinganjing", policy_mode="rule")
+        b_pa.update_hud(round_no=16, level=6, gold=52, exp_cur=16, exp_max=36, hp=60)
+        self.assertEqual(b_pa.level_up_floor(5), 30)
+        self.assertEqual(b_pa.decide_economy_action(), "level_up")
+
+    def test_v137_rank1_silver_guard_reconnect_modal_and_lv9_escape(self) -> None:
+        from pathlib import Path
+        import cv2
+        from chess_pro.vision import ChessVision
+
+        # 1) Regression for 9cca3d #2 R25-R29 (8x2* at Lv8, 36 HP, 0/66 EXP = 17 clicks!):
+        #    lv9_stab_escape MUST allow clicks_to_level <= 17 so 8x2* pushes Lv9 instead of rolling to 0g at Lv8!
+        b = ChessBrain("dajiangshan", policy_mode="rule")
+        b.update_hud(round_no=25, level=8, gold=20, exp_cur=0, exp_max=66, hp=36)
+        b.update_observed_bonds({"大江山": 6, "强体": 3, "鬼火": 2})
+        b.sync_board_stars({1: 2, 2: 2, 3: 2, 4: 2, 5: 2, 6: 2, 8: 2, 10: 2})
+        self.assertEqual(b.level_up_floor(17), 0)
+        self.assertEqual(b.decide_economy_action(), "level_up")
+
+        # 2) Live screenshot regressions: 5adebe (第六名 + 正在连接 + 对局结束) MUST NEVER return rank=1;
+        #    9cca3d (第二名 + 恭喜大人获得) MUST return rank=2!
+        v = ChessVision()
+        p_fake1 = Path(r"F:\tomoe-ai\data\chess_pro\shots\20261215_231555_auto_5adebe_result_rank1.png")
+        if p_fake1.is_file():
+            rgb_f1 = cv2.cvtColor(cv2.imread(str(p_fake1)), cv2.COLOR_BGR2RGB)
+            rk_f1 = v.read_game_over_rank(rgb_f1)
+            self.assertNotIn(rk_f1, (1, 2, 3, 4), f"5adebe 第六名+正在连接 MUST NEVER read Top-4, got {rk_f1}")
+        p_r2 = Path(r"F:\tomoe-ai\data\chess_pro\shots\20261215_212806_auto_9cca3d_gameover_rank2.png")
+        if p_r2.is_file():
+            rgb_r2 = cv2.cvtColor(cv2.imread(str(p_r2)), cv2.COLOR_BGR2RGB)
+            self.assertEqual(v.read_game_over_rank(rgb_r2), 2)
+
+    def test_v138_mega_bank_qjs_lv7_and_roll_cap(self) -> None:
+        # 1) Regression for b583c0 (qijiaoshan Lv6, R16, HP=24, G=118, 1x3*):
+        #    with >=75g mega-bank & HP<=28 at R16+, unlock Lv7 (+1 board unit) while keeping 90g+ to roll at Lv7!
+        b = ChessBrain("qijiaoshan", policy_mode="hybrid")
+        b.update_hud(round_no=16, level=6, gold=118, exp_cur=8, exp_max=36, hp=24)
+        for sl, rom, st in ((1, "ichimoku_ren", 2), (2, "kaoru", 3), (6, "hakurou", 2), (7, "hotarugusa", 2), (8, "komatsumaru", 2), (10, "yamakaze", 2)):
+            b.record_deploy(rom, sl, star=st)
+        self.assertEqual(b.target_level_for_round(), 7)
+        self.assertEqual(b.decide_economy_action(), "level_up")
+
+        # 2) Healthy HP (>28) at R16 Lv6 with only 1x3* STILL stays Lv6 to chase 2nd 3* per user directive!
+        b_ok = ChessBrain("qijiaoshan", policy_mode="hybrid")
+        b_ok.update_hud(round_no=16, level=6, gold=118, exp_cur=8, exp_max=36, hp=52)
+        for sl, rom, st in ((1, "ichimoku_ren", 2), (2, "kaoru", 3), (6, "hakurou", 2), (7, "hotarugusa", 2), (8, "komatsumaru", 2), (10, "yamakaze", 2)):
+            b_ok.record_deploy(rom, sl, star=st)
+        self.assertEqual(b_ok.target_level_for_round(), 6)
+        # Mega-bank (>=75g) at R14+ allows up to 30 rolls (never strands 80g+ due to old 10/14 roll cap!)
+        b_ok.refreshes_this_round = 20
+        self.assertEqual(b_ok.decide_economy_action(), "refresh")
+
+        # 3) R14 mega-bank (103g, b583c0 R14) also allows >10 rolls while respecting 50g interest!
+        b_r14 = ChessBrain("qijiaoshan", policy_mode="hybrid")
+        b_r14.update_hud(round_no=14, level=6, gold=103, exp_cur=4, exp_max=36, hp=55)
+        b_r14.refreshes_this_round = 15
+        self.assertEqual(b_r14.decide_economy_action(), "refresh")
+
+    def test_v139_lv9_gating_and_alive_glitch_guard(self) -> None:
+        # 1) Regression for 6fc478 (dajiangshan R21 Lv8, HP=57, G=36, 4x2*, ONLY 4/6 大江山):
+        #    MUST NOT prematurely rush Lv9 with broken <5/6 primary synergy — roll at Lv8 for 茨木/酒吞 first!
+        b_djs = ChessBrain("dajiangshan", policy_mode="rule")
+        b_djs.update_hud(round_no=21, level=8, gold=36, exp_cur=4, exp_max=66, hp=57)
+        for sl, rom, st in ((1, "yamawaro", 2), (3, "kaku", 2), (5, "bakedanuki", 1), (12, "onikiri", 2), (2, "yuki_onna", 2), (4, "aoandon", 1)):
+            b_djs.record_deploy(rom, sl, star=st)
+        b_djs.update_observed_bonds({"大江山": 4, "强体": 4})
+        self.assertEqual(b_djs.target_level_for_round(), 8)
+        self.assertEqual(b_djs.decide_economy_action(), "refresh")
+
+        # 2) Regression for 75e3db (#3 huyao R25 Lv8, HP=49, G=11, 6/6 狐妖, 3x2*, alive=3):
+        #    MUST break Lv8 Catch-22 deadlock and push Lv9 cleanly instead of rolling to 5g at Lv8 for 7 rounds!
+        b_hy = ChessBrain("huyao", policy_mode="rule")
+        b_hy.update_hud(round_no=25, level=8, gold=11, exp_cur=12, exp_max=66, hp=49, alive_players=3)
+        for sl, rom, st in ((1, "yume_san_byakuzou", 2), (2, "jinten_tamamonomae", 2), (4, "youko", 1), (6, "hon_shin_sanbi_kitsune", 2), (7, "kuda_gitsune", 1), (10, "kuzu_no_ha", 1)):
+            b_hy.record_deploy(rom, sl, star=st)
+        b_hy.update_observed_bonds({"狐妖": 6, "嗜战": 3, "鬼火": 2})
+        self.assertEqual(b_hy.target_level_for_round(), 9)
+        self.assertEqual(b_hy.level_up_floor(14), 0)
+        self.assertEqual(b_hy.decide_economy_action(), "level_up")
+
+        # 3) Regression for cd5007 (R22 alive=6 -> R23 bogus single-frame alive=2 -> R25 alive=4):
+        #    >=4 alive drop in a single tick MUST require 2 consecutive confirming reads!
+        b_al = ChessBrain("mingfu", policy_mode="rule")
+        b_al.update_hud(round_no=22, alive_players=6)
+        self.assertEqual(b_al.alive_players, 6)
+        b_al.update_hud(round_no=23, alive_players=2)
+        self.assertEqual(b_al.alive_players, 6)
+        b_al.update_hud(round_no=23, alive_players=2)
+        self.assertEqual(b_al.alive_players, 2)
+
+    def test_v140_qjs_lv6_bench_ab52d0_lv9_escape_and_3star_sniper(self) -> None:
+        # 1) Regression for 207984 (qijiaoshan Lv6, R17, HP=19, G=81, 1x3*):
+        #    a) critical_survival (hp<=22) MUST NOT block clean instant Lv6->Lv7 spike with 50g+ left!
+        #    b) at Lv6 with >=4 bench cards, skip brand-new non-primary P2 shiki so bench stays clean for 七角山 3*!
+        b_q = ChessBrain("qijiaoshan", policy_mode="hybrid")
+        b_q.update_hud(round_no=17, level=6, gold=81, exp_cur=8, exp_max=36, hp=19)
+        for sl, rom, st in ((1, "ichimoku_ren", 2), (2, "kaoru", 2), (6, "hakurou", 3), (7, "hotarugusa", 2), (8, "yamakaze", 1), (10, "komatsumaru", 2)):
+            b_q.record_deploy(rom, sl, star=st)
+        self.assertEqual(b_q.target_level_for_round(), 7)
+        self.assertEqual(b_q.decide_economy_action(), "level_up")
+        self.assertLess(b_q.score_shop_card(ShopCard(1, "shiki", "季", 3, (440, 155)), hand_size=5), 0.0)
+
+        # 2) Regression for ab52d0 (huyao R25 Lv8, HP=20, G=16, 7x2*, 7/6 狐妖):
+        #    7-8x2* board at HP=20 MUST escape Lv8 -> Lv9 instead of rolling to 0g for 5 straight rounds!
+        b_hy = ChessBrain("huyao", policy_mode="rule")
+        b_hy.update_hud(round_no=25, level=8, gold=16, exp_cur=0, exp_max=66, hp=20)
+        b_hy.update_observed_bonds({"狐妖": 7, "遗念": 3, "分裂": 2, "鬼火": 2})
+        b_hy.sync_board_stars({1: 2, 2: 2, 3: 2, 5: 2, 6: 2, 7: 2, 8: 2, 10: 1})
+        self.assertEqual(b_hy.target_level_for_round(), 9)
+        self.assertEqual(b_hy.level_up_floor(17), 0)
+        self.assertEqual(b_hy.decide_economy_action(), "level_up")
+
+        # 3) Regression for d80b0c (#3 dajiangshan R28 Lv9, 9/9 full board, 茨木童子 6/9):
+        #    MUST skip brand-new 0-copy non-primary P2 youtou_hime / aoandon so gold funds 3* 茨木童子 rolls!
+        b_d = ChessBrain("dajiangshan", policy_mode="rule")
+        b_d.update_hud(round_no=28, level=9, gold=17, hp=28, alive_players=3)
+        for sl, rom, st in (
+            (1, "shuten_douji", 2), (3, "bakedanuki", 1), (4, "keisei_chihime", 2),
+            (5, "yamawaro", 2), (6, "ibaraki_douji", 2), (7, "kaku", 2),
+            (8, "onikiri", 2), (9, "yuki_onna", 2), (12, "kotodama", 2),
+        ):
+            b_d.record_deploy(rom, sl, star=st)
+        b_d.owned_copies_ledger["ibaraki_douji"] = 6
+        self.assertLess(b_d.score_shop_card(ShopCard(1, "youtou_hime", "妖刀姬", 4, (440, 155)), hand_size=4), 0.0)
+        self.assertLess(b_d.score_shop_card(ShopCard(2, "aoandon", "青行灯", 4, (620, 155)), hand_size=4), 0.0)
+        self.assertGreater(b_d.score_shop_card(ShopCard(3, "ibaraki_douji", "茨木童子", 4, (800, 155)), hand_size=4), 100.0)
+
+    def test_v141_no_unbuyable_refresh_and_winstreak_lv9_escape(self) -> None:
+        # 1) Regression for 2d8959 R26/R27 & 6c0f99 R28: NEVER pay 2g to refresh at g<=2 (0g can buy nothing!),
+        #    and at Lv8/Lv9 NEVER let hybrid OR rule refresh at g=3..6 when needing 4/5-cost carries!
+        for mode in ("rule", "hybrid"):
+            b2 = ChessBrain("pinganjing", policy_mode=mode)
+            b2.update_hud(round_no=28, level=8, gold=2, hp=10, alive_players=3)
+            self.assertEqual(b2.decide_economy_action(), "stop", f"mode={mode} MUST NEVER refresh at g=2 -> 0g!")
+
+            b_ld = ChessBrain("liudao", policy_mode=mode)
+            b_ld.update_hud(round_no=27, level=9, gold=5, hp=22, alive_players=2)
+            for sl, rom, st in (
+                (1, "gashadokuro", 2), (2, "omoikane", 2), (3, "miketsu", 2),
+                (5, "korouka", 2), (6, "taira_no_masakado", 2), (7, "kumon_fuken_gaku", 2),
+                (9, "yume_san_byakuzou", 2), (10, "kotodama", 1),
+            ):
+                b_ld.record_deploy(rom, sl, star=st)
+            self.assertEqual(b_ld.decide_economy_action(), "stop", f"mode={mode} MUST NOT refresh at 5g past 月读/言灵!")
+            b_ld.update_hud(round_no=27, level=9, gold=3, hp=22, alive_players=2)
+            self.assertEqual(b_ld.decide_economy_action(), "stop", f"mode={mode} MUST NOT refresh at 3g past 月读/言灵!")
+
+        # 2) Regression for 2d8959 (#2 liudao R23-R27 7-win-streak @ 22 HP Lv8) & 6c0f99 (#3 pinganjing R22 6x2* @ 27 HP):
+        #    3+ win-streak at R22+ Lv8 (4+x2*, HP>=18) AND R22+ 6x2* (HP>=20) MUST push Lv9 cleanly!
+        b_ws = ChessBrain("liudao", policy_mode="rule")
+        b_ws.update_hud(round_no=23, level=8, gold=16, exp_cur=8, exp_max=66, hp=22, streak=3, alive_players=3)
+        b_ws.update_observed_bonds({"遗念": 5, "流火": 4, "鬼火": 3})
+        b_ws.sync_board_stars({1: 2, 2: 2, 3: 2, 5: 2, 6: 1, 7: 1, 9: 1, 10: 1})
+        self.assertEqual(b_ws.target_level_for_round(), 9)
+        self.assertEqual(b_ws.level_up_floor(15), 0)
+        self.assertEqual(b_ws.decide_economy_action(), "level_up")
+
+        b_paj = ChessBrain("pinganjing", policy_mode="rule")
+        b_paj.update_hud(round_no=22, level=8, gold=25, exp_cur=4, exp_max=66, hp=27, alive_players=6)
+        b_paj.update_observed_bonds({"平安京": 6, "回响": 2, "嗜战": 2})
+        b_paj.sync_board_stars({1: 2, 2: 1, 4: 2, 6: 1, 7: 2, 8: 2, 10: 2, 12: 2})
+        self.assertEqual(b_paj.target_level_for_round(), 9)
+        self.assertEqual(b_paj.decide_economy_action(), "level_up")
+
+    def test_v142_lv7_survival_roll_and_shop_open_ocr_fallback(self) -> None:
+        # 1) Regression for 6dd81b (#8 mingfu R17 Lv7, HP=23, G=13, -9 loss streak, 3x2*):
+        #    at HP<=26 when Lv8 is unaffordable (g < gold_to_level), MUST return 'refresh' instead of 'stop'!
+        b_m = ChessBrain("mingfu", policy_mode="hybrid")
+        b_m.update_hud(round_no=17, level=7, gold=13, exp_cur=8, exp_max=48, hp=23, streak=-9, alive_players=8)
+        b_m.update_observed_bonds({"冥府": 3, "大江山": 2})
+        b_m.sync_board_stars({1: 2, 3: 1, 4: 2, 5: 1, 7: 1, 8: 1, 12: 2})
+        self.assertEqual(b_m._decide_economy_rule(), "refresh")
+        self.assertEqual(b_m.decide_economy_action(), "refresh")
+
+        # 2) Live screenshot verification of is_shop_open(allow_ocr_fallback=True)
+        from pathlib import Path
+        import cv2
+        from chess_pro.vision import ChessVision
+        v = ChessVision()
+        p_open = Path(r"F:\tomoe-ai\data\chess_pro\shots\20261216_093040_auto_75e3db_r25.png")
+        p_closed = Path(r"F:\tomoe-ai\data\chess_pro\shots\20261216_093040_auto_75e3db_r20.png")
+        if p_open.is_file() and p_closed.is_file():
+            self.assertTrue(v.is_shop_open(cv2.cvtColor(cv2.imread(str(p_open)), cv2.COLOR_BGR2RGB), allow_ocr_fallback=True))
+            self.assertFalse(v.is_shop_open(cv2.cvtColor(cv2.imread(str(p_closed)), cv2.COLOR_BGR2RGB), allow_ocr_fallback=True))
+
+    def test_v143_lv8_anti_suicide_qjs_lv7_emblem_holder_and_grigri_unblock(self) -> None:
+        # 1) Regression for 476089/1d131a/7f51aa (R16 Lv7 HP=32-36 draining 48g -> 2-10g for Lv8!):
+        #    MUST enforce >=20g roll floor at R16 (never suicide Lv8 leaving 3g!) and save 1 round for R17!
+        b_hg = ChessBrain("haiguo", policy_mode="rule")
+        b_hg.update_hud(round_no=16, level=7, gold=51, exp_cur=0, exp_max=48, hp=33, alive_players=8)
+        b_hg.record_deploy("kanihime", 5, star=2)
+        b_hg.record_deploy("kujira", 4, star=2)
+        b_hg.record_deploy("kaku", 7, star=2)
+        b_hg.record_deploy("umi_no_Chou", 3, star=1)
+        b_hg.record_deploy("bakekujira", 1, star=1)
+        b_hg.record_deploy("kappa", 6, star=1)
+        b_hg.record_deploy("korouka", 2, star=1)
+        self.assertGreaterEqual(b_hg.level_up_floor(12), 20)
+        self.assertEqual(b_hg.decide_economy_action(), "stop")
+
+        # 2) Regression for dac1d8 (R17 Lv7 HP=36 with 0x2* paper board, G=50, 10 clicks=40g -> 10g left):
+        #    MUST NOT suicide Lv8 leaving 10g on a 0x2* board — MUST roll at Lv7 to stabilize 2* first!
+        b_mf = ChessBrain("mingfu", policy_mode="rule")
+        b_mf.update_hud(round_no=17, level=7, gold=50, exp_cur=8, exp_max=48, hp=36, alive_players=7)
+        for sl, rom in ((1, "kuro_douji"), (2, "shiro_mujou"), (3, "aoandon"), (4, "hangan"), (5, "shiro_douji"), (6, "gashadokuro"), (7, "kaku")):
+            b_mf.record_deploy(rom, sl, star=1)
+        self.assertGreaterEqual(b_mf.level_up_floor(10), 16)
+        self.assertEqual(b_mf.decide_economy_action(), "refresh")
+
+        # 3) Regression for 0a9a9f (R17 Lv7 HP=19, 3x2*, G=35, 9 clicks=36g / 8 clicks=32g -> 3g left):
+        #    MUST roll at Lv7 for survival instead of hitting Lv8 at 1-3g with 0 rolls!
+        b_pa = ChessBrain("pinganjing", policy_mode="rule")
+        b_pa.update_hud(round_no=17, level=7, gold=35, exp_cur=16, exp_max=48, hp=19, alive_players=5)
+        for sl, rom, st in ((1, "yasha", 2), (2, "yamausagi", 2), (4, "ubume", 2), (6, "kachou_fuugetsu", 1), (8, "onikiri", 1), (10, "aoandon", 1), (12, "kujira", 1)):
+            b_pa.record_deploy(rom, sl, star=st)
+        self.assertGreaterEqual(b_pa.level_up_floor(8), 16)
+        self.assertEqual(b_pa.decide_economy_action(), "refresh")
+
+        # 4) Regression for b09ba3 R19 (qijiaoshan Lv7 <3x3* hand>=5): skip brand-new non-primary shiki!
+        b_qjs = ChessBrain("qijiaoshan", policy_mode="rule")
+        b_qjs.update_hud(round_no=19, level=7, gold=44, hp=12)
+        for sl, rom in ((3, "ichimoku_ren"), (4, "komatsumaru"), (6, "kaoru"), (7, "hotarugusa"), (8, "hakurou"), (10, "yamakaze")):
+            b_qjs.record_deploy(rom, sl, star=2)
+        sc_shiki = ShopCard(slot=1, romaji="shiki", name="季", price=3, click_xy=(350, 200))
+        self.assertLess(b_qjs.score_shop_card(sc_shiki, hand_size=6), 0.0)
+
+        # 5) Regression for 476089 (海国纹章 stuck in hand while all board units already have 海国):
+        #    plan_bench_sells MUST protect 1 non-海国 bench unit as emblem holder instead of selling it!
+        b_eh = ChessBrain("haiguo", policy_mode="rule")
+        b_eh.update_hud(round_no=17, level=8, gold=10, hp=33)
+        for sl, rom in ((3, "umi_no_Chou"), (4, "kujira"), (5, "kanihime"), (6, "suzuka_gozen")):
+            b_eh.record_deploy(rom, sl, star=2)
+        hand_eh = [
+            HandCard("emblem", "海国纹章", "海国纹章", (300, 630), (260, 560, 80, 110), 0.99),
+            HandCard("shikigami", "kaku", "觉", (400, 630), (360, 560, 80, 110), 0.99, star=2),
+            HandCard("shikigami", "korouka", "古笼火", (500, 630), (460, 560, 80, 110), 0.99, star=1),
+        ]
+        b_eh.sync_hand(hand_eh)
+        sells_eh = b_eh.plan_bench_sells(hand_eh, urgent=True)
+        sold_names = [c.name for c in sells_eh]
+        self.assertNotIn("kaku", sold_names, "MUST keep best non-海国 holder kaku 2* for 海国纹章!")
+        self.assertIn("korouka", sold_names)
+
+        # 6) Regression for b09ba3 R17: _handle_grigri 8/8 full-bench auto-unblock ('收起' -> sell 1 -> reopen -> pick #1!)
+        import numpy as np
+        from chess_pro.vision import GrigriOption
+        from chess_pro.runner import LiveChessRunner
+        class _DevGr143:
+            def __init__(self):
+                self.taps = []
+                self.hidden = False
+                self.sold = False
+                self.closed = False
+            def tap(self, x, y, after_s=0.0):
+                self.taps.append((x, y))
+                if abs(x - 1200) <= 20 and abs(y - 450) <= 20:
+                    self.hidden = not self.hidden
+                elif abs(x - 360) <= 40 and self.sold and not self.hidden:
+                    self.closed = True
+            def screenshot(self):
+                return np.full((720, 1280, 3), 120, dtype=np.uint8)
+        class _VisGr143:
+            def __init__(self, dev):
+                self.dev = dev
+                self.store_shiki = {}
+                self.store_shiki_half = {}
+            def is_grigri_visible(self, _rgb):
+                return (not self.dev.closed) and (not self.dev.hidden)
+            def scan_grigri(self, _rgb):
+                return [
+                    GrigriOption(1, "gold", "七角山纹章", "七角山纹章", (360, 270), (360, 560), 1),
+                    GrigriOption(2, "gold", "伤魂鸟御祝", "伤魂鸟御祝", (640, 270), (640, 560), 1),
+                    GrigriOption(3, "gold", "气愈灵符·贰", "气愈灵符·贰", (920, 270), (920, 560), 1),
+                ]
+            def scan_hand(self, _rgb, scan_badges=True):
+                n = 7 if self.dev.sold else 8
+                cards = [HandCard("shikigami", "korouka", "古笼火", (250 + i * 70, 630), (220 + i * 70, 560, 60, 110), 0.99, star=1) for i in range(n)]
+                return cards
+        dev_gr = _DevGr143()
+        vis_gr = _VisGr143(dev_gr)
+        runner_gr = LiveChessRunner(dev_gr, vis_gr, debug_shots=False)
+        def _fake_sell(gid, br, card):
+            dev_gr.sold = True
+            return True, vis_gr.scan_hand(None), dev_gr.screenshot()
+        runner_gr._safe_sell_hand_card = _fake_sell
+        runner_gr._log_event = lambda *a, **kw: None
+        b_gr = ChessBrain("qijiaoshan", policy_mode="rule")
+        b_gr.update_hud(round_no=17, level=6, gold=55, hp=38)
+        runner_gr._handle_grigri("test_gr143", b_gr, dev_gr.screenshot())
+        self.assertTrue(dev_gr.sold, "MUST sell 1 junk card to unblock 8/8 full-bench Grigri!")
+        self.assertIn("七角山纹章", b_gr.grigris_picked, "MUST successfully pick 七角山纹章 after unblocking bench!")
+
+    def test_v144_main_dps_soul_protection_strip_and_hyakki_attack_demand(self) -> None:
+        # 1) Regression for 4fd9ae R19-R25: when all front-row tanks/bruisers are 2/2 full, defense/tank/fire
+        #    souls (被服/蚌精/地藏像/青女房/钓瓶火/火灵) MUST NEVER be dumped onto 妖刀姬 (main_dps) or
+        #    P1 姑获鸟 (sub_dps) — nor onto untracked back-row even slots!
+        b = ChessBrain("pinganjing", policy_mode="rule")
+        b.update_hud(round_no=25, level=8, gold=19, hp=18)
+        b.record_deploy("kachou_fuugetsu", 7, star=2)
+        b.record_soul_equipped(7, "甲胄纹章", is_emblem=True)
+        b.record_soul_equipped(7, "bangjing", is_emblem=False)
+        b.record_deploy("yasha", 3, star=2)
+        b.record_soul_equipped(3, "diaopinghuo", is_emblem=False)
+        b.record_soul_equipped(3, "qingnvfang", is_emblem=False)
+        b.record_deploy("youtou_hime", 6, star=2)
+        b.record_deploy("ubume", 8, star=2)
+        obs = {3: 2, 6: 2, 7: 2, 8: 2, 12: 2}  # slot 12 untracked back-row even slot
+        beifu_card = HandCard("soul", "beifu", "被服", (250, 630), (220, 560, 60, 110), 0.99)
+        bangjing_card = HandCard("soul", "bangjing", "蚌精", (330, 630), (300, 560, 60, 110), 0.99)
+        huoling_card = HandCard("soul", "huoling", "火灵", (410, 630), (380, 560, 60, 110), 0.99)
+        eq = b.plan_soul_equips([beifu_card, bangjing_card, huoling_card], observed_stars=obs)
+        self.assertEqual(eq, [], f"Defense/fire souls MUST NEVER dump onto 妖刀姬/P1姑获鸟/untracked backrow! got {eq}")
+
+        # Attack soul (破势) MUST immediately go straight onto 2* 妖刀姬 (slot 6)!
+        poshi_card = HandCard("soul", "poshi", "破势", (250, 630), (220, 560, 60, 110), 0.99)
+        eq_atk = b.plan_soul_equips([poshi_card], observed_stars=obs)
+        self.assertEqual(len(eq_atk), 1)
+        self.assertEqual(eq_atk[0][1], 6, f"破势 MUST equip onto 2* 妖刀姬 (slot 6), got {eq_atk}")
+
+        # 2) Auto-strip mismatched defense souls (蚌精 + 被服) off 妖刀姬 even when her slots are 2/2 full!
+        b2 = ChessBrain("pinganjing", policy_mode="rule")
+        b2.update_hud(round_no=25, level=8, gold=19, hp=18)
+        b2.record_deploy("youtou_hime", 6, star=2)
+        b2.record_soul_equipped(6, "bangjing", is_emblem=False)
+        b2.record_soul_equipped(6, "beifu", is_emblem=False)
+        b2.record_deploy("kachou_fuugetsu", 7, star=2)
+        self.assertIn(6, b2.plan_soul_strips(observed_stars={6: 2, 7: 2}))
+        self.assertTrue(b2.should_strip_soul_from(6, "bangjing", observed_stars={6: 2, 7: 2}))
+        self.assertTrue(b2.should_strip_soul_from(6, "beifu", observed_stars={6: 2, 7: 2}))
+        # Once 破势 is equipped on 妖刀姬, MUST NOT strip 破势!
+        b2.slot_souls[6] = ["poshi"]
+        b2.board[6].souls = ["poshi"]
+        self.assertFalse(b2.should_strip_soul_from(6, "poshi", observed_stars={6: 2, 7: 2}))
+
+        # 3) Hyakki carry-first attack-soul demand (regression for 4fd9ae R12 picking 涅槃之火/招财猫 over 阴摩罗!):
+        b3 = ChessBrain("pinganjing", policy_mode="rule")
+        b3.update_hud(round_no=12, level=5, gold=50, hp=60)
+        b3.record_deploy("kachou_fuugetsu", 7, star=2)
+        b3.record_soul_equipped(7, "bangjing", is_emblem=False)
+        b3.record_deploy("yamausagi", 4, star=2)
+        b3.record_soul_equipped(4, "diaopinghuo", is_emblem=False)
+        loot_r12 = [
+            {"kind": "soul", "name": "niepanzhihuo", "display": "涅槃之火", "xy": [640, 450]},
+            {"kind": "soul", "name": "zhaocaimao", "display": "招财猫", "xy": [600, 450]},
+            {"kind": "soul", "name": "yinmoluo", "display": "阴摩罗", "xy": [560, 450]},
+        ]
+        pick_r12 = b3.choose_hyakki_loot(loot_r12)
+        self.assertEqual(pick_r12["name"], "yinmoluo", f"With 0 attack souls, Hyakki MUST pick 阴摩罗 for 妖刀姬 over 招财猫/涅槃之火! got {pick_r12}")
+
+        # 4) v144.1: Visual 0/1/2 board equip diamond counter (prevents spam-dragging souls onto 2/2 full units!)
+        from pathlib import Path
+        import cv2
+        from chess_pro.vision import ChessVision
+        vis = ChessVision()
+        p218 = Path(r"F:\tomoe-ai\data\chess_pro\shots\20261218_123822_auto_2183d8_r25.png")
+        if p218.is_file():
+            rgb218 = cv2.cvtColor(cv2.imread(str(p218)), cv2.COLOR_BGR2RGB)
+            st218 = vis.read_board_stars(rgb218)
+            cnt218 = vis.read_board_equip_counts(rgb218, board_stars=st218)
+            self.assertEqual(cnt218, {1: 2, 2: 0, 3: 0, 4: 1, 5: 1, 6: 0, 8: 1, 10: 2, 11: 0, 12: 0})
+        p96e = Path(r"F:\tomoe-ai\data\chess_pro\shots\20261217_142454_auto_96ef58_r25.png")
+        if p96e.is_file():
+            rgb96e = cv2.cvtColor(cv2.imread(str(p96e)), cv2.COLOR_BGR2RGB)
+            st96e = vis.read_board_stars(rgb96e)
+            cnt96e = vis.read_board_equip_counts(rgb96e, board_stars=st96e)
+            self.assertEqual(cnt96e, {1: 1, 2: 2, 3: 2, 7: 1, 8: 2, 10: 0, 11: 0, 12: 0})
+
+    def test_v145_refund_gold_clip_early_tempo_short_board_and_qjs_chase_sync(self) -> None:
+        # 1) v145a Regression for dbd845 / 08c119 / d58012 R17 返金符咒 tens-digit clip:
+        #    Inside shop right after Lv8 clicks (gold=23), a 1-frame OCR clip to 3 MUST be rejected,
+        #    AND a real +18g 返金符咒 refund (20 -> 38) MUST be accepted!
+        b_ref = ChessBrain("hanshuang", policy_mode="rule")
+        b_ref.grigris_picked.append("返金符咒")
+        b_ref.update_hud(round_no=17, level=8, gold=23, exp_cur=0, exp_max=66, hp=37, in_shop=True)
+        b_ref.update_hud(round_no=17, gold=3, in_shop=True)
+        self.assertEqual(b_ref.gold, 23, f"Single-frame 23->3 in-shop clip MUST be ignored, got {b_ref.gold}")
+        b_ref.update_hud(round_no=17, gold=38, in_shop=True)
+        self.assertEqual(b_ref.gold, 38, f"Real 返金符咒 refund 23->38 MUST be accepted, got {b_ref.gold}")
+
+        # 2) v145b Early-game R05-R09 anti-open-fort tempo:
+        #    (a) Zero-interest-loss exact Lv4 finish at R07 (34g -> 31g = 0g interest lost!) MUST level_up!
+        b_t1 = ChessBrain("haiguo", policy_mode="rule")
+        b_t1.update_hud(round_no=7, level=3, gold=34, exp_cur=6, exp_max=10, hp=86)
+        self.assertEqual(b_t1.decide_economy_action(), "level_up")
+        #    (b) Bleeding Lv3 at R07 (HP=82, 38g, 2 clicks*4g=8g -> 30g) MUST level_up to Lv4!
+        b_t2 = ChessBrain("hanshuang", policy_mode="rule")
+        b_t2.update_hud(round_no=7, level=3, gold=38, exp_cur=2, exp_max=10, hp=82)
+        self.assertEqual(b_t2.decide_economy_action(), "level_up")
+        #    (c) R08 Lv4 bleeding (HP=74, 48g, 2 clicks*4g=8g -> 40g) MUST level_up to Lv5!
+        b_t3 = ChessBrain("mingfu", policy_mode="rule")
+        b_t3.update_hud(round_no=8, level=4, gold=48, exp_cur=10, exp_max=18, hp=74)
+        self.assertEqual(b_t3.decide_economy_action(), "level_up")
+
+        # 3) v145c Short-board phantom override: even if brain.board holds 8 stale slots,
+        #    passing free_pop_override=1 (floor says 7/8!) MUST still deploy a bench unit onto an open slot!
+        b_sb = ChessBrain("haiguo", policy_mode="rule")
+        b_sb.update_hud(round_no=17, level=8, gold=24, hp=53)
+        for sl, rom in ((1, "kanihime"), (2, "kujira"), (3, "umi_no_Chou"), (4, "bakekujira"), (5, "yamawaro"), (6, "kaku"), (7, "kappa")):
+            b_sb.record_deploy(rom, sl, star=2)
+        # At R17 Lv8 with 7/8 board (even at HP=53 like 36e7f8!), gold_reserve drops to 10 so we can roll for 8th unit!
+        self.assertEqual(b_sb.gold_reserve(), 10)
+        hand_sb = [HandCard("shikigami", "suzuka_gozen", "铃鹿御前", (250, 630), (220, 560, 60, 110), 0.99, star=1)]
+        deps_sb = b_sb.plan_deployments(hand_sb, occupied_slots={1, 2, 3, 4, 5, 6, 7, 8}, free_pop_override=1)
+        self.assertEqual(len(deps_sb), 1)
+        self.assertEqual(deps_sb[0][0].name, "suzuka_gozen")
+
+        # 4) v145d Regression for 539f59 R17 (qijiaoshan selling 2x 小松丸 on 8/8 overflow & chasing 5-6 units at once):
+        #    - With 3 active chases already (kaoru=5, hakurou=5, yamakaze=5), MUST NOT start a 4th chase (hotarugusa=3)!
+        #    - On 8/8 overflow, MUST protect 5-copy 2-cost 小松丸 and sell 4-copy 1-cost extras first!
+        b_q = ChessBrain("qijiaoshan", policy_mode="rule")
+        b_q.update_hud(round_no=17, level=6, gold=60, exp_cur=0, exp_max=36, hp=43)
+        for sl, rom in ((1, "ichimoku_ren"), (2, "kaoru"), (6, "hakurou"), (7, "hotarugusa"), (8, "komatsumaru"), (10, "yamakaze")):
+            b_q.record_deploy(rom, sl, star=2)
+        b_q.owned_copies_ledger["kaoru"] = 5
+        b_q.owned_copies_ledger["hakurou"] = 5
+        b_q.owned_copies_ledger["yamakaze"] = 5
+        b_q.owned_copies_ledger["hotarugusa"] = 3
+        sc_4th = b_q.score_shop_card(ShopCard(1, "hotarugusa", "萤草", 2, (440, 155)), hand_size=6)
+        self.assertLess(sc_4th, 0.0, f"qijiaoshan with 3 active chases & 6 bench cards MUST NOT start 4th chase! got {sc_4th}")
+
+        b_q2 = ChessBrain("qijiaoshan", policy_mode="rule")
+        b_q2.update_hud(round_no=17, level=6, gold=50, hp=43)
+        for sl, rom in ((1, "ichimoku_ren"), (2, "kaoru"), (6, "hakurou"), (7, "hotarugusa"), (8, "komatsumaru"), (10, "yamakaze")):
+            b_q2.record_deploy(rom, sl, star=2)
+        b_q2.owned_copies_ledger["yamakaze"] = 6
+        b_q2.owned_copies_ledger["ichimoku_ren"] = 6
+        b_q2.owned_copies_ledger["hotarugusa"] = 6
+        b_q2.owned_copies_ledger["komatsumaru"] = 5
+        b_q2.owned_copies_ledger["kaoru"] = 4
+        hand_8 = [
+            HandCard("shikigami", "komatsumaru", "小松丸", (200, 628), (170, 560, 60, 110), 0.96, star=1),
+            HandCard("shikigami", "komatsumaru", "小松丸", (280, 628), (250, 560, 60, 110), 0.96, star=1),
+            HandCard("shikigami", "kaoru", "薰", (360, 628), (330, 560, 60, 110), 0.96, star=1),
+            HandCard("shikigami", "yamakaze", "山风", (440, 628), (410, 560, 60, 110), 0.96, star=2),
+            HandCard("shikigami", "ichimoku_ren", "一目连", (520, 628), (490, 560, 60, 110), 0.96, star=2),
+            HandCard("shikigami", "hotarugusa", "萤草", (600, 628), (570, 560, 60, 110), 0.96, star=2),
+            HandCard("shikigami", "hakurou", "白狼", (680, 628), (650, 560, 60, 110), 0.96, star=1),
+            HandCard("shikigami", "hakurou", "白狼", (760, 628), (730, 560, 60, 110), 0.96, star=1),
+        ]
+        b_q2.sync_hand(hand_8)
+        sells_q2 = [c.name for c in b_q2.plan_bench_sells(hand_8, urgent=True)]
+        self.assertNotIn("komatsumaru", sells_q2, f"5-copy 2g 小松丸 MUST be protected on 8/8 overflow! got {sells_q2}")
+        self.assertIn("kaoru", sells_q2)
+
+        # 5) v145e Grigri OCR typo fix (3f07cc R10 '狐妖未印' -> '狐妖朱印')
+        from chess_pro.vision import ChessVision
+        v = ChessVision()
+        self.assertEqual(v._resolve_grigri_text("狐妖未印", "silver"), "狐妖朱印")
+        self.assertIn("平安京纹章", v._resolve_grigri_text("平安京纹章试", "silver"))
+
+    def test_v146_golden_duplicator_detection_strategy_and_execution(self) -> None:
+        from pathlib import Path
+        import cv2
+        import numpy as np
+        from chess_pro.vision import ChessVision, ChessObservation
+        from chess_pro.runner import LiveChessRunner, SET_POSITIONS
+
+        # 1) Live screenshot detection of 黄金复制术 (including OCR typo '黄金复制求' in 77d7d8_r11.png!)
+        vis = ChessVision()
+        self.assertIn("梦山", vis.KNOWN_REALMS)
+        for shot_name in (
+            "20261218_171620_auto_43e867_r25.png",
+            "20261218_200606_auto_77d7d8_r11.png",
+        ):
+            p = Path(r"F:\tomoe-ai\data\chess_pro\shots") / shot_name
+            if p.is_file():
+                rgb = cv2.cvtColor(cv2.imread(str(p)), cv2.COLOR_BGR2RGB)
+                hc = vis.scan_hand(rgb, scan_badges=True)
+                dups = [c for c in hc if c.kind == "duplicator"]
+                self.assertEqual(len(dups), 1, f"{shot_name} MUST detect 1 gold_duplicator, got {hc}")
+                self.assertEqual(dups[0].name, "gold_duplicator")
+                self.assertEqual(dups[0].display, "黄金复制术")
+
+        gold_dup = HandCard("duplicator", "gold_duplicator", "黄金复制术", (500, 640), (458, 560, 88, 125), 0.92)
+        silver_dup = HandCard("duplicator", "silver_duplicator", "白银复制术", (500, 640), (458, 560, 88, 125), 0.92)
+
+        # 2) HOLD discipline: NEVER spend on 1-copy (no merge!), early low-cost pair, or stale ledger!
+        b_hold = ChessBrain("huyao", policy_mode="rule")
+        b_hold.update_hud(round_no=18, level=8, gold=20, hp=55)
+        b_hold.record_deploy("kuzu_no_ha", 10, star=1)
+        b_hold.owned_copies_ledger["kuzu_no_ha"] = 2  # Stale ledger says 2, but live hand has 0 copies!
+        self.assertIsNone(b_hold.plan_duplicator_use([gold_dup], observed_stars={10: 1}))
+
+        b_early = ChessBrain("qijiaoshan", policy_mode="rule")
+        b_early.update_hud(round_no=6, level=4, gold=30, hp=85)
+        b_early.record_deploy("kaoru", 2, star=1)
+        hand_e = [gold_dup, HandCard("shikigami", "kaoru", "薰", (600, 628), (570, 560, 60, 110), 0.96, star=1)]
+        self.assertIsNone(b_early.plan_duplicator_use(hand_e, observed_stars={2: 1}))
+
+        # 3) S-tier: Instant 2* 5-cost P1 carry (葛叶 1* on board + 1* in hand -> USE IMMEDIATELY!)
+        hand_5g = [gold_dup, HandCard("shikigami", "kuzu_no_ha", "葛叶", (600, 628), (570, 560, 60, 110), 0.96, star=1)]
+        plan_5g = b_hold.plan_duplicator_use(hand_5g, observed_stars={10: 1})
+        self.assertIsNotNone(plan_5g)
+        self.assertEqual((plan_5g[1], plan_5g[2], plan_5g[3]), (10, "kuzu_no_ha", "instant_2star_5g"))
+        # Silver duplicator MUST NOT attempt to copy 5-cost!
+        self.assertIsNone(b_hold.plan_duplicator_use([silver_dup, hand_5g[1]], observed_stars={10: 1}))
+
+        # 4) S++-tier beats A-tier: 8-copy 4-cost 3* merge beats 2-copy 5-cost 2* merge!
+        b_3s = ChessBrain("pinganjing", policy_mode="rule")
+        b_3s.update_hud(round_no=22, level=8, gold=15, hp=40)
+        b_3s.record_deploy("youtou_hime", 8, star=2)
+        b_3s.record_deploy("kotodama", 10, star=1)
+        hand_3s = [
+            gold_dup,
+            HandCard("shikigami", "youtou_hime", "妖刀姬", (580, 628), (550, 560, 60, 110), 0.96, star=2),
+            HandCard("shikigami", "youtou_hime", "妖刀姬", (660, 628), (630, 560, 60, 110), 0.96, star=1),
+            HandCard("shikigami", "youtou_hime", "妖刀姬", (740, 628), (710, 560, 60, 110), 0.96, star=1),
+            HandCard("shikigami", "kotodama", "言灵", (820, 628), (790, 560, 60, 110), 0.96, star=1),
+        ]
+        plan_3s = b_3s.plan_duplicator_use(hand_3s, observed_stars={8: 2, 10: 1})
+        self.assertIsNotNone(plan_3s)
+        self.assertEqual((plan_3s[1], plan_3s[2], plan_3s[3]), (8, "youtou_hime", "instant_3star_4g"))
+
+        # 5) S+-tier 七角山: 2-cost 山风 at 8/9 copies on R15 -> INSTANT 3*!
+        b_qjs = ChessBrain("qijiaoshan", policy_mode="rule")
+        b_qjs.update_hud(round_no=15, level=6, gold=25, hp=30)
+        b_qjs.record_deploy("yamakaze", 10, star=2)
+        hand_qjs = [
+            gold_dup,
+            HandCard("shikigami", "yamakaze", "山风", (580, 628), (550, 560, 60, 110), 0.96, star=2),
+            HandCard("shikigami", "yamakaze", "山风", (660, 628), (630, 560, 60, 110), 0.96, star=1),
+            HandCard("shikigami", "yamakaze", "山风", (740, 628), (710, 560, 60, 110), 0.96, star=1),
+        ]
+        plan_qjs = b_qjs.plan_duplicator_use(hand_qjs, observed_stars={10: 2})
+        self.assertIsNotNone(plan_qjs)
+        self.assertEqual((plan_qjs[1], plan_qjs[2], plan_qjs[3]), (10, "yamakaze", "instant_3star_qjs_2g"))
+
+        # 6) NEVER sold on 8/8 bench overflow + 梦山 realm vote prioritized over 铃鹿山/净佛刹!
+        hand_ov = [gold_dup] + [
+            HandCard("shikigami", "korouka", "古笼火", (250 + i * 70, 628), (220 + i * 70, 560, 60, 110), 0.96, star=1)
+            for i in range(7)
+        ]
+        sells_ov = b_hold.plan_bench_sells(hand_ov, urgent=True)
+        self.assertTrue(all(c.kind == "shikigami" for c in sells_ov))
+        rv = b_hold.choose_realm_vote({"梦山": (300, 350), "铃鹿山": (640, 350), "净佛刹": (980, 350)})
+        self.assertIsNotNone(rv)
+        self.assertEqual(rv[0], "梦山")
+
+        # 7) Runner Step 2c-dup: specifics verify aborts on drifted wrong unit, succeeds on confirmed 葛叶!
+        class _DevDup:
+            def __init__(self):
+                self.drags = []
+                self.taps = []
+                self.used = False
+            def tap(self, x, y, after_s=0.0):
+                self.taps.append((x, y))
+            def press_and_drag(self, src, dst, **kw):
+                self.drags.append((src, dst))
+                self.used = True
+            def screenshot(self):
+                return np.full((720, 1280, 3), 120, dtype=np.uint8)
+
+        class _VisDup:
+            def __init__(self, dev, actual_unit):
+                self.dev = dev
+                self.actual_unit = actual_unit
+                self.store_shiki = {}
+                self.store_shiki_half = {}
+            def is_shop_open(self, _rgb, allow_ocr_fallback=False): return False
+            def is_game_over(self, _rgb): return False
+            def is_grigri_visible(self, _rgb): return False
+            def is_specifics_open(self, _rgb): return len(self.dev.taps) == 1
+            def read_specifics_souls(self, _rgb): return self.actual_unit, []
+            def read_round_mode_time(self, _rgb, fast=True): return 20, "备", 18
+            def read_gold(self, _rgb): return 20
+            def read_level(self, _rgb): return 8
+            def read_exp(self, _rgb): return 0, 66
+            def read_sidebar_hp(self, _rgb): return 45, 6, 3
+            def read_streak(self, _rgb): return 1
+            def read_left_bonds(self, _rgb): return {"狐妖": 6}
+            def read_board_stars(self, _rgb): return {10: (2 if self.dev.used else 1)}
+            def read_board_equip_counts(self, _rgb, board_stars=None): return {10: 0}
+            def read_board_population(self, _rgb, expected_level=None): return 8, 8
+            def discover_choices_visible(self, _rgb): return []
+            def observe(self, _rgb, **kw):
+                return ChessObservation(
+                    screen="in_game",
+                    round_no=20,
+                    mode="备",
+                    remaining_s=18,
+                    gold=20,
+                    level=8,
+                    exp_cur=0,
+                    exp_max=66,
+                    own_hp=45,
+                    alive_players=6,
+                    streak=1,
+                    board_stars=self.read_board_stars(_rgb),
+                    left_bonds={"狐妖": 6},
+                )
+            def scan_hand(self, _rgb, scan_badges=True):
+                if self.dev.used:
+                    return []
+                return [gold_dup, HandCard("shikigami", "kuzu_no_ha", "葛叶", (600, 628), (570, 560, 60, 110), 0.96, star=1)]
+
+        # 7a) Drifted slot (actually kanihime, NOT kuzu_no_ha!) -> MUST abort without dragging duplicator!
+        dev_d1 = _DevDup()
+        r_d1 = LiveChessRunner(dev_d1, _VisDup(dev_d1, "kanihime"), debug_shots=False)
+        r_d1._log_event = lambda *a, **kw: None
+        r_d1._handle_wanted_invite = lambda rgb, **kw: (False, rgb)
+        r_d1.ensure_shop_state = lambda want_open=False: True
+        b_d1 = ChessBrain("huyao", policy_mode="rule")
+        b_d1.update_hud(round_no=20, level=8, gold=20, hp=45)
+        b_d1.record_deploy("kuzu_no_ha", 10, star=1)
+        r_d1._do_board_management("test_dup_drift", b_d1, allow_deploy=True, read_bonds=False, pre_shop=False)
+        self.assertEqual(dev_d1.drags, [], f"MUST NOT drag 黄金复制术 onto drifted kanihime! drags={dev_d1.drags}")
+        self.assertEqual(b_d1.board[10].romaji, "kanihime")
+
+        # 7b) Confirmed 葛叶 on slot 10 -> MUST drag 黄金复制术 onto slot 10 & log duplicator_used!
+        dev_d2 = _DevDup()
+        ev_d2 = []
+        r_d2 = LiveChessRunner(dev_d2, _VisDup(dev_d2, "kuzu_no_ha"), debug_shots=False)
+        r_d2._log_event = lambda gid, ev, **kw: ev_d2.append((ev, kw))
+        r_d2._handle_wanted_invite = lambda rgb, **kw: (False, rgb)
+        r_d2.ensure_shop_state = lambda want_open=False: True
+        b_d2 = ChessBrain("huyao", policy_mode="rule")
+        b_d2.update_hud(round_no=20, level=8, gold=20, hp=45)
+        b_d2.record_deploy("kuzu_no_ha", 10, star=1)
+        r_d2._do_board_management("test_dup_ok", b_d2, allow_deploy=True, read_bonds=False, pre_shop=False)
+        self.assertEqual(len(dev_d2.drags), 1)
+        self.assertEqual(dev_d2.drags[0][1], SET_POSITIONS[10])
+        self.assertTrue(any(ev == "duplicator_used" and kw.get("target") == "kuzu_no_ha" for ev, kw in ev_d2), f"Expected duplicator_used event, got {ev_d2}")
+
+        # 8) v146b Regression (77d7d8 R13 equipping 狰 onto 薰!): 狰 is category='attack' -> NEVER equips onto 薰/座敷/青行灯!
+        from chess_pro.catalog import SOUL_BY_ROMAJI
+        self.assertEqual(SOUL_BY_ROMAJI["zheng"].category, "attack")
+        b_zh = ChessBrain("qijiaoshan", policy_mode="rule")
+        b_zh.update_hud(round_no=13, level=6, gold=35, hp=40)
+        b_zh.record_deploy("kaoru", 2, star=2)
+        b_zh.record_deploy("ichimoku_ren", 1, star=2)
+        b_zh.record_deploy("hotarugusa", 7, star=2)
+        zheng_card = HandCard("soul", "zheng", "狰", (300, 630), (270, 560, 60, 110), 0.99)
+        self.assertEqual(
+            b_zh.plan_soul_equips([zheng_card], observed_stars={1: 2, 2: 2, 7: 2}),
+            [],
+            "狰 (attack counter soul) MUST NEVER equip onto 薰/一目连/萤草!",
+        )
+        # With 山风 on board, 狰 goes straight onto 山风 (slot 10)!
+        b_zh.record_deploy("yamakaze", 10, star=2)
+        eq_zh = b_zh.plan_soul_equips([zheng_card], observed_stars={1: 2, 2: 2, 7: 2, 10: 2})
+        self.assertEqual(len(eq_zh), 1)
+        self.assertEqual(eq_zh[0][1], 10)
+        # If 狰 somehow sits on 薰, plan_soul_strips MUST strip it onto 山风!
+        b_zh.record_soul_equipped(2, "zheng")
+        self.assertIn(2, b_zh.plan_soul_strips(observed_stars={1: 2, 2: 2, 7: 2, 10: 2}))
+        self.assertTrue(b_zh.should_strip_soul_from(2, "zheng", observed_stars={1: 2, 2: 2, 7: 2, 10: 2}))
+
+        # 9) v146c 寻森小鹿男 (hiromori_shikaotoko): #1 attack-soul priority over 3* 山风/白狼/小松丸,
+        #    BiS = 破势/网切/狂骨/伤魂鸟/阴摩罗, NEVER 涅槃之火, AND strips 破势 off 3* 小松丸/白狼 onto 2* 小鹿男!
+        b_sh = ChessBrain("qijiaoshan", policy_mode="rule")
+        b_sh.update_hud(round_no=21, level=7, gold=15, hp=25)
+        b_sh.record_deploy("hakurou", 6, star=3)
+        b_sh.record_deploy("komatsumaru", 8, star=3)
+        b_sh.record_deploy("yamakaze", 10, star=3)
+        b_sh.record_deploy("hiromori_shikaotoko", 12, star=1)
+        obs_sh = {6: 3, 8: 3, 10: 3, 12: 1}
+        poshi_c = HandCard("soul", "poshi", "破势", (250, 630), (220, 560, 60, 110), 0.99)
+        wangqie_c = HandCard("soul", "wangqie", "网切", (330, 630), (300, 560, 60, 110), 0.99)
+        niepan_c = HandCard("soul", "niepanzhihuo", "涅槃之火", (410, 630), (380, 560, 60, 110), 0.99)
+        eq_sh = b_sh.plan_soul_equips([poshi_c, wangqie_c], observed_stars=obs_sh)
+        self.assertEqual([sl for _, sl in eq_sh], [12, 12], f"Even 1* 寻森小鹿男 MUST take 破势+网切 ahead of 3* 山风/白狼/小松丸! got {eq_sh}")
+        # 涅槃之火 MUST NEVER equip onto 寻森小鹿男!
+        self.assertEqual(b_sh.plan_soul_equips([niepan_c], observed_stars=obs_sh), [])
+        # 2* 寻森小鹿男 strips 破势 off 3* 小松丸 (2-cost sub_dps) with zero ping-pong!
+        b_sh.record_deploy("hiromori_shikaotoko", 12, star=2)
+        b_sh.record_soul_equipped(8, "poshi")
+        self.assertIn(8, b_sh.plan_soul_strips(observed_stars={6: 3, 8: 3, 10: 3, 12: 2}))
+        self.assertTrue(b_sh.should_strip_soul_from(8, "poshi", observed_stars={6: 3, 8: 3, 10: 3, 12: 2}))
+
+    def test_v147_fast_step_a_merge_roll_and_single_deploy_bounce(self) -> None:
+        import numpy as np
+        from chess_pro.runner import LiveChessRunner, REFRESH_XY
+        from chess_pro.vision import ChessObservation
+
+        # 1) v147a Regression for e744fc R17/R20 (qijiaoshan 130g -> 114g dead from 2x 10s mid_shop_recovery!):
+        #    When hand_size_est==8 AND near_upgrade_units() exists on qijiaoshan/rich bank,
+        #    _do_shop_and_economy MUST stay inside shop and merge-roll WITHOUT calling mid_shop_recovery!
+        rec_calls = []
+        taps = []
+        class _Dev147:
+            def screenshot(self): return np.full((720, 1280, 3), 120, dtype=np.uint8)
+            def tap(self, x, y, after_s=0.0): taps.append((x, y))
+        class _Vis147:
+            def __init__(self):
+                self.iters = 0
+                self.store_shiki = {}
+                self.store_shiki_half = {}
+            def is_shop_open(self, _rgb, allow_ocr_fallback=False): return True
+            def is_game_over(self, _rgb): return False
+            def is_grigri_visible(self, _rgb): return False
+            def read_round_mode_time(self, _rgb, fast=True):
+                self.iters += 1
+                return 17, "备", (15 if self.iters <= 2 else 3)
+            def read_gold(self, _rgb): return 120
+            def read_level(self, _rgb): return 6
+            def read_exp(self, _rgb): return 0, 36
+            def read_free_refresh(self, _rgb): return 0
+            def scan_shop(self, _rgb, ocr_unknowns=True):
+                return [ShopCard(i + 1, "korouka", "古笼火", 1, (300 + i * 140, 200)) for i in range(5)]
+        r147 = LiveChessRunner(_Dev147(), _Vis147(), debug_shots=False)
+        r147._log_event = lambda *a, **kw: None
+        r147._handle_wanted_invite = lambda rgb, **kw: (False, rgb)
+        r147.ensure_shop_state = lambda want_open=True: True
+        r147._maybe_cache_s4_template = lambda *a, **kw: None
+        r147._do_board_management = lambda *a, **kw: (rec_calls.append(kw), [])[1]
+        b_q = ChessBrain("qijiaoshan", policy_mode="rule")
+        b_q.update_hud(round_no=17, level=6, gold=120, exp_cur=0, exp_max=36, hp=37)
+        for sl, rom in ((1, "ichimoku_ren"), (2, "kaoru"), (6, "hakurou"), (7, "hotarugusa"), (8, "komatsumaru"), (10, "yamakaze")):
+            b_q.record_deploy(rom, sl, star=2)
+        b_q.owned_copies_ledger["yamakaze"] = 7  # 2 away from 3* -> near_upgrade_units()!
+        r147._do_shop_and_economy("test_e744fc", b_q, phase_mode="备", min_rem_s=4, hand_size_est=8)
+        self.assertEqual(rec_calls, [], f"Must merge-roll at 8/8 without closing shop for mid_shop_recovery! rec={rec_calls}")
+        self.assertIn(REFRESH_XY, taps, "Must keep rolling at 120g when near_upgrade_units exists!")
+
+        # 2) v147d Regression for f37a2d (HP=1, G=28) & fe8767 (HP=8, G=25):
+        #    At HP<=15 with G=25 and 2 pending bench carries, MUST roll at rem=8 (stop_roll_rem=7, NOT 9!)
+        taps2 = []
+        class _Dev147b:
+            def screenshot(self): return np.full((720, 1280, 3), 120, dtype=np.uint8)
+            def tap(self, x, y, after_s=0.0): taps2.append((x, y))
+        class _Vis147b:
+            def __init__(self):
+                self.iters = 0
+                self.store_shiki = {}
+                self.store_shiki_half = {}
+            def is_shop_open(self, _rgb, allow_ocr_fallback=False): return True
+            def is_game_over(self, _rgb): return False
+            def is_grigri_visible(self, _rgb): return False
+            def read_round_mode_time(self, _rgb, fast=True):
+                self.iters += 1
+                return 22, "备", (8 if self.iters <= 2 else 6)
+            def read_gold(self, _rgb): return 25
+            def read_level(self, _rgb): return 8
+            def read_exp(self, _rgb): return 0, 66
+            def read_free_refresh(self, _rgb): return 0
+            def scan_shop(self, _rgb, ocr_unknowns=True):
+                return [ShopCard(i + 1, "korouka", "古笼火", 1, (300 + i * 140, 200)) for i in range(5)]
+        r147b = LiveChessRunner(_Dev147b(), _Vis147b(), debug_shots=False)
+        r147b._log_event = lambda *a, **kw: None
+        r147b._handle_wanted_invite = lambda rgb, **kw: (False, rgb)
+        r147b.ensure_shop_state = lambda want_open=True: True
+        r147b._maybe_cache_s4_template = lambda *a, **kw: None
+        b_hp8 = ChessBrain("pinganjing", policy_mode="rule")
+        b_hp8.update_hud(round_no=22, level=8, gold=25, exp_cur=0, exp_max=66, hp=8)
+        b_hp8.record_deploy("kanihime", 1, is_worker=True, star=2)
+        init_h = [HandCard("shikigami", "youtou_hime", "妖刀姬", (300, 628), (270, 560, 60, 110), 0.98, star=1)]
+        r147b._do_shop_and_economy("test_fe8767", b_hp8, phase_mode="备", min_rem_s=4, hand_size_est=4, initial_hand=init_h)
+        self.assertIn(REFRESH_XY, taps2, f"HP=8 with 25g at rem=8 MUST roll instead of dying with unspent gold! taps={taps2}")
+
+        # 3) v147c Regression for double deploy_bounced (33a439/6101f8/fe8767):
+        #    When floor pop OCR returns (None, None) on a full board, Step 2b MUST break on bounce #1 (1 drag, NOT 2!)
+        bnc_events = []
+        class _Dev147c:
+            def __init__(self): self.drags = []
+            def screenshot(self): return np.full((720, 1280, 3), 120, dtype=np.uint8)
+            def tap(self, x, y, after_s=0.0): pass
+            def press_and_drag(self, src, dst, **kw): self.drags.append((src, dst))
+        class _Vis147c:
+            store_shiki = {}
+            store_shiki_half = {}
+            def is_shop_open(self, _rgb, allow_ocr_fallback=False): return False
+            def is_game_over(self, _rgb): return False
+            def is_grigri_visible(self, _rgb): return False
+            def discover_choices_visible(self, _rgb): return []
+            def read_round_mode_time(self, _rgb, fast=True): return 17, "备", 16
+            def read_board_population(self, _rgb, expected_level=None): return None, None  # occluded!
+            def read_board_stars(self, _rgb): return {1: 2, 2: 2, 3: 2, 5: 2, 6: 2, 7: 2}
+            def read_board_equip_counts(self, _rgb, board_stars=None): return {}
+            def read_left_bonds(self, _rgb): return {"七角山": 6}
+            def is_specifics_open(self, _rgb): return False
+            def read_specifics_souls(self, _rgb): return None, []
+            def read_gold(self, _rgb): return 20
+            def is_non_shikigami_hand_card(self, _rgb, _cx): return False
+            def scan_hand(self, _rgb, scan_badges=True):
+                return [HandCard("shikigami", "hakurou", "白狼", (300, 628), (270, 560, 60, 110), 0.98, star=2)]
+            def observe(self, _rgb, **kw):
+                return ChessObservation(screen="in_game", round_no=17, mode="备", remaining_s=16, gold=20, level=7, own_hp=30, board_stars={1: 2, 2: 2, 3: 2, 5: 2, 6: 2, 7: 2})
+        dev_c = _Dev147c()
+        r147c = LiveChessRunner(dev_c, _Vis147c(), debug_shots=False)
+        r147c._log_event = lambda gid, ev, **kw: bnc_events.append(ev)
+        r147c._handle_wanted_invite = lambda rgb, **kw: (False, rgb)
+        r147c.ensure_shop_state = lambda want_open=False: True
+        b_c = ChessBrain("qijiaoshan", policy_mode="rule")
+        b_c.update_hud(round_no=17, level=7, gold=20, hp=30)
+        for sl, rom in ((1, "ichimoku_ren"), (2, "kaoru"), (3, "shiki"), (5, "yamakaze"), (6, "komatsumaru"), (7, "hotarugusa")):
+            b_c.record_deploy(rom, sl, star=2)
+        r147c._do_board_management("test_bnc1", b_c, allow_deploy=True, read_bonds=False, pre_shop=False)
+        self.assertEqual(bnc_events.count("deploy_bounced"), 1, f"Occluded full board MUST stop after 1 deploy_bounced! events={bnc_events}")
+
+    def test_v148_landed_slot_reconciliation_spawn_fasttrack_lv6_and_unmask(self) -> None:
+        from collections import Counter
+        import numpy as np
+        from chess_pro.runner import LiveChessRunner, REFRESH_XY
+        from chess_pro.vision import ChessObservation
+
+        # 1) v148a: _resolve_landed_slot reconciles snapped board slot (abc707 R9 slot 8 -> slot 12!)
+        #    AND detects in-place merges without stamping phantom empty slots!
+        b_s = ChessBrain("qijiaoshan", policy_mode="rule")
+        b_s.record_deploy("ichimoku_ren", 1, star=2)
+        b_s.record_deploy("hakurou", 6, star=2)
+        sl_snap, merged_snap = LiveChessRunner._resolve_landed_slot(
+            {1: 2, 6: 2}, {1: 2, 6: 2, 12: 1}, target_slot=8, expected_romaji="komatsumaru", brain=b_s
+        )
+        self.assertEqual((sl_snap, merged_snap), (12, False), "Dragged slot 8 snapping onto slot 12 MUST resolve to slot 12!")
+        sl_m, merged_m = LiveChessRunner._resolve_landed_slot(
+            {1: 2, 6: 2}, {1: 2, 6: 3}, target_slot=8, expected_romaji="hakurou", brain=b_s
+        )
+        self.assertEqual((sl_m, merged_m), (6, True), "In-place star-up merge on slot 6 MUST resolve as merged without phantom slot 8!")
+
+        # 2) v148b: Spawn-smoke Step-A fast-track skips pre-shop deploy/equip when R12+ obs.board_stars is empty,
+        #    AND HP<=15 with need_deploy_now (short board) stops rolling at rem=6 instead of cutting off into combat!
+        taps_148 = []
+        class _Dev148:
+            def screenshot(self): return np.full((720, 1280, 3), 120, dtype=np.uint8)
+            def tap(self, x, y, after_s=0.0): taps_148.append((x, y))
+        class _Vis148:
+            store_shiki = {}
+            store_shiki_half = {}
+            def is_shop_open(self, _rgb, allow_ocr_fallback=False): return True
+            def is_game_over(self, _rgb): return False
+            def is_grigri_visible(self, _rgb): return False
+            def discover_choices_visible(self, _rgb): return []
+            def read_round_mode_time(self, _rgb, fast=True): return 22, "备", 5
+            def read_gold(self, _rgb): return 40
+            def read_level(self, _rgb): return 8
+            def read_exp(self, _rgb): return 0, 66
+            def read_free_refresh(self, _rgb): return 0
+            def scan_shop(self, _rgb, ocr_unknowns=True):
+                return [ShopCard(i + 1, "korouka", "古笼火", 1, (300 + i * 140, 200)) for i in range(5)]
+            def scan_hand(self, _rgb, scan_badges=True):
+                return [HandCard("shikigami", "hakurou", "白狼", (300, 628), (270, 560, 60, 110), 0.98, star=3)]
+            def observe(self, _rgb, **kw):
+                return ChessObservation(screen="in_game", round_no=20, mode="备", remaining_s=22, gold=50, level=7, own_hp=20, board_stars={})
+        r148 = LiveChessRunner(_Dev148(), _Vis148(), debug_shots=False)
+        r148._log_event = lambda *a, **kw: None
+        r148._handle_wanted_invite = lambda rgb, **kw: (False, rgb)
+        r148.ensure_shop_state = lambda want_open=True: True
+        r148._maybe_cache_s4_template = lambda *a, **kw: None
+        b_smoke = ChessBrain("qijiaoshan", policy_mode="rule")
+        b_smoke.update_hud(round_no=20, level=8, gold=40, exp_cur=0, exp_max=66, hp=3)
+        for sl, rom in ((1, "ichimoku_ren"), (2, "kaoru"), (3, "shiki"), (7, "hotarugusa"), (8, "komatsumaru"), (11, "arakawa_no_nushi"), (12, "yamakaze")):
+            b_smoke.record_deploy(rom, sl, star=2)
+        # Step A with empty board_stars (spawn smoke) MUST fast-return hand_cards without touching board!
+        hc_sm = r148._do_board_management("test_smoke", b_smoke, allow_deploy=True, read_bonds=False, pre_shop=True)
+        self.assertEqual(len(hc_sm), 1)
+        self.assertEqual(taps_148, [])
+        # Shop at HP=3, G=40, board=7/8, rem=5 MUST exit to deploy 3* hakurou instead of rolling into combat!
+        r148._do_shop_and_economy("test_d08c95", b_smoke, phase_mode="备", min_rem_s=4, hand_size_est=4)
+        self.assertNotIn(REFRESH_XY, taps_148, f"Short 7/8 board at rem=5 MUST exit shop to deploy instead of rolling! taps={taps_148}")
+
+        # 3) v148c: Fast-8 Lv5->Lv6 anti-stall at R13 (0dcba4 mingfu R13 Lv5 @ 53g!)
+        b_lv6 = ChessBrain("mingfu", policy_mode="rule")
+        b_lv6.update_hud(round_no=13, level=5, gold=53, exp_cur=12, exp_max=20, hp=49)
+        self.assertLessEqual(b_lv6.level_up_floor(2), 30, "Fast-8 at R13 Lv5 with 53g MUST allow exact Lv6 finish!")
+
+        # 4) v148d: _reconcile_auto_deploys MUST NOT overwrite equipped board slot (e06f20 slot 11 kanihime+dizangxiang)
+        b_ad = ChessBrain("pinganjing", policy_mode="rule")
+        b_ad.update_hud(round_no=17, level=8, gold=20, hp=30)
+        b_ad.slot_souls[11] = ["dizangxiang"]
+        r148._last_hand_shiki = Counter({"yasha": 1})
+        r148._bought_since_hand = Counter()
+        obs_ad = ChessObservation(screen="in_game", round_no=17, mode="备", remaining_s=18, gold=20, level=8, own_hp=30, board_stars={11: 1})
+        r148._reconcile_auto_deploys("test_e06f20", b_ad, obs_ad, [])
+        self.assertNotIn(11, b_ad.board, "Equipped slot 11 MUST NOT be misattributed as newly auto-deployed yasha!")
+
+        # 5) v148d: Step 2a verify-only tap unmasks untracked 2* worker (0dcba4 R20 slot 3 kanihime 2*) when <6 primary!
+        ev_148d = []
+        class _Dev148d:
+            def screenshot(self): return np.full((720, 1280, 3), 120, dtype=np.uint8)
+            def tap(self, x, y, after_s=0.0): pass
+            def press_and_drag(self, src, dst, **kw): pass
+        class _Vis148d:
+            store_shiki = {}
+            store_shiki_half = {}
+            def is_shop_open(self, _rgb, allow_ocr_fallback=False): return False
+            def is_game_over(self, _rgb): return False
+            def is_grigri_visible(self, _rgb): return False
+            def discover_choices_visible(self, _rgb): return []
+            def read_round_mode_time(self, _rgb, fast=True): return 20, "备", 15
+            def read_board_population(self, _rgb, expected_level=None): return 8, 8
+            def read_board_stars(self, _rgb): return {1: 1, 2: 2, 3: 2, 5: 1, 6: 1, 7: 1, 10: 1, 12: 1}
+            def read_board_equip_counts(self, _rgb, board_stars=None): return {}
+            def read_left_bonds(self, _rgb): return {"冥府": 5}
+            def is_specifics_open(self, _rgb): return True
+            def read_specifics_souls(self, _rgb): return "kanihime", []
+            def read_gold(self, _rgb): return 10
+            def is_non_shikigami_hand_card(self, _rgb, _cx): return False
+            def scan_hand(self, _rgb, scan_badges=True):
+                return [HandCard("shikigami", "kuro_mujou", "鬼使黑", (450, 628), (420, 560, 60, 110), 0.98, star=1)]
+            def observe(self, _rgb, **kw):
+                return ChessObservation(
+                    screen="in_game", round_no=20, mode="备", remaining_s=15, gold=10, level=8, own_hp=4,
+                    board_stars={1: 1, 2: 2, 3: 2, 5: 1, 6: 1, 7: 1, 10: 1, 12: 1},
+                    left_bonds={"冥府": 5},
+                )
+        r148d = LiveChessRunner(_Dev148d(), _Vis148d(), debug_shots=False)
+        r148d._log_event = lambda gid, ev, **kw: ev_148d.append((ev, kw))
+        r148d._handle_wanted_invite = lambda rgb, **kw: (False, rgb)
+        r148d.ensure_shop_state = lambda want_open=False: True
+        b_mf = ChessBrain("mingfu", policy_mode="rule")
+        b_mf.update_hud(round_no=20, level=8, gold=10, hp=4)
+        for sl, rom, st in ((1, "gashadokuro", 1), (2, "shiro_mujou", 2), (5, "shiro_douji", 1), (6, "enma", 1), (7, "kuro_douji", 1), (10, "mouba", 1), (12, "shiro_mujou", 1)):
+            b_mf.record_deploy(rom, sl, star=st, allow_duplicate=True)
+        # Slot 3 is untracked 2* kanihime!
+        r148d._do_board_management("test_0dcba4", b_mf, allow_deploy=True, read_bonds=True, pre_shop=False)
+        self.assertIn(3, b_mf.board, f"Untracked 2* worker on slot 3 MUST be unmasked via specifics verify! events={ev_148d}")
+        self.assertEqual(b_mf.board[3].romaji, "kanihime")
+        self.assertTrue(b_mf.board[3].is_worker)
+
+    def test_v149_lv9_primary_guard_combat_deploy_guard_qjs_lv6_and_paper_board(self) -> None:
+        import numpy as np
+        from chess_pro.runner import LiveChessRunner, REFRESH_XY
+        from chess_pro.vision import ChessObservation
+
+        # 1) v149a Regression for 183bca (haiguo #5 R22 HP=27, G=34, 6x2*, 海国 4/6):
+        #    MUST NOT dump unreachable partial Lv8->Lv9 EXP at R22 when primary bond is still 4/6!
+        b_hg = ChessBrain("haiguo", policy_mode="rule")
+        b_hg.update_hud(round_no=22, level=8, gold=34, exp_cur=0, exp_max=66, hp=27)
+        b_hg.update_observed_bonds({"海国": 4, "荒川": 3, "回响": 2})
+        b_hg.sync_board_stars({1: 2, 2: 2, 4: 2, 5: 2, 8: 2, 9: 2, 10: 1, 11: 1})
+        self.assertNotEqual(b_hg.decide_economy_action(), "level_up", "R22 6x2* with 海国 4/6 MUST roll for 6 海国 instead of unreachable Lv9 EXP!")
+
+        # 2) v149c/v151a Regression for 28aca0/a5b92e (qijiaoshan Lv5->Lv6):
+        #    qijiaoshan allows clean exact Lv5->Lv6 finish down to 40g (protecting >=40g interest; 30g only if hp<=52!).
+        b_q6 = ChessBrain("qijiaoshan", policy_mode="rule")
+        b_q6.update_hud(round_no=12, level=5, gold=51, exp_cur=12, exp_max=20, hp=78)
+        self.assertLessEqual(b_q6.level_up_floor(2), 40, "qijiaoshan R12 Lv5->Lv6 MUST finish cleanly down to 40g!")
+        b_q6.update_hud(round_no=13, level=5, gold=52, exp_cur=12, exp_max=20, hp=49)
+        self.assertLessEqual(b_q6.level_up_floor(2), 30, "qijiaoshan R13 Lv5->Lv6 bleeding (HP<=52) MUST finish down to 30g!")
+
+        # 3) v149d Regression for f9b97b (hanshuang R13 Lv6, 1x2* paper board, 52/80g 修行):
+        #    MUST drop reserve to 40g so 1x2* paper board can roll 2-3x instead of hoarding 61g to death!
+        b_hs = ChessBrain("hanshuang", policy_mode="rule")
+        b_hs.max_interest_gold = 80
+        b_hs.update_hud(round_no=13, level=6, gold=52, exp_cur=0, exp_max=36, hp=52)
+        b_hs.sync_board_stars({1: 2, 2: 1, 3: 1, 4: 1, 5: 1, 6: 1})
+        self.assertEqual(b_hs.gold_reserve(), 40, "R13 1x2* paper board at HP=52 MUST drop reserve to 40g!")
+
+        # 4) v149b: Step 2b deploy MUST NOT drag when combat ('战') has already started!
+        drags_149 = []
+        class _Dev149:
+            def screenshot(self): return np.full((720, 1280, 3), 120, dtype=np.uint8)
+            def tap(self, x, y, after_s=0.0): pass
+            def press_and_drag(self, src, dst, **kw): drags_149.append((src, dst))
+        class _Vis149:
+            store_shiki = {}
+            store_shiki_half = {}
+            def is_shop_open(self, _rgb, allow_ocr_fallback=False): return False
+            def is_game_over(self, _rgb): return False
+            def is_grigri_visible(self, _rgb): return False
+            def discover_choices_visible(self, _rgb): return []
+            def read_round_mode_time(self, _rgb, fast=True): return 17, "战", 25  # combat already started!
+            def read_board_population(self, _rgb, expected_level=None): return 7, 8
+            def read_board_stars(self, _rgb): return {1: 2, 2: 2, 3: 2, 5: 2, 6: 2, 7: 2, 8: 2}
+            def read_board_equip_counts(self, _rgb, board_stars=None): return {}
+            def read_left_bonds(self, _rgb): return {"寒霜": 5}
+            def is_specifics_open(self, _rgb): return False
+            def read_specifics_souls(self, _rgb): return None, []
+            def read_gold(self, _rgb): return 6
+            def is_non_shikigami_hand_card(self, _rgb, _cx): return False
+            def scan_hand(self, _rgb, scan_badges=True):
+                return [HandCard("shikigami", "aoandon", "青行灯", (300, 628), (270, 560, 60, 110), 0.98, star=1)]
+            def observe(self, _rgb, **kw):
+                return ChessObservation(screen="in_game", round_no=17, mode="备", remaining_s=1, gold=6, level=8, own_hp=25, board_stars={1: 2, 2: 2, 3: 2, 5: 2, 6: 2, 7: 2, 8: 2})
+        r149 = LiveChessRunner(_Dev149(), _Vis149(), debug_shots=False)
+        r149._log_event = lambda *a, **kw: None
+        r149._handle_wanted_invite = lambda rgb, **kw: (False, rgb)
+        r149.ensure_shop_state = lambda want_open=False: True
+        b_c2 = ChessBrain("hanshuang", policy_mode="rule")
+        b_c2.update_hud(round_no=17, level=8, gold=6, hp=25)
+        for sl, rom in ((1, "yuki_onna"), (2, "yuki_douji"), (3, "keisei_chihime"), (5, "zenhyou_setsunajo"), (6, "fuu_youkunn"), (7, "kachou_fuugetsu"), (8, "yamausagi")):
+            b_c2.record_deploy(rom, sl, star=2)
+        r149._do_board_management("test_combat_guard", b_c2, allow_deploy=True, read_bonds=False, pre_shop=False)
+        self.assertEqual(drags_149, [], f"Step 2b MUST NOT fire deploy drags once combat ('战') started! drags={drags_149}")
+
+    def test_v150_r10_lv5_tempo_short_board_buy_r17_preinvest_and_hotarugusa_backline(self) -> None:
+        from chess_pro.catalog import get_playbook, preferred_slot_for_unit
+
+        # 1) v150a/v151a: R10 Lv4 with 50g & 2 clicks (8g -> 42g >= 40g) finishes Lv5 cleanly while preserving >=40g interest,
+        #    and healthy 50g at 3 clicks (12g -> 38g < 40g) protects compound interest unless bleeding (hp<=58)!
+        b_lv5 = ChessBrain("qijiaoshan", policy_mode="rule")
+        b_lv5.update_hud(round_no=10, level=4, gold=50, exp_cur=8, exp_max=16, hp=73)
+        self.assertLessEqual(b_lv5.level_up_floor(2), 40, "R10 Lv4 with 50g (2 clicks -> 42g) MUST finish Lv5 cleanly!")
+        self.assertEqual(b_lv5.decide_economy_action(), "level_up")
+        b_lv5.update_hud(round_no=11, level=4, gold=51, exp_cur=8, exp_max=16, hp=64)
+        self.assertLessEqual(b_lv5.level_up_floor(2), 40, "R11 Lv4 with 51g MUST finish Lv5 immediately!")
+
+        # 2) v150b Regression for 5/7 v149 games fighting 1-unit short (3/4, 4/5, 5/6, 6/7, 7/8) after level-up:
+        #    When board is 1 unit short and bench has 0 deployable units, 1-2g shop buy MUST be interest-exempt!
+        b_sh = ChessBrain("mingfu", policy_mode="rule")
+        b_sh.update_hud(round_no=11, level=5, gold=50, hp=72)
+        for sl, rom in ((1, "gashadokuro"), (2, "shiro_mujou"), (4, "hangan"), (5, "shiro_douji")):
+            b_sh.record_deploy(rom, sl, star=2)
+        sc_fill = ShopCard(1, "kaoru", "薰", 1, (300, 155))
+        self.assertTrue(b_sh.is_interest_exempt_buy(sc_fill, copies=0, hand_size=0), "1-unit short board (4/5) with empty bench MUST allow 1g filler buy!")
+
+        # 3) v150c Regression for 5b9601 R17 Lv7 50g (HP=42, 2x2*): pre-invest partial EXP down to 40g!
+        b_r17 = ChessBrain("hanshuang", policy_mode="rule")
+        b_r17.update_hud(round_no=17, level=7, gold=50, exp_cur=8, exp_max=48, hp=42)
+        for sl, rom, st in ((1, "yuki_onna", 2), (2, "yuki_douji", 2), (3, "kanihime", 1), (4, "keisei_chihime", 1), (5, "yamawaro", 1), (6, "zenhyou_setsunajo", 1), (7, "kaoru", 1)):
+            b_r17.record_deploy(rom, sl, star=st)
+        self.assertEqual(b_r17.decide_economy_action(), "level_up", "R17 Lv7 50g HP=42 2x2* MUST pre-invest down to 40g so R19 Lv8 has roll gold!")
+
+        # 4) v150d Regression for df48bd: hotarugusa (萤草 shield_support) MUST deploy to BACK-ROW even slot (slot 4)!
+        pb_q = get_playbook("qijiaoshan")
+        sl_hot = preferred_slot_for_unit("hotarugusa", pb_q, occupied=set())
+        self.assertEqual(sl_hot % 2, 0, f"hotarugusa MUST deploy to protected BACK-ROW even slot, got {sl_hot}!")
+
+    def test_v151_compound_interest_guard_and_secondary_grigri_rebalance(self) -> None:
+        from chess_pro.catalog import PLAYBOOKS, score_grigri
+
+        # 1) v151a Regression for 58539d (healthy R07 32g & R10 50g 3-clicks & R13 50g HP=66 draining interest!):
+        #    Healthy R07 Lv3 (HP=83, 32g) MUST hold 30g interest (not drain 32->20g); healthy R13 Lv5 (HP=66, 48g, 3 clicks)
+        #    MUST NOT drain to 36g!
+        b_ec = ChessBrain("mingfu", policy_mode="rule")
+        b_ec.update_hud(round_no=7, level=3, gold=34, exp_cur=4, exp_max=10, hp=85)
+        self.assertGreaterEqual(b_ec.level_up_floor(2), 50, "Healthy R07 HP=85 MUST preserve 30g interest sprint!")
+        b_ec.update_hud(round_no=13, level=5, gold=48, exp_cur=8, exp_max=20, hp=66)
+        self.assertGreaterEqual(b_ec.level_up_floor(3), 50, "Healthy R13 Lv5 HP=66 48g MUST NOT drain to 36g!")
+
+        # 2) v151b Regression for 99a4da/3b30d5/5b9601/0af149:
+        #    Primary emblems STILL dominate (~98-110), while secondary seals/emblems (甲胄朱印/甲胄纹章/平安京纹章 in 寒霜)
+        #    MUST lose to T0 combat/econ augments (鬼神助力·贰, 强躯灵符·贰/叁, 破军之势·贰)!
+        pb_hg = PLAYBOOKS["haiguo"]
+        pb_mf = PLAYBOOKS["mingfu"]
+        self.assertGreater(score_grigri("海国纹章", "silver", pb_hg, 11), 95.0)
+        self.assertLess(
+            score_grigri("甲胄朱印", "silver", pb_mf, 11),
+            score_grigri("强躯灵符·贰", "silver", pb_mf, 11),
+            "Secondary 甲胄朱印 MUST lose to combat 强躯灵符·贰!",
+        )
+        self.assertLess(
+            score_grigri("甲胄纹章·贰", "gold", pb_hg, 11),
+            score_grigri("鬼神助力·贰", "silver", pb_hg, 11),
+            "Secondary 甲胄纹章·贰 MUST lose to 鬼神助力·贰!",
+        )
+        self.assertLess(
+            score_grigri("应声虫御祝", "silver", pb_mf, 17),
+            score_grigri("破军之势·贰", "silver", pb_mf, 17),
+            "R17 combat 破军之势·贰 MUST beat utility 应声虫御祝!",
+        )
+
+    def test_v152_emblem_swap_guard_zero_amnesia_and_lv7_capped_escape(self) -> None:
+        from chess_pro.runner import LiveChessRunner
+        from chess_pro.vision import ChessObservation
+        import numpy as np
+
+        # 1) v152a Regression for 302434 (hanshuang R22): worker slot 6 wearing 寒霜纹章 MUST be protected as a
+        #    primary-bond carrier; plan_worker_swap MUST swap un-emblemed worker ubume (slot 8) / yamawaro (slot 5)!
+        b_hs = ChessBrain("hanshuang", policy_mode="rule")
+        b_hs.update_hud(round_no=22, level=8, gold=31, hp=21)
+        for sl, rom, st, wk in (
+            (1, "yuki_onna", 1, False),
+            (2, "yuki_douji", 2, False),
+            (3, "kachou_fuugetsu", 2, False),
+            (4, "keisei_chihime", 2, False),
+            (5, "yamawaro", 2, True),
+            (6, "hakurou", 2, True),
+            (8, "ubume", 1, True),
+        ):
+            b_hs.record_deploy(rom, sl, is_worker=wk, star=st)
+        b_hs.record_soul_equipped(6, "寒霜纹章", is_emblem=True)
+        b_hs.update_observed_bonds({"寒霜": 4, "强体": 4, "追击": 3, "大江山": 2})
+        hand_hs = [
+            HandCard("shikigami", "fuu_youkunn", "封阳君", (200, 628), (170, 560, 60, 110), 0.99, star=2),
+            HandCard("shikigami", "yuki_gozen", "雪御前", (300, 628), (270, 560, 60, 110), 0.99, star=1),
+        ]
+        sw_hs = b_hs.plan_worker_swap(hand_hs, observed_stars={1: 1, 2: 2, 3: 2, 4: 2, 5: 2, 6: 2, 8: 1})
+        self.assertIsNotNone(sw_hs)
+        self.assertNotEqual(sw_hs[0], 6, "MUST NOT recall slot 6 (hakurou carrying 寒霜纹章) while 寒霜 < 6/6!")
+        self.assertIn(sw_hs[0], (5, 8), f"Expected off-lineup worker slot 5 or 8 swapped out, got {sw_hs}")
+
+        # 2) v152a Regression for f7d0fa (pinganjing R25): off-lineup worker 1* bakekujira (slot 3) MUST swap out
+        #    strictly ahead of 2* lineup unit onikiri (slot 6) when completing 5/6 -> 6/6 平安京!
+        b_pj = ChessBrain("pinganjing", policy_mode="rule")
+        b_pj.update_hud(round_no=25, level=8, gold=8, hp=12)
+        for sl, rom, st in (
+            (3, "bakekujira", 1),
+            (4, "yamausagi", 2),
+            (5, "yasha", 2),
+            (6, "onikiri", 2),
+            (7, "kachou_fuugetsu", 2),
+            (8, "ubume", 2),
+            (10, "kujira", 1),
+            (12, "kotodama", 2),
+        ):
+            b_pj.record_deploy(rom, sl, is_worker=not b_pj.is_lineup_unit(rom), star=st)
+        b_pj.record_soul_equipped(4, "甲胄纹章", is_emblem=True)
+        b_pj.record_soul_equipped(10, "平安京纹章", is_emblem=True)
+        b_pj.update_observed_bonds({"平安京": 5, "甲胄": 2, "追击": 2, "强体": 2})
+        sw_pj = b_pj.plan_worker_swap(
+            [HandCard("shikigami", "aoandon", "青行灯", (200, 628), (170, 560, 60, 110), 0.99, star=1)],
+            observed_stars={3: 1, 4: 2, 5: 2, 6: 2, 7: 2, 8: 2, 10: 1, 12: 2},
+        )
+        self.assertIsNotNone(sw_pj)
+        self.assertEqual(sw_pj[0], 3, f"Expected off-lineup worker bakekujira (slot 3) swapped before 2* onikiri (6), got {sw_pj}")
+
+        # 3) v152b Regression for 8f6ba0/eaf000: Step 2c MUST NOT silently amnesia-wipe an equipped/emblem-bearing
+        #    board slot when its star badge is momentarily missing from obs.board_stars!
+        class _Dev152:
+            def screenshot(self): return np.full((720, 1280, 3), 120, dtype=np.uint8)
+            def tap(self, x, y, after_s=0.0): pass
+            def press_and_drag(self, src, dst, **kw): pass
+        class _Vis152:
+            store_shiki = {}
+            store_shiki_half = {}
+            def is_shop_open(self, _rgb, allow_ocr_fallback=False): return False
+            def is_game_over(self, _rgb): return False
+            def is_grigri_visible(self, _rgb): return False
+            def discover_choices_visible(self, _rgb): return []
+            def read_round_mode_time(self, _rgb, fast=True): return 20, "备", 6
+            def read_board_population(self, _rgb, expected_level=None): return 8, 8
+            def read_board_stars(self, _rgb):
+                # Slot 1 (kaku + 海国纹章) is occluded; 8 other stars (incl. summon/slot 12) visible!
+                return {2: 1, 3: 2, 4: 1, 5: 2, 6: 1, 7: 1, 11: 2, 12: 1}
+            def read_board_equip_counts(self, _rgb, board_stars=None): return {}
+            def read_left_bonds(self, _rgb): return {"海国": 5, "甲胄": 2}
+            def is_specifics_open(self, _rgb): return False
+            def read_specifics_souls(self, _rgb): return None, []
+            def read_gold(self, _rgb): return 5
+            def is_non_shikigami_hand_card(self, _rgb, _cx): return False
+            def scan_hand(self, _rgb, scan_badges=True):
+                return [HandCard("shikigami", "suzuka_gozen", "铃鹿御前", (250, 628), (220, 560, 60, 110), 0.99, star=1)]
+            def observe(self, _rgb, **kw):
+                return ChessObservation(
+                    screen="in_game", round_no=20, mode="备", remaining_s=6, gold=5, level=8, own_hp=13,
+                    board_stars={2: 1, 3: 2, 4: 1, 5: 2, 6: 1, 7: 1, 11: 2, 12: 1},
+                    left_bonds={"海国": 5, "甲胄": 2},
+                )
+        r152 = LiveChessRunner(_Dev152(), _Vis152(), debug_shots=False)
+        r152._log_event = lambda *a, **kw: None
+        r152._handle_wanted_invite = lambda rgb, **kw: (False, rgb)
+        r152.ensure_shop_state = lambda want_open=False: True
+        b_hg = ChessBrain("haiguo", policy_mode="rule")
+        b_hg.update_hud(round_no=20, level=8, gold=5, hp=13)
+        for sl, rom, st, wk in (
+            (1, "kaku", 2, True),
+            (2, "kaoru", 1, True),
+            (3, "umibouzu", 2, False),
+            (5, "kanihime", 2, False),
+            (6, "kujira", 1, False),
+            (7, "umi_no_Chou", 1, False),
+            (11, "bakekujira", 2, False),
+            (12, "arakawa_no_nushi", 1, False),
+        ):
+            b_hg.record_deploy(rom, sl, is_worker=wk, star=st)
+        b_hg.record_soul_equipped(1, "海国纹章", is_emblem=True)
+        b_hg.record_soul_equipped(2, "beifu", is_emblem=False)
+        r152._do_board_management("test_v152b", b_hg, allow_deploy=True, read_bonds=True, pre_shop=False)
+        self.assertIn(1, b_hg.board, "Occluded slot 1 carrying 海国纹章 MUST NEVER be silently wiped from brain.board!")
+        self.assertEqual(b_hg.emblems_equipped.get("海国"), 1)
+
+        # 4) v152d Regression for aaee49 (pinganjing #6 R21-R25 trapped rolling at Lv7 with 6x2*/7x2* @ 18 HP):
+        #    MUST push Lv8 EXP instead of futile Lv7 rolling!
+        b_lv7 = ChessBrain("pinganjing", policy_mode="rule")
+        b_lv7.update_hud(round_no=21, level=7, gold=10, exp_cur=20, exp_max=48, hp=18)
+        for sl, rom, st in (
+            (4, "aoandon", 2), (6, "yamausagi", 2), (7, "yasha", 2),
+            (8, "ubume", 2), (10, "onikiri", 2), (11, "youtou_hime", 2), (12, "kujira", 1),
+        ):
+            b_lv7.record_deploy(rom, sl, star=st)
+        b_lv7.update_observed_bonds({"平安京": 5, "追击": 3, "强体": 2})
+        self.assertEqual(b_lv7.decide_economy_action(), "level_up", "R21 Lv7 6x2* @ 18 HP with 5/6 平安京 MUST push Lv8!")
+
+    def test_v153_lv9_reachable_guard_bench_full_loop_and_primary_swap_prio(self) -> None:
+        from chess_pro.catalog import PLAYBOOKS, score_grigri
+
+        # 1) v153a Regression for bf86c3 (5/6 狐妖 R22-23), b5ddd7 (3x2* @ 36 HP R23), f951a8 (6x2* @ 21 HP R23):
+        #    MUST roll at Lv8 for 6/6 primary bond & 2* carries instead of dumping 24-44g into unreachable Lv9 EXP!
+        b_hy = ChessBrain("huyao", policy_mode="rule")
+        b_hy.update_hud(round_no=22, level=8, gold=28, exp_cur=0, exp_max=66, hp=34)
+        b_hy.update_observed_bonds({"狐妖": 5, "遗念": 3, "分裂": 3})
+        b_hy.sync_board_stars({1: 2, 2: 2, 4: 2, 7: 2, 9: 2, 11: 2, 10: 1, 12: 1})
+        self.assertNotEqual(b_hy.decide_economy_action(), "level_up", "R22 6x2* with only 5/6 狐妖 MUST roll for 6 狐妖!")
+
+        b_hs = ChessBrain("hanshuang", policy_mode="rule")
+        b_hs.update_hud(round_no=23, level=8, gold=18, exp_cur=8, exp_max=66, hp=36)
+        b_hs.update_observed_bonds({"寒霜": 6, "强体": 3, "锻刃": 2})
+        b_hs.sync_board_stars({2: 2, 3: 2, 4: 1, 6: 1, 7: 2, 8: 1, 10: 1, 12: 1})
+        self.assertNotEqual(b_hs.decide_economy_action(), "level_up", "R23 3x2* @ 36 HP MUST roll for 2* carries instead of partial Lv9!")
+
+        # 2) v153b Regression for 01a6f0 (qijiaoshan R17):
+        #    (a) Lv6 qijiaoshan MUST NOT buy brand-new non-primary filler shiki even when hand<4!
+        #    (b) On 8/8 full bench with copies_owned==5, pick_shop_buys MUST NOT treat 2x hotarugusa as both merging!
+        b_q = ChessBrain("qijiaoshan", policy_mode="rule")
+        b_q.update_hud(round_no=17, level=6, gold=100, hp=36)
+        sc_shiki = ShopCard(1, "shiki", "季", 3, (440, 155))
+        self.assertLessEqual(b_q.score_shop_card(sc_shiki, hand_size=2), 0.0, "qijiaoshan Lv6 MUST skip brand-new shiki!")
+        b_q.owned_copies_ledger["hotarugusa"] = 5
+        sc_h1 = ShopCard(2, "hotarugusa", "萤草", 2, (620, 155))
+        sc_h2 = ShopCard(3, "hotarugusa", "萤草", 2, (800, 155))
+        # On 8/8 bench, first copy merges 5->6 (drops est_hand 8->7), allowing 2nd; if copies_owned==4, NEITHER buys at 8/8!
+        b_q.owned_copies_ledger["hotarugusa"] = 4
+        self.assertEqual(b_q.pick_shop_buys([sc_h1, sc_h2], hand_size=8), [], "8/8 bench with 4 copies MUST NOT attempt non-merge buys!")
+
+        # 3) v153d Regression for 43fe19 (hanshuang R20 at 4/6 寒霜):
+        #    Missing primary carry 1* zenhyou_setsunajo MUST swap in strictly ahead of non-primary 1* aoandon (+80 鬼火)!
+        b_sw = ChessBrain("hanshuang", policy_mode="rule")
+        b_sw.update_hud(round_no=20, level=8, gold=5, hp=21)
+        for sl, rom, st, wk in (
+            (1, "yamawaro", 2, True),
+            (2, "yuki_douji", 2, False),
+            (4, "keisei_chihime", 1, False),
+            (7, "kachou_fuugetsu", 1, False),
+            (11, "yuki_onna", 2, False),
+            (12, "fuu_youkunn", 1, False),
+        ):
+            b_sw.record_deploy(rom, sl, is_worker=wk, star=st)
+        b_sw.update_observed_bonds({"寒霜": 4, "鬼火": 1, "强体": 3, "平安京": 1})
+        hand_43 = [
+            HandCard("shikigami", "aoandon", "青行灯", (200, 628), (170, 560, 60, 110), 0.99, star=1),
+            HandCard("shikigami", "zenhyou_setsunajo", "蝉冰雪女", (300, 628), (270, 560, 60, 110), 0.99, star=1),
+        ]
+        sw_43 = b_sw.plan_worker_swap(hand_43, observed_stars={1: 2, 2: 2, 4: 1, 7: 1, 11: 2, 12: 1})
+        self.assertIsNotNone(sw_43)
+        self.assertEqual(sw_43[1].name, "zenhyou_setsunajo", f"Missing 寒霜 zenhyou_setsunajo MUST swap before aoandon, got {sw_43}")
+
+        # 4) v153d Regression for eb4495 (haiguo R16 picking 1-cost tank hero augment 螺螺螺锤 over 鲜血之拥·贰!):
+        pb_hg = PLAYBOOKS["haiguo"]
+        self.assertLess(
+            score_grigri("螺螺螺锤", "silver", pb_hg, 16),
+            score_grigri("鲜血之拥·贰", "silver", pb_hg, 16),
+            "R16 fast8 haiguo MUST demote 1-cost tank hero augment 螺螺螺锤 below combat 鲜血之拥·贰!",
+        )
+
+    def test_v154_s4_main_carry_bis_souls_ordering_and_transfers(self) -> None:
+        from chess_pro.catalog import PLAYBOOKS, UNIT_BY_ROMAJI
+
+        # 1) v154a: Zero main_dps carries across ALL 10 playbooks may list 招财猫 in preferred_souls!
+        for pb_key, pb in PLAYBOOKS.items():
+            for up in pb.units:
+                u = UNIT_BY_ROMAJI[up.romaji]
+                if u.role == "main_dps":
+                    self.assertNotIn(
+                        "zhaocaimao",
+                        up.preferred_souls,
+                        f"{pb_key}:{up.romaji} (main_dps) MUST NOT list 招财猫 in preferred_souls!",
+                    )
+
+        # 2) v154b Best-Soul-First ordering: when hand holds [狰, 贝吹坊, 破势, 网切] and 寻森小鹿男 has 2 open slots,
+        #    小鹿男 MUST receive 破势 + 网切 (NOT 狰/贝吹坊!), while 狰 goes to front_bruiser 季 (slot 3)!
+        b_q = ChessBrain("qijiaoshan", policy_mode="rule")
+        b_q.update_hud(round_no=22, level=8, gold=10, hp=30)
+        b_q.record_deploy("shiki", 3, star=2)                  # front_bruiser
+        b_q.record_deploy("yamakaze", 10, star=3)              # 2g 3* main_dps
+        b_q.record_deploy("hiromori_shikaotoko", 12, star=2)   # 5g 2* apex main_dps
+        hand_q = [
+            HandCard("soul", "zheng", "狰", (200, 628), (170, 560, 60, 110), 0.99),
+            HandCard("soul", "beichuifang", "贝吹坊", (280, 628), (250, 560, 60, 110), 0.99),
+            HandCard("soul", "poshi", "破势", (360, 628), (330, 560, 60, 110), 0.99),
+            HandCard("soul", "wangqie", "网切", (440, 628), (410, 560, 60, 110), 0.99),
+        ]
+        eq_q = b_q.plan_soul_equips(hand_q, observed_stars={3: 2, 10: 3, 12: 2})
+        shika_souls = [c.name for c, sl in eq_q if sl == 12]
+        self.assertEqual(set(shika_souls), {"poshi", "wangqie"}, f"寻森小鹿男 MUST take 破势+网切 first, got {eq_q}")
+        zheng_slot = next((sl for c, sl in eq_q if c.name == "zheng"), None)
+        self.assertEqual(zheng_slot, 3, f"狰 MUST route to front_bruiser 季 (slot 3), not backline carries! got {eq_q}")
+
+        # 3) v154a/c: 招财猫 MUST NEVER equip onto 月读/阎魔/铃鹿御前 (main_dps), and auto-strips if present!
+        b_ld = ChessBrain("liudao", policy_mode="rule")
+        b_ld.update_hud(round_no=22, level=8, gold=10, hp=30)
+        b_ld.record_deploy("tsukuyomi", 8, star=2)
+        b_ld.record_deploy("omoikane", 2, star=2)
+        zcm = HandCard("soul", "zhaocaimao", "招财猫", (300, 628), (270, 560, 60, 110), 0.99)
+        eq_ld = b_ld.plan_soul_equips([zcm], observed_stars={2: 2, 8: 2})
+        self.assertEqual(eq_ld[0][1], 2, "招财猫 MUST go to 思金神 (2), NOT 月读 (8)!")
+        b_ld.record_soul_equipped(8, "zhaocaimao")
+        self.assertIn(8, b_ld.plan_soul_strips(observed_stars={2: 2, 8: 2}))
+        self.assertTrue(b_ld.should_strip_soul_from(8, "zhaocaimao", observed_stars={2: 2, 8: 2}))
+
+        # 4) v154c: 2g P1 久次良 holding 破势 MUST transfer to 1-soul 5g 大岳丸 (filling 2/2!),
+        #    and 3g 本真三尾狐 holding 狂骨 MUST transfer to naked 5g 葛叶 (zero ping-pong)!
+        b_hg = ChessBrain("haiguo", policy_mode="rule")
+        b_hg.update_hud(round_no=19, level=8, gold=10, hp=35)
+        b_hg.record_deploy("kujira", 4, star=2)
+        b_hg.record_soul_equipped(4, "poshi")
+        b_hg.record_deploy("ootakemaru", 8, star=1)
+        b_hg.record_soul_equipped(8, "wangqie")
+        self.assertIn(4, b_hg.plan_soul_strips(observed_stars={4: 2, 8: 1}))
+        self.assertTrue(b_hg.should_strip_soul_from(4, "poshi", observed_stars={4: 2, 8: 1}))
+
+        b_hy = ChessBrain("huyao", policy_mode="rule")
+        b_hy.update_hud(round_no=19, level=8, gold=10, hp=35)
+        b_hy.record_deploy("hon_shin_sanbi_kitsune", 6, star=2)
+        b_hy.record_soul_equipped(6, "kuanggu")
+        b_hy.record_deploy("kuzu_no_ha", 10, star=1)
+        self.assertIn(6, b_hy.plan_soul_strips(observed_stars={6: 2, 10: 1}))
+        self.assertTrue(b_hy.should_strip_soul_from(6, "kuanggu", observed_stars={6: 2, 10: 1}))
+
+        # 5) v154d Discover/Hyakki apex-carry BiS priority: in 狐妖 with 0 attack souls, Discover MUST pick 狂骨/破势
+        #    for 葛叶 over 招财猫/蚌精 even when 梦山白藏主 sits on board wanting 蚌精!
+        b_disc = ChessBrain("huyao", policy_mode="rule")
+        b_disc.update_hud(round_no=12, level=6, gold=50, hp=65)
+        b_disc.record_deploy("yume_san_byakuzou", 3, star=1)
+        opts_d = [
+            DiscoverOption(1, "soul", "bangjing", "蚌精", (425, 343)),
+            DiscoverOption(2, "soul", "kuanggu", "狂骨", (640, 343)),
+            DiscoverOption(3, "soul", "yingshengchong", "应声虫", (856, 344)),
+        ]
+        chosen_d = b_disc.choose_discover_option(opts_d)
+        self.assertEqual(chosen_d.name, "kuanggu", f"狐妖 Discover with 0 attack souls MUST pick 狂骨 for 葛叶, got {chosen_d}")
+
+    def test_v155_specifics_y_shift_anti_mass_evict_r17_lv8_and_qjs_bleed(self) -> None:
+        from pathlib import Path
+        import cv2
+        import numpy as np
+        from chess_pro.catalog import PLAYBOOKS
+        from chess_pro.runner import LiveChessRunner
+        from chess_pro.vision import ChessObservation, ChessVision
+
+        # 1) v155a Live pixel regression on 096e34_specifics_r17_s6.png (1-line skill 妖狐 wearing 狂骨+应声虫!):
+        #    MUST read both souls & dynamic red '➖' buttons around y=414 instead of returning items=[]!
+        p_yk = Path(__file__).resolve().parents[1] / "data" / "chess_pro" / "shots" / "20261221_063939_auto_096e34_specifics_r17_s6.png"
+        if p_yk.is_file():
+            vis = ChessVision()
+            rgb_yk = cv2.cvtColor(cv2.imread(str(p_yk), cv2.IMREAD_COLOR), cv2.COLOR_BGR2RGB)
+            u_yk, items_yk = vis.read_specifics_souls(rgb_yk)
+            self.assertEqual(u_yk, "youko")
+            self.assertEqual([it["name"] for it in items_yk], ["kuanggu", "yingshengchong"])
+            self.assertTrue(404 <= items_yk[0]["minus_xy"][1] <= 425, f"Slot 0 minus_xy off: {items_yk[0]}")
+            self.assertTrue(404 <= items_yk[1]["minus_xy"][1] <= 425, f"Slot 1 minus_xy off: {items_yk[1]}")
+            self.assertFalse(vis.last_specifics_readonly)
+
+        # 2) v155a Regression for 1409d9: 3g 本真三尾狐 wearing ['__full_0__', '__full_1__'] MUST open specifics
+        #    for strip inspection when 5g 葛叶 sits naked on board!
+        b_140 = ChessBrain("huyao", policy_mode="rule")
+        b_140.update_hud(round_no=22, level=8, gold=10, hp=36)
+        b_140.record_deploy("hon_shin_sanbi_kitsune", 6, star=2)
+        b_140.mark_slot_equips_full(6)
+        b_140.record_deploy("kuzu_no_ha", 10, star=1)
+        self.assertIn(6, b_140.plan_soul_strips(observed_stars={6: 2, 10: 1}))
+
+        # 3) v155b Anti-mass-wipe guard on phantom_pop_evicted (regression for f8a5de R27 OCR flicker '2/9' wiping 7 units!)
+        class _Dev155:
+            def __init__(self): self.calls = 0
+            def screenshot(self):
+                self.calls += 1
+                return np.full((720, 1280, 3), 120, dtype=np.uint8)
+            def tap(self, x, y, after_s=0.0): pass
+            def press_and_drag(self, src, dst, **kw): pass
+
+        class _Vis155:
+            store_shiki = {}
+            store_shiki_half = {}
+            def __init__(self): self.pop_calls = 0
+            def is_shop_open(self, _rgb, allow_ocr_fallback=False): return False
+            def is_game_over(self, _rgb): return False
+            def is_grigri_visible(self, _rgb): return False
+            def discover_choices_visible(self, _rgb): return []
+            def read_round_mode_time(self, _rgb, fast=True): return 27, "备", 18
+            def read_board_population(self, _rgb, expected_level=None):
+                self.pop_calls += 1
+                # First frame flickers '2/9', confirmation frame reads true '9/9'!
+                return (2, 9) if self.pop_calls == 1 else (9, 9)
+            def read_board_stars(self, _rgb):
+                return {6: 2, 11: 2} if self.pop_calls <= 1 else {1: 3, 2: 3, 4: 2, 5: 2, 6: 2, 8: 2, 10: 2, 11: 2, 12: 2}
+            def read_board_equip_counts(self, _rgb, board_stars=None): return {}
+            def read_left_bonds(self, _rgb): return {"七角山": 6}
+            def is_specifics_open(self, _rgb): return False
+            def read_specifics_souls(self, _rgb): return None, []
+            def read_gold(self, _rgb): return 5
+            def is_non_shikigami_hand_card(self, _rgb, _cx): return False
+            def scan_hand(self, _rgb, scan_badges=True): return []
+            def observe(self, _rgb, **kw):
+                return ChessObservation(screen="in_game", round_no=27, mode="备", remaining_s=18, gold=5, level=9, own_hp=14, board_stars={6: 2, 11: 2})
+
+        r155 = LiveChessRunner(_Dev155(), _Vis155(), debug_shots=False)
+        ev_155 = []
+        r155._log_event = lambda gid, ev, **kw: ev_155.append((ev, kw))
+        r155._handle_wanted_invite = lambda rgb, **kw: (False, rgb)
+        r155.ensure_shop_state = lambda want_open=False: True
+        b_f8 = ChessBrain("qijiaoshan", policy_mode="rule")
+        b_f8.update_hud(round_no=27, level=9, gold=5, hp=14)
+        for sl, rom, st in (
+            (1, "ichimoku_ren", 3), (2, "kaoru", 3), (4, "hotarugusa", 2), (5, "shiki", 2),
+            (6, "hakurou", 2), (8, "komatsumaru", 2), (10, "yamakaze", 2), (11, "hiromori_shikaotoko", 2), (12, "kotodama", 2),
+        ):
+            b_f8.record_deploy(rom, sl, star=st)
+        r155._do_board_management("test_f8a5de", b_f8, allow_deploy=True, read_bonds=False, pre_shop=False)
+        self.assertEqual(len(b_f8.board), 9, f"OCR flicker '2/9' MUST NOT mass-wipe 7 real board units! ev={ev_155}")
+
+        # 4) v155d Regressions for 843dc0 (修行·大 R10 bleed & Lv6 bleed escape), 91602d, and aab891 (招财猫御祝):
+        b_xx = ChessBrain("qijiaoshan", policy_mode="rule")
+        b_xx.record_grigri_picked("修行·大")
+        b_xx.update_hud(round_no=10, level=5, gold=68, exp_cur=8, exp_max=20, hp=70, streak=-4)
+        self.assertLessEqual(b_xx.gold_reserve(), 50, "R10 -4 loss streak at 70 HP MUST snap 修行·大 reserve down to 50g!")
+        b_q17 = ChessBrain("qijiaoshan", policy_mode="rule")
+        b_q17.update_hud(round_no=17, level=6, gold=34, exp_cur=16, exp_max=36, hp=31)
+        for sl, rom, st in ((1, "ichimoku_ren", 3), (2, "kaoru", 2), (4, "hotarugusa", 2), (6, "hakurou", 2), (8, "komatsumaru", 2), (10, "yamakaze", 2)):
+            b_q17.record_deploy(rom, sl, star=st)
+        self.assertEqual(b_q17.decide_economy_action(), "level_up", "qijiaoshan R17 Lv6 bleeding 6x2*+1x3* MUST push Lv7!")
+        self.assertLess(
+            score_grigri("招财猫御祝", "silver", PLAYBOOKS["haiguo"], round_no=5),
+            score_grigri("破势御祝", "silver", PLAYBOOKS["haiguo"], round_no=5),
+        )
+        self.assertLess(
+            score_grigri("招财猫御祝", "silver", PLAYBOOKS["haiguo"], round_no=5),
+            score_grigri("破军之势·贰", "silver", PLAYBOOKS["haiguo"], round_no=5),
+        )
+
+        # 5) v155e Regressions for 96a57c: R17 6/6 海国 3x2* with 54g (10g left after Lv8) spikes Lv8 cleanly,
+        #    and R20 Lv7 7x2* 7 海国 escapes Lv7 immediately via lv7_capped_escape!
+        b_96 = ChessBrain("haiguo", policy_mode="rule")
+        b_96.update_hud(round_no=17, level=7, gold=54, exp_cur=4, exp_max=48, hp=23)
+        b_96.update_observed_bonds({"海国": 6, "甲胄": 2})
+        for sl, rom, st in ((1, "bakekujira", 2), (2, "zashiki_Warashi", 2), (3, "umi_no_Chou", 1), (4, "shiro_mujou", 1), (5, "kanihime", 2), (6, "kujira", 1), (10, "suzuka_gozen", 1)):
+            b_96.record_deploy(rom, sl, star=st)
+        self.assertEqual(b_96.decide_economy_action(), "level_up", "96a57c R17 6 海国 3x2* with 54g (10g left) MUST spike Lv8!")
+        b_96_r20 = ChessBrain("haiguo", policy_mode="rule")
+        b_96_r20.update_hud(round_no=20, level=7, gold=24, exp_cur=16, exp_max=48, hp=23)
+        b_96_r20.update_observed_bonds({"海国": 7, "甲胄": 2})
+        for sl, rom in ((1, "bakekujira"), (2, "zashiki_Warashi"), (3, "umi_no_Chou"), (4, "shiro_mujou"), (5, "kanihime"), (6, "kujira"), (10, "suzuka_gozen")):
+            b_96_r20.record_deploy(rom, sl, star=2)
+        self.assertEqual(b_96_r20.decide_economy_action(), "level_up", "96a57c R20 Lv7 7x2* MUST escape Lv7 to Lv8!")
+
+    def test_v156_lv9_rolldown_lv8_carry_stabilize_and_zero_drift_leveling(self) -> None:
+        # 1) v156a Regression for 2728fe (liudao R21 Lv9 45g 40 HP holding 1* 月读/平将门/阿修罗!):
+        #    At max level Lv9, NEVER hoard 50g -> drop reserve to 0g and roll down to 2* 5-cost legendaries!
+        b_27 = ChessBrain("liudao", policy_mode="rule")
+        b_27.level = 9
+        b_27.update_hud(round_no=21, level=9, gold=45, exp_cur=0, exp_max=0, hp=40)
+        b_27.update_observed_bonds({"遗念": 6, "流火": 4, "鬼火": 2})
+        for sl, rom, st in (
+            (1, "gashadokuro", 2), (4, "tsukuyomi", 1), (6, "kappa", 2), (7, "kumon_fuken_gaku", 2),
+            (8, "taira_no_masakado", 1), (9, "yume_san_byakuzou", 2), (10, "omoikane", 2), (11, "korouka", 2), (12, "ashura", 1),
+        ):
+            b_27.record_deploy(rom, sl, star=st)
+        self.assertEqual(b_27.gold_reserve(), 0, "R21 Lv9 with 1* 5-cost carries MUST drop reserve to 0g!")
+        self.assertEqual(b_27.decide_economy_action(), "refresh")
+
+        # 2) v156a/b Regression for 645fc9 (mingfu R17 Lv8 25g 60 HP 2x2* 4/6 冥府, AND R22 42g 4x2* 1* carries!):
+        #    R17 MUST roll down to 10g on Lv8 spike turn, and R22 MUST roll instead of partial Lv9 EXP!
+        b_64 = ChessBrain("mingfu", policy_mode="rule")
+        b_64.update_hud(round_no=17, level=8, gold=25, exp_cur=0, exp_max=66, hp=60)
+        b_64.update_observed_bonds({"冥府": 4, "荒川": 2})
+        for sl, rom, st in (
+            (1, "shiro_douji", 2), (2, "aoandon", 1), (4, "shiro_mujou", 2), (6, "kuro_mujou", 1),
+            (8, "hangan", 1), (10, "kotodama", 1), (11, "kappa", 1), (12, "enma", 1),
+        ):
+            b_64.record_deploy(rom, sl, star=st)
+        self.assertEqual(b_64.gold_reserve(), 10, "645fc9 R17 Lv8 25g 2x2* 4/6 冥府 MUST roll down to 10g!")
+        self.assertEqual(b_64.decide_economy_action(), "refresh")
+        b_64.update_hud(round_no=22, level=8, gold=42, exp_cur=0, exp_max=66, hp=47)
+        b_64.board[8].star = 2
+        b_64.board[11].star = 2
+        self.assertEqual(b_64.gold_reserve(), 10, "645fc9 R22 Lv8 4x2* with all 1* carries MUST roll down to 10g!")
+        self.assertEqual(b_64.decide_economy_action(), "refresh", "645fc9 R22 4/6 冥府 1* carries MUST roll, NOT partial Lv9 EXP!")
+
+        # 3) v156a Regression for bce487 (mingfu R19 Lv8 34g 48 HP with 1g korouka 3* + 1* 鬼使黑!):
+        #    1-cost worker 3* MUST NOT trigger lv8_econ_ready (50g hoard) — MUST roll for 2* carries!
+        b_bc = ChessBrain("mingfu", policy_mode="rule")
+        b_bc.update_hud(round_no=19, level=8, gold=34, exp_cur=0, exp_max=66, hp=48)
+        b_bc.update_observed_bonds({"冥府": 6, "鬼火": 2, "锻刃": 2})
+        for sl, rom, st in (
+            (1, "korouka", 3), (4, "shiro_mujou", 2), (5, "kuro_douji", 2), (6, "hangan", 2),
+            (7, "shiro_douji", 1), (8, "aoandon", 1), (10, "kuro_mujou", 1), (11, "yume_san_byakuzou", 1),
+        ):
+            b_bc.record_deploy(rom, sl, star=st)
+        self.assertLessEqual(b_bc.gold_reserve(), 10, "bce487 R19 with 1g korouka 3* & 1* 鬼使黑 MUST roll!")
+        self.assertEqual(b_bc.decide_economy_action(), "refresh")
+
+        # 4) v156b Regression for 69b5a0 (hanshuang R23 Lv8 28g 39 HP streak=+4 4x2* with 1* 言灵/封阳君):
+        #    MUST roll to 2* carries instead of dumping 28g into unreachable partial Lv9 EXP!
+        b_69 = ChessBrain("hanshuang", policy_mode="rule")
+        b_69.update_hud(round_no=23, level=8, gold=28, exp_cur=0, exp_max=66, hp=39, streak=4)
+        b_69.update_observed_bonds({"寒霜": 6, "强体": 4})
+        for sl, rom, st in (
+            (1, "yamawaro", 2), (2, "keisei_chihime", 1), (3, "yuki_onna", 2), (5, "bakedanuki", 1),
+            (6, "yuki_douji", 2), (8, "zenhyou_setsunajo", 2), (10, "kotodama", 1), (12, "fuu_youkunn", 1),
+        ):
+            b_69.record_deploy(rom, sl, star=st)
+        self.assertEqual(b_69.decide_economy_action(), "refresh", "69b5a0 R23 4x2* 1* carries MUST roll, NOT burn 28g into partial Lv9!")
+
+        # 5) v156b Regression for 3b5035 (qijiaoshan R17 Lv6 36g 33 HP 5x2* 1x3*):
+        #    Single-Source-of-Truth level_up_burst_plan MUST finish Lv7 cleanly in one burst (burst_floor=0)!
+        b_3b = ChessBrain("qijiaoshan", policy_mode="rule")
+        b_3b.update_hud(round_no=17, level=6, gold=36, exp_cur=4, exp_max=36, hp=33)
+        for sl, rom, st in ((1, "shiki", 2), (3, "ichimoku_ren", 2), (4, "hotarugusa", 2), (6, "komatsumaru", 1), (8, "hakurou", 3), (10, "kaoru", 2)):
+            b_3b.record_deploy(rom, sl, star=st)
+        bf, will_fin, allow_low = b_3b.level_up_burst_plan(8, phase_mode="备")
+        self.assertTrue(will_fin and allow_low and bf == 0, f"3b5035 R17 Lv6 bleed escape must finish Lv7: {(bf, will_fin, allow_low)}")
+        self.assertEqual(b_3b.decide_economy_action(), "level_up")
+
+        # 6) v156c Regression for 7f02a3 (haiguo R17 Lv7 30g 32 HP 3x2* 4/6 海国, exp=4/48):
+        #    MUST roll to stabilize instead of going AFK ('stop') at 30g!
+        b_7f = ChessBrain("haiguo", policy_mode="rule")
+        b_7f.update_hud(round_no=17, level=7, gold=30, exp_cur=4, exp_max=48, hp=32)
+        b_7f.update_observed_bonds({"海国": 4, "荒川": 2})
+        for sl, rom, st in ((1, "korouka", 2), (3, "umibouzu", 1), (4, "kujira", 2), (5, "kanihime", 2), (7, "bakekujira", 1), (9, "umi_no_Chou", 1), (11, "kingyohime", 1)):
+            b_7f.record_deploy(rom, sl, star=st)
+        self.assertEqual(b_7f.decide_economy_action(), "refresh", "7f02a3 R17 Lv7 30g 32HP 4/6 海国 MUST roll to stabilize!")
 
 
 if __name__ == "__main__":

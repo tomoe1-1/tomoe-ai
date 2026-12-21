@@ -176,7 +176,10 @@ def _watch(process, directory, events, stop, rec, cleanup_token=None, timeout_s=
     if process.returncode or rec.stats.get('error'):
         rec.status='error'
     elif rec.stop_event.is_set() or rec.stats.get('reason') == 'user_stop': rec.status='stopped'
-    elif rec.stats.get('reason') in ('abstain','too_many_unsupported','circuit_breaker'):
+    elif (
+        rec.stats.get('reason') in ('abstain','too_many_unsupported','circuit_breaker','network_connecting_timeout','hero_test_fire_blocked')
+        or rec.stats.get('courtyard_return_incomplete') is True
+    ):
         rec.status='blocked'
     elif rec.stats.get('reason')=='budget_exhausted': rec.status='budget_exhausted'
     else: rec.status='finished'

@@ -411,6 +411,23 @@ class ChessVision:
             if t is not None:
                 self._hand_star_tmpls[s] = cv2.resize(t, (21, 21))
 
+        # v144.1: Precomputed directional 45-degree diamond border templates for instant 0/1/2 board item detection
+        _d_sz = 27
+        _d_c = _d_sz // 2
+        _d_yy, _d_xx = np.mgrid[-_d_c : _d_c + 1, -_d_c : _d_c + 1]
+        _d_dist = np.abs(_d_xx) + np.abs(_d_yy)
+        self._diamond_tmpls: list[tuple[np.ndarray, np.ndarray]] = []
+        for _rad in (11, 12):
+            _on = (_d_dist == _rad) | (_d_dist == _rad - 1)
+            _off = (_d_dist == _rad + 2) | (_d_dist == _rad - 3)
+            _t1 = np.zeros((_d_sz, _d_sz), dtype=np.float32)
+            _t2 = np.zeros((_d_sz, _d_sz), dtype=np.float32)
+            _t1[_on & (_d_xx * _d_yy > 0)] = 1.0
+            _t1[_off & (_d_xx * _d_yy > 0)] = -0.5
+            _t2[_on & (_d_xx * _d_yy < 0)] = 1.0
+            _t2[_off & (_d_xx * _d_yy < 0)] = -0.5
+            self._diamond_tmpls.append((_t1, _t2))
+
         # Embedded grayscale templates
         self._rec_badge_gray = cv2.imdecode(
             np.frombuffer(base64.b64decode(_REC_BADGE_B64), np.uint8), cv2.IMREAD_GRAYSCALE
@@ -594,13 +611,25 @@ class ChessVision:
             or self.appear_ui(rgb, "c_question_check", (195, 5, 65, 55), 0.75) is not None
         )
 
-    def is_shop_open(self, rgb: np.ndarray) -> bool:
+    def is_shop_open(self, rgb: np.ndarray, allow_ocr_fallback: bool = False) -> bool:
         if self.appear_ui(rgb, "c_refresh", (1155, 405, 90, 90), 0.72) is not None:
             return True
         if self.appear_ui(rgb, "c_refresh_not_gold", (1155, 405, 90, 90), 0.72) is not None:
             return True
         if self.appear_ui(rgb, "c_check_market", (1195, 310, 55, 50), 0.75) is not None:
             return True
+        # v142: Particle / fox-fire / free-refresh glow can dip template score below 0.72 (fixes f2d36b R22-R23
+        # 38g & c4231c R22-R23 18g double-tapping shop closed on itself!). Confirm via '刷新' label OCR!
+        weak_hit = (
+            allow_ocr_fallback
+            or self.appear_ui(rgb, "c_refresh", (1155, 405, 90, 90), 0.56) is not None
+            or self.appear_ui(rgb, "c_refresh_not_gold", (1155, 405, 90, 90), 0.56) is not None
+            or self.appear_ui(rgb, "c_check_market", (1195, 310, 55, 50), 0.60) is not None
+        )
+        if weak_hit:
+            lbl = self.ocr_single(rgb, (1158, 468, 90, 42))
+            if "刷新" in lbl:
+                return True
         return False
 
     def is_grigri_visible(self, rgb: np.ndarray) -> bool:
@@ -640,6 +669,7 @@ class ChessVision:
 
     def read_specifics_souls(self, rgb: np.ndarray) -> tuple[Optional[str], list[dict]]:
         """Read unit romaji & equipped soul slots (with clickable '➖' unequip XY) from open prep specifics panel."""
+        self.last_specifics_readonly = False
         if not self.is_specifics_open(rgb):
             return None, []
         unit_rom: Optional[str] = None
@@ -648,23 +678,23 @@ class ChessVision:
             if u is not None:
                 unit_rom = u.romaji
                 break
-        # Check if panel says "仅可查看" (combat mode -> cannot unequip)
-        bot_txt = self.ocr_single(rgb, (1010, 548, 175, 42), allow_det=True)
+        # Check if panel says "仅可查看" (combat mode -> cannot unequip; widen ROI across 1-line..5-line skill heights!)
+        bot_txt = self.ocr_single(rgb, (990, 500, 210, 110), allow_det=True)
         if "仅可查看" in bot_txt:
+            self.last_specifics_readonly = True
             return unit_rom, []
-        # Prep phase pushes soul labels ~22px higher (y=485..512) because of the '+X 出售' button below!
-        # Use ONE wide OCR call for crisp character context, then snap each hit to fixed Slot 1 (x0 < 1090)
-        # or Slot 2 (x0 >= 1090) by its LEFT edge x0 — immune to translucent right-sidebar player names
-        # (e.g. '木魅没熟的西生的') stretching x1 rightward and offsetting the red '➖' button!
-        slot_anchors = (
-            ((1048, 429, 34, 28), (1064, 440), (1030, 495)),
-            ((1166, 429, 34, 28), (1182, 440), (1148, 495)),
-        )
-        boxes = self.ocr_boxes(rgb, (935, 478, 305, 62), min_score=0.45)
+        # v155a: Specifics soul diamonds + labels shift vertically by ~23px per skill description line!
+        # Live pixel calibration: 1-line (妖狐 y=462..486, minus y=414), 2-line (山童 y=485..510, minus y=436),
+        # 3-line (蟹姬 y=508..532, minus y=451), 4-line (古笼火 y=531..555, minus y=474).
+        # Scan wide y=445..590 starting at x=975 (Slot 0 labels start x>=985; skill prose starts x=935..945),
+        # and locate each red '➖' button dynamically relative to its detected label's y0!
+        boxes = self.ocr_boxes(rgb, (975, 445, 245, 145), min_score=0.45)
         items_by_slot: dict[int, dict] = {}
-        for text, _sc, (x0, y0, x1, y1) in boxes:
+        for text, _sc, (x0, y0, x1, y1) in sorted(boxes, key=lambda b: (b[2][1], b[2][0])):
             clean = text.strip("()（）[]【】")
-            if not clean:
+            if not clean or "出售" in clean or "仅可查看" in clean:
+                continue
+            if len(clean) > 8 and "纹章" not in clean and "朱印" not in clean:
                 continue
             slot_idx = 0 if x0 < 1090 else 1
             if slot_idx in items_by_slot:
@@ -686,9 +716,12 @@ class ChessVision:
                     matched_kind, matched_name, matched_disp = "soul", soul.romaji, soul.name
             if matched_kind is None:
                 continue
-            minus_roi, default_minus, default_label = slot_anchors[slot_idx]
-            bx0, by0, bw, bh = minus_roi
-            bx1, by1 = min(1275, bx0 + bw), min(715, by0 + bh)
+            bx0 = 1048 if slot_idx == 0 else 1166
+            bx1 = min(1275, bx0 + 34)
+            by0 = max(385, int(y0) - 66)
+            by1 = min(715, max(by0 + 28, int(y0) - 34))
+            default_minus = (1064 if slot_idx == 0 else 1182, max(395, int(y0) - 50))
+            default_label = (1030 if slot_idx == 0 else 1148, int((y0 + y1) // 2))
             minus_xy = default_minus
             patch = rgb[by0:by1, bx0:bx1].astype(np.int16)
             if patch.size:
@@ -974,21 +1007,38 @@ class ChessVision:
         return own_hp, (alive if 1 <= alive <= 8 else None), own_rank
 
     def read_game_over_rank(self, rgb: np.ndarray) -> Optional[int]:
-        """Read exact rank (1..8) from game-over banner, result leaderboard, OR share popup."""
+        """Read exact rank (1..8) from game-over banner, result leaderboard, OR share popup.
+
+        v137: Reject frames occluded by '正在连接' spinner AND enforce Top-4 gold-banner / '恭喜'
+        vs Bottom-4 silver-banner / '对局结束' invariant (fixes 5adebe 第六名+正在连接 -> fake rank=1!).
+        """
         cn = {"一": 1, "二": 2, "三": 3, "四": 4, "五": 5, "六": 6, "七": 7, "八": 8}
-        for roi in (
+        for roi_idx, roi in enumerate((
             (180, 0, 280, 80),      # Result leaderboard header: "百鬼棋局 · 第X名"
             (190, 140, 440, 185),   # Share card: "第X名" + "大人本场百鬼棋局...获得第X名"
             (430, 185, 440, 215),   # Game-over modal center
-        ):
+        )):
             boxes = self.ocr_boxes(rgb, roi, min_score=0.45)
             joined = "".join(t for t, _, _ in boxes)
             if not joined:
                 continue
+            if "正在连接" in joined or "重连" in joined:
+                return None
             m = re.search(r"第\s*([1-8一二三四五六七八])\s*名?", joined)
             if m:
                 ch = m.group(1)
-                return int(ch) if ch.isdigit() else cn[ch]
+                rank_val = int(ch) if ch.isdigit() else cn[ch]
+                if roi_idx == 2 and rank_val <= 4:
+                    # Verify golden Top-4 banner vs silver Bottom-4 '对局结束' banner!
+                    sub_boxes = self.ocr_boxes(rgb, (430, 345, 440, 95), min_score=0.45)
+                    sub_joined = "".join(t for t, _, _ in sub_boxes)
+                    if "正在连接" in sub_joined or "对局结束" in sub_joined:
+                        return None
+                    patch = rgb[215:360, 430:870].astype(np.int16)
+                    gold_px = int(((patch[:, :, 0] > 195) & (patch[:, :, 1] > 130) & (patch[:, :, 0] - patch[:, :, 2] > 65)).sum())
+                    if gold_px < 500 and "恭喜" not in sub_joined and "恭喜" not in joined:
+                        return None
+                return rank_val
         return None
 
     # --- Board star detection ------------------------------------------------
@@ -1081,6 +1131,54 @@ class ChessVision:
                         best_star = star
             if best_star > 0:
                 out[pos] = best_star
+        return out
+
+    def read_board_equip_counts(
+        self, rgb: np.ndarray, board_stars: Optional[dict[int, int]] = None
+    ) -> dict[int, int]:
+        """Visually count equipped soul/emblem diamonds (0, 1, or 2) above each board unit's HP bar (<1.5ms).
+        v144.1: Eliminates dragging leftover souls onto 2/2 full shikigami (calibrated 100% precision on live shots!)."""
+        if self.is_shop_open(rgb):
+            return {}
+        slots = sorted(board_stars.keys()) if board_stars is not None else sorted(SET_JADE_AREAS.keys())
+        if not slots:
+            return {}
+        ih, iw = rgb.shape[:2]
+        sz = 27
+        out: dict[int, int] = {}
+        for sl in slots:
+            area = SET_JADE_AREAS.get(sl)
+            if area is None:
+                continue
+            jx, jy, _, _ = area
+            x0, x1 = max(0, jx + 24), min(iw, jx + 86)
+            y0, y1 = max(0, jy - 27), min(ih, jy + 5)
+            sub = rgb[y0:y1, x0:x1]
+            if sub.shape[0] < sz or sub.shape[1] < sz:
+                out[sl] = 0
+                continue
+            gray = cv2.cvtColor(sub, cv2.COLOR_RGB2GRAY).astype(np.float32)
+            gx = cv2.Sobel(gray, cv2.CV_32F, 1, 0, ksize=3)
+            gy = cv2.Sobel(gray, cv2.CV_32F, 0, 1, ksize=3)
+            g_nwse = np.clip(np.abs(gx + gy) / 1.4142135, 0.0, 260.0) / 260.0
+            g_nesw = np.clip(np.abs(gx - gy) / 1.4142135, 0.0, 260.0) / 260.0
+            smap: Optional[np.ndarray] = None
+            for t1, t2 in self._diamond_tmpls:
+                m1 = cv2.matchTemplate(g_nwse, t1, cv2.TM_CCOEFF_NORMED)
+                m2 = cv2.matchTemplate(g_nesw, t2, cv2.TM_CCOEFF_NORMED)
+                m = 0.5 * (m1 + m2) * (np.minimum(m1, m2) > 0.12).astype(np.float32)
+                smap = m if smap is None else np.maximum(smap, m)
+            if smap is None or smap.shape[1] < 10:
+                out[sl] = 0
+                continue
+            s1 = float(smap[:, 1:10].max())
+            s2 = float(smap[:, 26:min(36, smap.shape[1])].max()) if smap.shape[1] > 26 else 0.0
+            if s1 >= 0.16 and s2 >= 0.17:
+                out[sl] = 2
+            elif s1 >= 0.16:
+                out[sl] = 1
+            else:
+                out[sl] = 0
         return out
 
     def read_board_population(
@@ -1417,6 +1515,14 @@ class ChessVision:
                     if not any(abs(cx - ox) <= 22 for ox in claimed_xs):
                         raw_hits.append(HandCard("discover", clean, clean, card_xy, (x0, y0, x1 - x0, y1 - y0), score))
                         claimed_xs.append(cx)
+                elif "复制" in clean:
+                    # v146: Champion duplicator card (e.g. 梦山 realm 黄金复制术, often OCR'd as 黄金复制求!)
+                    if not any(abs(cx - ox) <= 22 for ox in claimed_xs):
+                        is_silver = any(k in clean for k in ("白银", "次级", "初级", "青铜"))
+                        dup_name = "silver_duplicator" if is_silver else "gold_duplicator"
+                        dup_disp = "白银复制术" if is_silver else "黄金复制术"
+                        raw_hits.append(HandCard("duplicator", dup_name, dup_disp, card_xy, (x0, y0, x1 - x0, y1 - y0), score))
+                        claimed_xs.append(cx)
                 elif "纹章" in clean and clean != "发现纹章":
                     if not any(abs(cx - ox) <= 22 for ox in claimed_xs):
                         bond = extract_bond_from_badge(clean)
@@ -1467,7 +1573,14 @@ class ChessVision:
         return options
 
     def _resolve_grigri_text(self, raw: str, quality: Optional[str]) -> str:
-        clean = re.sub(r"[\s·•・．.。:：,，_\-]+", "", str(raw or ""))
+        norm_raw = (
+            str(raw or "")
+            .replace("未印", "朱印")
+            .replace("纹草", "纹章")
+            .replace("纹章试", "纹章·贰")
+            .replace("朱印试", "朱印·贰")
+        )
+        clean = re.sub(r"[\s·•・．.。:：,，_\-]+", "", norm_raw)
         if not clean:
             return ""
         # Check exact/fuzzy against known grigris + icon names
@@ -1487,7 +1600,7 @@ class ChessVision:
             return best_name
         # Preserve S4 / new bond emblem text directly
         if "纹章" in clean or "朱印" in clean or "御祝" in clean or len(clean) >= 3:
-            return raw.strip()
+            return norm_raw.strip()
         return ""
 
     def _match_grigri_icon(self, rgb: np.ndarray, idx: int, quality: Optional[str]) -> str:
@@ -1629,6 +1742,7 @@ class ChessVision:
     KNOWN_REALMS = (
         "孔雀国",
         "常世之国",
+        "梦山",
         "香行域",
         "铃鹿山",
         "善见域",
@@ -1639,6 +1753,9 @@ class ChessVision:
         "净佛刹",
         "错季森",
         "熏香域",
+        "稻荷狐乡",
+        "冥界",
+        "平安京",
     )
 
     def scan_realm_vote(self, rgb: np.ndarray) -> Optional[dict[str, tuple[int, int]]]:
@@ -1669,6 +1786,15 @@ class ChessVision:
             return False
         boxes = self.ocr_boxes(rgb, (410, 260, 460, 110), min_score=0.65)
         return any("离开游戏" in t or "退出对局" in t for t, _, _ in boxes)
+
+    def is_reconnect_confirm_open(self, rgb: np.ndarray) -> bool:
+        """Detect lobby reconnect modal '是否回到百鬼棋局中?' in <1ms (tan scroll color pre-filter first)."""
+        patch = rgb[260:320, 460:820]
+        if float(patch[:, :, 0].mean()) < 185.0 or float(patch[:, :, 1].mean()) < 175.0:
+            return False
+        boxes = self.ocr_boxes(rgb, (410, 240, 460, 140), min_score=0.60)
+        joined = "".join(t for t, _, _ in boxes)
+        return ("回到百鬼" in joined) or ("回到" in joined and "棋局" in joined)
 
     # --- Master observation snapshot -----------------------------------------
 

@@ -5615,6 +5615,113 @@ class TeacherStudentDistillationTests(unittest.TestCase):
         self.assertEqual(pol2._cr.trigger_reason, "exploration_invite_failed")
         self.assertEqual((lab_fail, src_fail), ("click:I_BACK_YELLOW", "return_to_courtyard"))
 
+    def test_wanted_quests_1159d0e7_untrace_goto_wait_and_golden_halo(self):
+        """回归 1159d0e7：
+        1) 新版悬赏详情标题「悬赏目标：击败12个帚神」能正确解析怪物名「帚神」；
+        2) 点击「前往」后若探索地图尚在平移视角（page_exploration），先短等 1~2 拍再点左侧悬赏栏；
+        3) 探索章节内 TEMPLATE_GIF 未命中时，本地金色光环双剑检测能精准命中目标怪并过滤普通怪；
+        4) 无可执行路线时点击新版右下角「取消追踪」(C_WQ_UNTRACE_OCR)，不把同一任务死锁在槽位 0。
+        """
+        import cv2
+        import numpy as np
+        from trace.pairs import Pair
+
+        fake_base = types.SimpleNamespace(
+            predict_with_backoff=lambda s, t: (None, 0.0, "abstain"),
+            predict_one=lambda s: (None, 0.0),
+        )
+        visible: set[str] = set()
+        ocr_rows: list[types.SimpleNamespace] = []
+
+        def _box(x, y, w, h):
+            # 相对 (90, 40) 的四角坐标
+            rx, ry = x - 90, y - 40
+            return [[rx, ry], [rx + w, ry], [rx + w, ry + h], [rx, ry + h]]
+
+        def _make_detail_rows(trace_text: str = "取消追踪"):
+            return [
+                types.SimpleNamespace(ocr_text="悬赏目标：击败12个帚神", box=_box(640, 165, 290, 34)),
+                types.SimpleNamespace(ocr_text="式神碎片", box=_box(635, 285, 115, 36)),
+                types.SimpleNamespace(ocr_text="第五章(数量:14)", box=_box(760, 285, 175, 36)),
+                types.SimpleNamespace(ocr_text="前往", box=_box(1060, 285, 85, 36)),
+                types.SimpleNamespace(ocr_text=trace_text, box=_box(1135, 570, 95, 85)),
+            ]
+
+        cfg = types.SimpleNamespace(
+            wanted_quests=types.SimpleNamespace(
+                wanted_quests_config=types.SimpleNamespace(
+                    battle_priority="挑战 > 秘闻 > 探索",
+                    unwanted_boss_names="酒吞童子",
+                )
+            )
+        )
+        runner = types.SimpleNamespace(
+            config=cfg,
+            device=types.SimpleNamespace(
+                image=np.zeros((720, 1280, 3), dtype=np.uint8),
+                click_record_clear=lambda: None,
+            ),
+            appear=lambda rule, threshold=None: getattr(rule, "name", "") in visible,
+            find_wq=lambda _im, allow_edge_fallback=False: (0, 1, 12, [15, 165, 65, 40]),
+            S_WQ_LIST_UP=types.SimpleNamespace(name="S_WQ_LIST_UP"),
+            S_SWIPE_BACKGROUND_RIGHT=types.SimpleNamespace(name="S_SWIPE_BACKGROUND_RIGHT"),
+        )
+        for nm in ("I_UI_BACK_RED", "I_UI_BACK_YELLOW", "I_WQC_FIRE", "I_E_EXPLORATION_CLICK"):
+            setattr(runner, nm, types.SimpleNamespace(name=nm, match=lambda _im: True))
+        live = types.SimpleNamespace(runner=runner, stats={}, _emit=lambda **kw: None)
+        pol = teacher_student.HybridTeacherPolicy(
+            "WantedQuests",
+            base_model=fake_base,
+            llm_callable=lambda msgs: ('{"selected":null}', {}),
+            enable_archive=False,
+            oas_repo=str(WORKSPACE / "oas_embedded"),
+        )
+        pol.bind_live_runner(live)
+        pol._wq_panel_ocr_results = lambda _r: list(ocr_rows)
+        pol._wq_traced = True
+        pol._wq_phase = "exploration_loop"
+
+        # 1) 详情弹窗解析「击败12个帚神」-> 点击 C_WQ_GOTO_OCR，随后探索页先等待视角跳转不抢点左侧悬赏栏
+        visible.clear(); visible.add("I_UI_BACK_RED")
+        ocr_rows[:] = _make_detail_rows("取消追踪")
+        detail = pol._wq_parse_detail_ocr(runner)
+        self.assertIsNotNone(detail)
+        self.assertEqual(detail["monster"], "帚神")
+        self.assertTrue(detail["trace_is_cancel"])
+        lab1, _, _ = pol.predict_with_backoff(Pair("WantedQuests", "page_wanted_detail", None, 0, True, "click", None, 0, 0))
+        self.assertEqual(lab1, "click:C_WQ_GOTO_OCR")
+        self.assertEqual(pol._wq_current_monster, "帚神")
+
+        visible.clear(); visible.add("I_UI_BACK_YELLOW")
+        lab_wait, _, _ = pol.predict_with_backoff(Pair("WantedQuests", "page_exploration", None, 0, True, "click", None, 0, 0))
+        self.assertIsNone(lab_wait)
+        self.assertEqual(pol._wq_goto_wait_polls, 1)
+
+        # 2) 无可执行路线时（唯一路线已尝试过）：点击新版「取消追踪」C_WQ_UNTRACE_OCR；若弹窗仍留且按钮变为「追踪」，再点红叉关闭且不误计 unusable
+        visible.clear(); visible.add("I_UI_BACK_RED")
+        ocr_rows[:] = _make_detail_rows("取消追踪")
+        lab_untrace, _, _ = pol.predict_with_backoff(Pair("WantedQuests", "page_wanted_detail", None, 0, True, "click", None, 0, 0))
+        self.assertEqual(lab_untrace, "click:C_WQ_UNTRACE_OCR")
+        self.assertEqual(pol._wq_unusable_routes, 0)
+
+        ocr_rows[:] = _make_detail_rows("追踪")
+        lab_close, _, _ = pol.predict_with_backoff(Pair("WantedQuests", "page_wanted_detail", None, 0, True, "click", None, 0, 0))
+        self.assertEqual(lab_close, "click:I_UI_BACK_RED")
+        self.assertEqual(pol._wq_unusable_routes, 0)
+
+        # 3) 真实 1159d0e7 探索章节截图：带金环目标怪命中、普通怪不误触
+        traj_dir = WORKSPACE / "data" / "e2e_trajectories" / "WantedQuests" / "20261215-081646-006140db" / "frames"
+        if (traj_dir / "step_0012.jpg").is_file():
+            for st_idx, expect_hit in ((12, True), (13, True), (14, False), (15, False)):
+                bgr = cv2.imread(str(traj_dir / f"step_{st_idx:04d}.jpg"))
+                rgb = cv2.cvtColor(bgr, cv2.COLOR_BGR2RGB)
+                runner.device.image = rgb
+                box = pol._wq_find_exp_highlight(runner)
+                if expect_hit:
+                    self.assertIsNotNone(box, f"step_{st_idx:04d} should detect golden-halo target battle")
+                else:
+                    self.assertIsNone(box, f"step_{st_idx:04d} should not false-trigger on plain monsters")
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
