@@ -1,20 +1,20 @@
 {
   "ok": true,
-  "version": "1.0.16",
-  "engine_version": "1.0.16",
-  "models_version": "1.0.16",
+  "version": "1.0.17",
+  "engine_version": "1.0.17",
+  "models_version": "1.0.17",
   "channel": "stable",
   "kind": "full",
   "source_included": true,
   "bundle_kind": "tomoe-ai-only",
-  "published_at": "2026-12-14T21:11:30+08:00",
-  "notes": "fix(device,trace): add minitouch->ADB session circuit-breaker fallback and harden settings overlay & courtyard scroll recovery",
-  "filename": "tomoe-update-1.0.16-full.zip",
-  "files_count": 1474,
-  "size_bytes": 12588019,
-  "sha256": "71c7102257ddfa300862f8836bc9716e560c191fac0319850dc34f08e99ad170",
-  "download_url": "https://github.com/tomoe1-1/tomoe-ai/releases/download/v1.0.16/tomoe-update-1.0.16-full.zip",
+  "published_at": "2026-12-21T19:12:59+08:00",
+  "notes": "补全完整绿色便携部署包 TomoeAI-Release-win64.zip（含隔离 Python 3.13 运行时、完整 Python 源码、PP-OCRv6 + OpenCV 与全部推理模型）；同步百鬼棋局（Chess Pro）迭代至 v156（含金色复制器识别与执行、S4 主C御魂优先级、9 人口防空血与精准补位）；加固断线重连/维护中止、逢魔快速进本、悬赏封印、英杰试炼组队冲突及版本活动识别防护。",
+  "filename": "tomoe-update-1.0.17-full.zip",
+  "files_count": 1509,
+  "size_bytes": 13385538,
+  "sha256": "a9082623971fc33a4a727821edc341fce1cbff1e5a306c172ea855735314dccc",
+  "download_url": "https://github.com/tomoe1-1/tomoe-ai/releases/download/v1.0.17/tomoe-update-1.0.17-full.zip",
   "fallback_download_urls": [
-    "https://tomoe-ai-hub.tomoe-ai.workers.dev/api/v1/releases/download/v1.0.16/tomoe-update-1.0.16-full.zip"
+    "https://tomoe-ai-hub.tomoe-ai.workers.dev/api/v1/releases/download/v1.0.17/tomoe-update-1.0.17-full.zip"
   ]
 }
