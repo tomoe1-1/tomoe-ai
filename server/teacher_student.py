@@ -5923,6 +5923,20 @@ class HybridTeacherPolicy:
                     return _pick("I_N_WAITING", "nian_cancel_matchmaking")
                 self._nian_cancel_clicked = False
 
+        # 跨任务安全关闭资源扩展包下载弹窗「「xxx」扩展包下载」（如「式神音频」扩展包下载，回归：6f0f5af5 / 2532af3c / 6d815dbb）：
+        # 先勾选一次「30天内不再提醒」再点左侧红色「取消」，严禁点右侧黄色「下载」或被弹窗挡住原地连点返回键。
+        if (
+            page != "page_main"
+            or not self._is_courtyard_confirmed()
+            or last_changed is False
+            or bool(getattr(self, "_expansion_pack_cancel_pending", False))
+        ):
+            exp_pack_lab = self._expansion_pack_download_action(getattr(self.live, "runner", None), page)
+            if exp_pack_lab:
+                if exp_pack_lab == "click:C_EXPANSION_PACK_CANCEL":
+                    stuck_set.clear()
+                return _pick(exp_pack_lab.split(":", 1)[-1], "expansion_pack_download_dismiss")
+
         if page == "page_main":
             # 若庭院上方叠着设置/活动弹窗（如设置页 I_UI_BACK_RED 可见且未通过庭院确认），先关闭红叉再完成双帧庭院验收
             if (
@@ -9385,6 +9399,93 @@ class HybridTeacherPolicy:
                 RuleClick(roi_front=exit_box, roi_back=exit_box, name="already_in_team_exit"),
             )
             return "click:C_ALREADY_IN_TEAM_EXIT"
+        except Exception:
+            return None
+
+    def _expansion_pack_download_action(self, runner, page: Optional[str]) -> Optional[str]:
+        """识别资源扩展包下载弹窗（如「「式神音频」扩展包下载」）并安全勾选「30天内不再提醒」后点击左侧红色「取消」，严禁点击右侧「下载」。"""
+        if runner is None or page in ("page_battle", "page_battle_result", "page_reward"):
+            return None
+        if self._any_battle_or_settlement_visible():
+            return None
+        img = getattr(getattr(runner, "device", None), "image", None)
+        if img is None or getattr(img, "ndim", 0) != 3:
+            return None
+        if int(img.shape[0]) < 560 or int(img.shape[1]) < 960:
+            return None
+        try:
+            from module.atom.click import RuleClick
+            from module.atom.ocr import RuleOcr
+            modal_ocr = getattr(self, "_expansion_pack_modal_ocr", None)
+            if modal_ocr is None:
+                modal_ocr = RuleOcr(
+                    roi=(300, 140, 680, 440),
+                    area=(300, 140, 680, 440),
+                    mode="Full",
+                    method="Default",
+                    keyword="",
+                    name="expansion_pack_modal",
+                )
+                self._expansion_pack_modal_ocr = modal_ocr
+            items = modal_ocr.detect_and_ocr(img, logDisplay=False) or []
+            joined = "".join(str(getattr(it, "ocr_text", "") or "").replace(" ", "") for it in items)
+            if not joined or "退出游戏" in joined:
+                self._expansion_pack_cancel_pending = False
+                return None
+            matched = (
+                "扩展包下载" in joined
+                or ("扩展包" in joined and ("是否下载" in joined or "后台下载" in joined))
+                or ("30天内不再提醒" in joined and "取消" in joined and "下载" in joined)
+            )
+            if not matched:
+                self._expansion_pack_cancel_pending = False
+                return None
+
+            # 步骤 1：若存在「30天内不再提醒」且本轮尚未勾选，先点一次左侧单选框，避免 30 天内反复弹窗阻断任务。
+            if not bool(getattr(self, "_expansion_pack_suppress_tapped", False)):
+                for it in items:
+                    txt = str(getattr(it, "ocr_text", "") or "").replace(" ", "")
+                    if "不再提醒" in txt:
+                        chk_box = (420, 404, 28, 28)
+                        box = getattr(it, "box", None)
+                        if box is not None:
+                            try:
+                                x0 = int(min(pt[0] for pt in box)) + 300
+                                cy = int(sum(pt[1] for pt in box) / len(box)) + 140
+                                if 440 <= x0 <= 560 and 370 <= cy <= 470:
+                                    chk_box = (max(0, x0 - 48), max(0, cy - 14), 28, 28)
+                            except Exception:
+                                pass
+                        setattr(
+                            runner,
+                            "C_EXPANSION_PACK_SUPPRESS",
+                            RuleClick(roi_front=chk_box, roi_back=chk_box, name="expansion_pack_suppress"),
+                        )
+                        self._expansion_pack_suppress_tapped = True
+                        self._expansion_pack_cancel_pending = True
+                        return "click:C_EXPANSION_PACK_SUPPRESS"
+
+            # 步骤 2：点击左侧红色「取消」（严禁点击右侧 x>=640 的黄色「下载」按钮）。
+            cancel_box = (410, 486, 150, 48)
+            for it in items:
+                txt = str(getattr(it, "ocr_text", "") or "").replace(" ", "").strip()
+                if "取消" in txt and len(txt) <= 4 and getattr(it, "box", None) is not None:
+                    try:
+                        mx, my = it.box.mean(axis=0)
+                        cx = int(mx) + 300
+                        cy = int(my) + 140
+                        if 360 <= cx <= 620 and cy >= 440:
+                            cancel_box = (max(0, cx - 65), max(0, cy - 22), 130, 44)
+                            break
+                    except Exception:
+                        pass
+            setattr(
+                runner,
+                "C_EXPANSION_PACK_CANCEL",
+                RuleClick(roi_front=cancel_box, roi_back=cancel_box, name="expansion_pack_cancel"),
+            )
+            self._expansion_pack_cancel_pending = False
+            return "click:C_EXPANSION_PACK_CANCEL"
         except Exception:
             return None
 
@@ -14513,6 +14614,28 @@ class HybridTeacherPolicy:
                 self._clear_device_click_history()
                 self._recent_actions.append(team_exit_lab)
                 return team_exit_lab, 0.96, "already_in_team_exit"
+
+        # 跨任务通用自愈：检测到资源扩展包下载弹窗（如「「式神音频」扩展包下载」，回归：6f0f5af5 / 2532af3c / 6d815dbb）
+        # 先勾选一次「30天内不再提醒」再点左侧红色「取消」，严禁点右侧黄色「下载」或被弹窗遮挡连续触发 circuit_breaker。
+        if (
+            not self._cr.pending
+            and self.live is not None
+            and getattr(self.live, "runner", None) is not None
+            and not self._any_battle_or_settlement_visible()
+            and page not in ("page_battle", "page_battle_result", "page_reward")
+            and (
+                getattr(state, "last_changed", None) is False
+                or bool(getattr(self, "_expansion_pack_cancel_pending", False))
+                or page in ("page_shikigami_records", None)
+                or int(getattr(self, "_predict_calls", 0) or 0) <= 3
+            )
+        ):
+            exp_pack_lab = self._expansion_pack_download_action(getattr(self.live, "runner", None), page)
+            if exp_pack_lab:
+                self._unban_labels(exp_pack_lab)
+                self._clear_device_click_history()
+                self._recent_actions.append(exp_pack_lab)
+                return exp_pack_lab, 0.96, "expansion_pack_download_dismiss"
 
         if self.task == "AreaBoss":
             # 若刚在 _handle_battle_phase 轮询后落回鬼王页，刷新当前真实页面再跑闭环状态机

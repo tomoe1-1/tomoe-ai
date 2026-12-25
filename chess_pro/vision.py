@@ -1666,6 +1666,62 @@ class ChessVision:
 
     # --- Hyakki Draft ('鬼' round) -------------------------------------------
 
+    def detect_hyakki_own_row(self, rgb: np.ndarray) -> Optional[int]:
+        """v162a: Locate our own sidebar row (0..7) ONCE per Hyakki round so subsequent frames
+        check our padlock via 0.5ms cv2.matchTemplate with ZERO sidebar OCR latency!"""
+        rows = [54 + 85 * i for i in range(8)]
+        for text, _sc, (_x0, y0, _x1, y1) in self.ocr_boxes(rgb, (1080, 20, 150, 695), min_score=0.55):
+            low = text.lower()
+            if "tomoe" in low or "小号" in text:
+                cy_name = (y0 + y1) // 2
+                return min(range(8), key=lambda idx: abs(rows[idx] - cy_name))
+        rgb16 = rgb.astype(np.int16)
+        r, g, b = rgb16[:, :, 0], rgb16[:, :, 1], rgb16[:, :, 2]
+        gold = (r > 170) & (g > 150) & (65 < b) & (b < 155) & (r - b > 65) & (r - g < 45)
+        scores = [int(gold[max(0, y - 12) : min(720, y + 12), 1108:1220].sum()) for y in rows]
+        ranked_rows = sorted(range(8), key=lambda idx: scores[idx], reverse=True)
+        best_i, second_i = ranked_rows[0], ranked_rows[1]
+        if scores[best_i] >= 20 and (scores[second_i] < 12 or scores[best_i] >= scores[second_i] * 2 + 12):
+            return best_i
+        return None
+
+    def is_hyakki_row_locked(self, rgb: np.ndarray, own_i: int) -> bool:
+        """Fast 0.5ms padlock check on our cached Hyakki sidebar row (calibrated threshold 0.72)."""
+        if self._hyakki_lock_gray is None or not (0 <= own_i < 8):
+            return False
+        rows = [54 + 85 * i for i in range(8)]
+        gray = cv2.cvtColor(rgb, cv2.COLOR_RGB2GRAY)
+        y = rows[own_i]
+        crop = gray[max(0, y + 6) : min(720, y + 66), 1152:1218]
+        if crop.shape[0] >= self._hyakki_lock_gray.shape[0] and crop.shape[1] >= self._hyakki_lock_gray.shape[1]:
+            _, lsc, _, _ = cv2.minMaxLoc(
+                cv2.matchTemplate(crop, self._hyakki_lock_gray, cv2.TM_CCOEFF_NORMED)
+            )
+            return float(lsc) >= 0.72
+        return False
+
+    def scan_hyakki_loot_fast(self, rgb: np.ndarray) -> list[dict]:
+        """v162a: Single tightly-cropped OCR pass over the walking-label band (y=175..415, n=826 live range 198..395)
+        for minimum capture-to-tap latency! Targets shikigami torso center at cy + 115."""
+        loot: list[dict] = []
+        for text, _score, (x0, y0, x1, y1) in self.ocr_boxes(rgb, (15, 175, 1055, 240), 0.70):
+            clean = text.strip("()（）[]【】")
+            cx, cy = (x0 + x1) // 2, (y0 + y1) // 2
+            if not (45 <= cx <= 1020 and 180 <= cy <= 410):
+                continue
+            ty = min(580, cy + 115)
+            if "纹章" in clean:
+                loot.append({"kind": "emblem", "name": clean, "display": clean, "xy": (cx, ty)})
+            else:
+                soul = resolve_soul_name(clean)
+                if soul is not None:
+                    loot.append({"kind": "soul", "name": soul.romaji, "display": soul.name, "xy": (cx, ty)})
+                else:
+                    u = resolve_unit_name(clean)
+                    if u is not None:
+                        loot.append({"kind": "shikigami", "name": u.romaji, "display": u.name, "xy": (cx, ty)})
+        return loot
+
     def scan_hyakki(self, rgb: np.ndarray) -> tuple[bool, list[dict]]:
         """Return (is_our_turn, loot_cards) during Hyakki draft round.
 
@@ -1674,67 +1730,13 @@ class ChessVision:
           - While our avatar's padlock is visible -> our_turn = False (WAIT, never spam beans!).
           - The exact moment our avatar's padlock disappears -> our_turn = True immediately!
         """
-        turn_boxes = self.ocr_boxes(rgb, (420, 180, 440, 180), min_score=0.70)
-        prompt = any(k in t for t, _, _ in turn_boxes for k in ("轮到你", "撒豆", "选择奖励"))
-
-        rows = [54 + 85 * i for i in range(8)]
-        # 1. Identify OUR OWN row: OCR player name ('tomoe'/'小号') first (100% immune to pink/gold background
-        #    effects), then unique gold-name pixel highlight as fast fallback!
-        own_i: Optional[int] = None
-        for text, _sc, (_x0, y0, _x1, y1) in self.ocr_boxes(rgb, (1080, 20, 150, 695), min_score=0.55):
-            low = text.lower()
-            if "tomoe" in low or "小号" in text:
-                cy_name = (y0 + y1) // 2
-                own_i = min(range(8), key=lambda idx: abs(rows[idx] - cy_name))
-                break
-        if own_i is None:
-            rgb16 = rgb.astype(np.int16)
-            r, g, b = rgb16[:, :, 0], rgb16[:, :, 1], rgb16[:, :, 2]
-            gold = (r > 170) & (g > 150) & (65 < b) & (b < 155) & (r - b > 65) & (r - g < 45)
-            scores = [int(gold[max(0, y - 12) : min(720, y + 12), 1108:1220].sum()) for y in rows]
-            ranked_rows = sorted(range(8), key=lambda idx: scores[idx], reverse=True)
-            best_i, second_i = ranked_rows[0], ranked_rows[1]
-            if scores[best_i] >= 20 and (scores[second_i] < 12 or scores[best_i] >= scores[second_i] * 2 + 12):
-                own_i = best_i
-
-        # Calibrated across live Hyakki frames (53e7ae_hyakki_r6 & 95c299_hyakki_r6):
-        #   Locked rows score 0.844..0.932 at x=1163..1171; unlocked rows score 0.369..0.620 -> threshold 0.72!
-        own_locked = False
-        if own_i is not None and self._hyakki_lock_gray is not None:
-            gray = cv2.cvtColor(rgb, cv2.COLOR_RGB2GRAY)
-            y = rows[own_i]
-            crop = gray[max(0, y + 6) : min(720, y + 66), 1152:1218]
-            if crop.shape[0] >= self._hyakki_lock_gray.shape[0] and crop.shape[1] >= self._hyakki_lock_gray.shape[1]:
-                _, lsc, _, _ = cv2.minMaxLoc(
-                    cv2.matchTemplate(crop, self._hyakki_lock_gray, cv2.TM_CCOEFF_NORMED)
-                )
-                own_locked = float(lsc) >= 0.72
-
-        # When our avatar row is identified:
-        #   - Padlock visible  -> NEVER throw (strictly wait for unlock!).
-        #   - Padlock GONE     -> Throw IMMEDIATELY (even after the 1.5s "轮到你" banner fades!).
-        # When our row cannot be located -> fall back ONLY to explicit center prompt.
+        own_i = self.detect_hyakki_own_row(rgb)
         if own_i is not None:
-            our_turn = not own_locked
+            our_turn = not self.is_hyakki_row_locked(rgb, own_i)
         else:
-            our_turn = prompt
-        loot: list[dict] = []
-        if our_turn:
-            for text, score, (x0, y0, x1, y1) in self.ocr_boxes(rgb, (15, 105, 1055, 310), 0.70):
-                clean = text.strip("()（）[]【】")
-                cx, cy = (x0 + x1) // 2, (y0 + y1) // 2
-                if not (45 <= cx <= 1020 and 130 <= cy <= 400):
-                    continue
-                if "纹章" in clean:
-                    loot.append({"kind": "emblem", "name": clean, "display": clean, "xy": (cx, min(600, cy + 125))})
-                else:
-                    soul = resolve_soul_name(clean)
-                    if soul is not None:
-                        loot.append({"kind": "soul", "name": soul.romaji, "display": soul.name, "xy": (cx, min(600, cy + 125))})
-                    else:
-                        u = resolve_unit_name(clean)
-                        if u is not None:
-                            loot.append({"kind": "shikigami", "name": u.romaji, "display": u.name, "xy": (cx, min(600, cy + 125))})
+            turn_boxes = self.ocr_boxes(rgb, (420, 180, 440, 180), min_score=0.70)
+            our_turn = any(k in t for t, _, _ in turn_boxes for k in ("轮到你", "撒豆", "选择奖励"))
+        loot = self.scan_hyakki_loot_fast(rgb) if our_turn else []
         return our_turn, loot
 
     # --- Realm Vote (开局幻境) -----------------------------------------------

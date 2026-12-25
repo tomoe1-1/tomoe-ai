@@ -2446,6 +2446,120 @@ class FastSettleAndOverlayGuardTests(unittest.TestCase):
         self.assertEqual(v["state"], "needs_verification")
         self.assertFalse(v["can_advance"])
 
+    def test_expansion_pack_download_modal_suppressed_and_cancelled(self):
+        """回归 6f0f5af5/2532af3c/6d815dbb：遇到「式神音频」等扩展包下载弹窗时，先勾选30天不再提醒再点左侧红色「取消」，严禁点右侧「下载」。"""
+        import cv2
+        import numpy as np
+        from pathlib import Path
+        from types import SimpleNamespace
+        from server.teacher_student import HybridTeacherPolicy
+
+        def _fake_ocr_item(text: str, x: int, y: int, w: int, h: int):
+            box = np.array([[x, y], [x + w, y], [x + w, y + h], [x, y + h]], dtype=np.float32)
+            return SimpleNamespace(ocr_text=text, box=box)
+
+        modal_items = [
+            _fake_ocr_item("「式神音频」扩展包下载", 234, 39, 287, 28),
+            _fake_ocr_item("下载2133MB资源后可体验所有式神的音频", 91, 129, 498, 26),
+            _fake_ocr_item("资源，支持后台下载，是否下载？", 92, 158, 388, 25),
+            _fake_ocr_item("30天内不再提醒，可在设置界面进行下载", 169, 266, 407, 24),
+            _fake_ocr_item("取消", 149, 350, 71, 38),
+            _fake_ocr_item("下载", 457, 350, 70, 39),
+        ]
+
+        base = SimpleNamespace(
+            predict_with_backoff=lambda *a, **kw: (None, 0.0, "abstain"),
+            predict_one=lambda *a, **kw: (None, 0.0),
+        )
+        pol = HybridTeacherPolicy(
+            "SoulsTidy",
+            base_model=base,
+            llm_callable=lambda *a, **kw: None,
+            enable_archive=False,
+            enable_cfc=False,
+            enable_reference_fallback=False,
+        )
+        runner = SimpleNamespace(
+            device=SimpleNamespace(
+                image=np.zeros((720, 1280, 3), dtype=np.uint8),
+                click_record_clear=lambda: None,
+                stuck_record_clear=lambda: None,
+            ),
+            appear=lambda *a, **k: False,
+        )
+        live = SimpleNamespace(
+            runner=runner,
+            stats={},
+            _resolve_rule=lambda nm: getattr(runner, nm, None),
+            _queue_progress_stop=lambda pg: None,
+        )
+        pol.bind_live_runner(live)
+        pol._handle_wanted_invite_if_open = lambda: False
+        pol._network_connecting_overlay_visible = lambda: False
+        pol._any_battle_or_settlement_visible = lambda: False
+        pol._handle_battle_phase = lambda page: None
+        pol._stray_exp_chapter_escape_action = lambda page: None
+        pol._already_in_team_exit_action = lambda r, p: None
+        pol._expansion_pack_modal_ocr = SimpleNamespace(detect_and_ocr=lambda img, **kw: list(modal_items))
+
+        # 1) 进入 page_shikigami_records 时应立刻识别弹窗：第 1 步勾选「30天内不再提醒」，第 2 步点击左侧红色「取消」
+        st1 = SimpleNamespace(page="page_shikigami_records", last_changed=True)
+        act1 = pol.predict_with_backoff(st1)
+        self.assertEqual(act1, ("click:C_EXPANSION_PACK_SUPPRESS", 0.96, "expansion_pack_download_dismiss"))
+        sup_x, sup_y, sup_w, sup_h = runner.C_EXPANSION_PACK_SUPPRESS.roi_front
+        self.assertTrue(415 <= sup_x + sup_w // 2 <= 455)
+        self.assertTrue(400 <= sup_y + sup_h // 2 <= 436)
+        self.assertTrue(pol._expansion_pack_cancel_pending)
+
+        # 即使第 1 步勾选产生 last_changed=True 且在任意页面高步数，第 2 步仍因 _expansion_pack_cancel_pending 立刻点「取消」
+        pol._predict_calls = 50
+        st2 = SimpleNamespace(page="page_exploration", last_changed=True)
+        act2 = pol.predict_with_backoff(st2)
+        self.assertEqual(act2, ("click:C_EXPANSION_PACK_CANCEL", 0.96, "expansion_pack_download_dismiss"))
+        self.assertFalse(pol._expansion_pack_cancel_pending)
+        cx_box = runner.C_EXPANSION_PACK_CANCEL.roi_front
+        cx = cx_box[0] + cx_box[2] // 2
+        cy = cx_box[1] + cx_box[3] // 2
+        self.assertTrue(420 <= cx <= 550)  # 左侧红色「取消」(~484)，绝不碰右侧「下载」(~792)
+        self.assertTrue(480 <= cy <= 540)
+
+        # 2) 返庭院阶段遇到该弹窗，也先关弹窗并清掉 stuck_set，避免反复点被遮挡的返回键
+        pol._latch_generic_courtyard_return("page_shikigami_records", "time_budget_courtyard_return", hook_name="_queue_progress_stop")
+        pol._cr_stuck_buttons = {("page_shikigami_records", "UI_UI_BACK_YELLOW")}
+        act_cr = pol._drive_generic_courtyard_return("page_shikigami_records", last_changed=False)
+        self.assertEqual(act_cr, ("click:C_EXPANSION_PACK_CANCEL", 0.96, "return_to_courtyard"))
+        self.assertEqual(pol._cr_stuck_buttons, set())
+
+        # 3) 安全护栏：退出游戏确认框绝不能误匹配
+        pol._cr.pending = False
+        pol._expansion_pack_modal_ocr = SimpleNamespace(
+            detect_and_ocr=lambda img, **kw: [
+                _fake_ocr_item("确定要退出游戏吗", 110, 90, 260, 30),
+                _fake_ocr_item("取消", 149, 350, 71, 38),
+                _fake_ocr_item("退出", 457, 350, 70, 39),
+            ]
+        )
+        self.assertIsNone(pol._expansion_pack_download_action(runner, "page_shikigami_records"))
+
+        # 4) 实机真图回归（6f0f5af5/cleanup/frame_01.png）
+        real_modal = Path(r"F:\tomoe-ai\data\model-runs\6f0f5af5\cleanup\frame_01.png")
+        if real_modal.exists():
+            pol._expansion_pack_modal_ocr = None
+            pol._expansion_pack_suppress_tapped = False
+            pol._expansion_pack_cancel_pending = False
+            runner.device.image = cv2.cvtColor(cv2.imread(str(real_modal)), cv2.COLOR_BGR2RGB)
+            self.assertEqual(
+                pol._expansion_pack_download_action(runner, "page_shikigami_records"),
+                "click:C_EXPANSION_PACK_SUPPRESS",
+            )
+            self.assertEqual(
+                pol._expansion_pack_download_action(runner, "page_shikigami_records"),
+                "click:C_EXPANSION_PACK_CANCEL",
+            )
+            rx2, ry2, rw2, rh2 = runner.C_EXPANSION_PACK_CANCEL.roi_front
+            self.assertTrue(420 <= rx2 + rw2 // 2 <= 550)
+            self.assertTrue(480 <= ry2 + rh2 // 2 <= 540)
+
 
 if __name__ == "__main__":
     unittest.main()

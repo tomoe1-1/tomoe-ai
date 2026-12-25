@@ -28,39 +28,43 @@ class UnitDef:
     role: str  # front_tank | front_bruiser | fire_support | shield_support | main_dps | sub_dps
     preferred_souls: tuple[str, ...] = ()
     early_worker_value: float = 0.0  # value as R1-R5 transition unit
+    row: str = ""  # official/tactical row override: "front" | "back" ("" = infer from role)
 
 
 # Complete Shikigami catalog (57 classic + S4 六道 units)
+# v158: Front/back `row` verified directly across 539 live in-game specifics screenshots (300 DEF 前排 vs 200 DEF 后排)
+# plus skill targeting (座敷童子 同排 -> back with carries; 平将门 dual-row -> back for 20% true damage).
 UNITS: tuple[UnitDef, ...] = (
     # --- 1-cost ---
-    UnitDef("kaku", "觉", 1, ("大江山", "易形"), "front_bruiser", ("beifu", "niepanzhihuo", "zhaocaimao"), 8.0),
+    UnitDef("kaku", "觉", 1, ("大江山", "易形"), "sub_dps", ("poshi", "wangqie", "yinmoluo", "fuyi"), 8.0, row="back"),
     UnitDef("kappa", "河童", 1, ("荒川", "回响"), "sub_dps", ("poshi", "wangqie", "fuyi"), 7.5),
     UnitDef("hakurou", "白狼", 1, ("七角山", "追击"), "main_dps", ("poshi", "wangqie", "yinmoluo", "kuanggu", "beichuifang"), 7.0),
-    UnitDef("kaoru", "薰", 1, ("七角山", "鬼火"), "fire_support", ("zhaocaimao", "huoling", "diaopinghuo", "wangliangzhixia"), 9.0),
-    UnitDef("kanihime", "蟹姬", 1, ("海国", "分裂"), "front_bruiser", ("niepanzhihuo", "beifu", "poshi"), 8.5),
+    UnitDef("kaoru", "薰", 1, ("七角山", "鬼火"), "fire_support", ("zhaocaimao", "huoling", "bangjing", "beifu", "diaopinghuo", "wangliangzhixia"), 9.0, row="front"),
+    UnitDef("kanihime", "蟹姬", 1, ("海国", "分裂"), "sub_dps", ("poshi", "wangqie", "yinmoluo", "fuyi"), 8.5, row="back"),
     UnitDef("yuki_douji", "雪童子", 1, ("寒霜", "锻刃"), "sub_dps", ("poshi", "wangqie", "fuyi", "beifu"), 6.5),
-    UnitDef("shiro_mujou", "鬼使白", 1, ("冥府", "鬼火"), "fire_support", ("zhaocaimao", "huoling", "wangliangzhixia"), 8.0),
-    UnitDef("yamausagi", "山兔", 1, ("平安京", "嗜战"), "fire_support", ("zhaocaimao", "huoling", "bangjing"), 7.0),
+    UnitDef("shiro_mujou", "鬼使白", 1, ("冥府", "鬼火"), "fire_support", ("zhaocaimao", "huoling", "wangliangzhixia"), 8.0, row="back"),
+    UnitDef("yamausagi", "山兔", 1, ("平安京", "嗜战"), "fire_support", ("zhaocaimao", "huoling", "bangjing"), 7.0, row="back"),
     UnitDef("kuda_gitsune", "管狐", 1, ("狐妖", "甲胄"), "front_tank", ("bangjing", "beifu", "niepanzhihuo"), 6.0),
     UnitDef("korouka", "古笼火", 1, ("流火", "遗念"), "front_tank", ("bangjing", "beifu", "dizangxiang", "niepanzhihuo"), 8.5),
     # --- 2-cost ---
     UnitDef("yamawaro", "山童", 1, ("大江山", "强体"), "front_tank", ("bangjing", "beifu", "dizangxiang", "niepanzhihuo"), 8.0),
     UnitDef("onikiri", "鬼切", 2, ("大江山", "追击", "源氏兵器"), "main_dps", ("poshi", "wangqie", "yingshengchong", "yinmoluo", "shanghunniao"), 9.0),
-    UnitDef("zashiki_Warashi", "座敷童子", 2, ("荒川", "鬼火"), "fire_support", ("zhaocaimao", "huoling", "diaopinghuo", "mumei"), 9.5),
+    # Official badge is 前排, but 祸福相生 feeds 同排 (same-row) allies -> place in BACK row alongside carries!
+    UnitDef("zashiki_Warashi", "座敷童子", 2, ("荒川", "鬼火"), "fire_support", ("zhaocaimao", "huoling", "diaopinghuo", "mumei"), 9.5, row="back"),
     UnitDef("youko", "妖狐", 2, ("狐妖", "嗜战"), "sub_dps", ("poshi", "wangqie", "yinmoluo"), 6.5),
     UnitDef("ubume", "姑获鸟", 2, ("平安京", "追击"), "sub_dps", ("yingshengchong", "poshi", "wangqie", "fuyi", "yinmoluo"), 8.5),
     UnitDef("shiro_douji", "白童子", 2, ("冥府", "甲胄"), "front_tank", ("bangjing", "beifu", "dizangxiang", "niepanzhihuo"), 7.5),
     UnitDef("hangan", "判官", 2, ("冥府", "锻刃"), "sub_dps", ("poshi", "wangqie", "fuyi"), 7.0),
     UnitDef("komatsumaru", "小松丸", 2, ("七角山", "分裂"), "sub_dps", ("poshi", "wangqie", "fuyi"), 6.5),
-    UnitDef("hotarugusa", "萤草", 2, ("七角山", "护佑"), "shield_support", ("diaopinghuo", "bangjing", "zhaocaimao"), 7.5),
+    UnitDef("hotarugusa", "萤草", 2, ("七角山", "护佑"), "shield_support", ("diaopinghuo", "bangjing", "beifu", "dizangxiang", "zhaocaimao"), 7.5, row="front"),
     UnitDef("umi_no_Chou", "灵海蝶", 2, ("海国", "甲胄"), "front_tank", ("bangjing", "beifu", "dizangxiang"), 7.5),
     UnitDef("yuki_onna", "雪女", 2, ("寒霜", "强体"), "front_tank", ("zhaocaimao", "bangjing", "beifu", "dizangxiang"), 8.5),
     UnitDef("hououka", "凤凰火", 2, ("流火", "易形"), "sub_dps", ("wangliangzhixia", "poshi", "zhaocaimao"), 7.0),
     # --- 3-cost ---
     UnitDef("bakedanuki", "狸猫", 3, ("大江山", "强体"), "front_tank", ("bangjing", "dizangxiang", "beifu", "niepanzhihuo"), 7.5),
-    UnitDef("shouzu", "椒图", 3, ("荒川", "护佑"), "shield_support", ("bangjing", "beifu", "niepanzhihuo", "diaopinghuo"), 8.0),
+    UnitDef("shouzu", "椒图", 3, ("荒川", "护佑"), "shield_support", ("bangjing", "beifu", "niepanzhihuo", "diaopinghuo"), 8.0, row="front"),
     UnitDef("kingyohime", "金鱼姬", 3, ("荒川", "易形"), "main_dps", ("poshi", "wangqie", "yinmoluo", "kuanggu", "fuyi"), 8.5),
-    UnitDef("kachou_fuugetsu", "花鸟卷", 3, ("平安京", "追击", "强体"), "shield_support", ("zhaocaimao", "diaopinghuo", "niepanzhihuo", "bangjing"), 8.5),
+    UnitDef("kachou_fuugetsu", "花鸟卷", 3, ("平安京", "追击", "强体"), "shield_support", ("zhaocaimao", "diaopinghuo", "niepanzhihuo", "bangjing"), 8.5, row="front"),
     UnitDef("yasha", "夜叉", 3, ("平安京", "强体"), "front_bruiser", ("niepanzhihuo", "beifu", "zheng", "poshi"), 7.0),
     UnitDef("kuro_douji", "黑童子", 3, ("冥府", "甲胄"), "front_bruiser", ("zheng", "niepanzhihuo", "bangjing", "fuyi", "jingji", "beifu"), 8.5),
     UnitDef("yamakaze", "山风", 2, ("七角山", "追击"), "main_dps", ("poshi", "wangqie", "yingshengchong", "yinmoluo", "shanghunniao"), 7.5),
@@ -68,19 +72,19 @@ UNITS: tuple[UnitDef, ...] = (
     UnitDef("bakekujira", "化鲸", 3, ("海国", "甲胄"), "front_tank", ("bangjing", "beifu", "niepanzhihuo", "dizangxiang"), 8.0),
     UnitDef("kujira", "久次良", 2, ("海国", "回响", "护佑", "锻刃"), "main_dps", ("yingshengchong", "poshi", "wangqie", "yinmoluo"), 9.0),
     UnitDef("fuu_youkunn", "封阳君", 3, ("寒霜", "追击"), "main_dps", ("poshi", "wangqie", "yinmoluo", "kuanggu", "yingshengchong"), 7.5),
-    UnitDef("keisei_chihime", "鲸汐千姬", 3, ("寒霜", "强体", "鬼火"), "fire_support", ("zhaocaimao", "bangjing", "huoling", "beifu"), 9.0),
-    UnitDef("hon_shin_sanbi_kitsune", "本真三尾狐", 3, ("狐妖", "分裂"), "main_dps", ("poshi", "wangqie", "yinmoluo", "shanghunniao", "fuyi"), 7.5),
+    UnitDef("keisei_chihime", "鲸汐千姬", 3, ("寒霜", "强体", "鬼火"), "fire_support", ("zhaocaimao", "bangjing", "huoling", "beifu", "dizangxiang"), 9.0, row="front"),
+    UnitDef("hon_shin_sanbi_kitsune", "本真三尾狐", 3, ("狐妖", "分裂"), "front_bruiser", ("poshi", "wangqie", "fuyi", "zheng", "yinmoluo", "shanghunniao"), 7.5, row="front"),
     UnitDef("miketsu", "御馔津", 2, ("狐妖", "遗念"), "front_tank", ("bangjing", "beifu", "dizangxiang", "mumei"), 7.5),
     UnitDef("ashura", "阿修罗", 3, ("流火", "锻刃"), "main_dps", ("poshi", "wangqie", "yinmoluo", "kuanggu", "shanghunniao"), 8.0),
-    UnitDef("omoikane", "思金神", 3, ("流火", "鬼火"), "fire_support", ("zhaocaimao", "huoling", "wangliangzhixia", "mumei"), 9.0),
+    UnitDef("omoikane", "思金神", 3, ("流火", "鬼火"), "fire_support", ("zhaocaimao", "huoling", "wangliangzhixia", "mumei"), 9.0, row="front"),
     # --- 4-cost ---
     UnitDef("ibaraki_douji", "茨木童子", 4, ("大江山", "嗜战"), "main_dps", ("poshi", "kuanggu", "wangqie", "yinmoluo", "shanghunniao"), 6.0),
     UnitDef("umibouzu", "海坊主", 4, ("荒川", "护佑"), "front_tank", ("bangjing", "niepanzhihuo", "beifu", "diaopinghuo"), 6.0),
-    UnitDef("aoandon", "青行灯", 4, ("平安京", "鬼火"), "fire_support", ("zhaocaimao", "huoling", "dizangxiang", "qingnvfang"), 8.5),
+    UnitDef("aoandon", "青行灯", 4, ("平安京", "鬼火"), "fire_support", ("zhaocaimao", "huoling", "mumei", "qingnvfang"), 8.5, row="front"),
     UnitDef("youtou_hime", "妖刀姬", 4, ("平安京", "嗜战", "源氏兵器"), "main_dps", ("poshi", "wangqie", "yinmoluo", "kuanggu", "shanghunniao", "beichuifang"), 7.0),
     UnitDef("kuro_mujou", "鬼使黑", 4, ("冥府", "锻刃"), "main_dps", ("shanghunniao", "poshi", "yinmoluo", "wangqie", "kuanggu"), 7.0),
     UnitDef("suzuka_gozen", "铃鹿御前", 4, ("海国", "易形"), "main_dps", ("poshi", "wangqie", "kuanggu", "yingshengchong", "yinmoluo", "beichuifang"), 7.0),
-    UnitDef("zenhyou_setsunajo", "禅冰雪女", 4, ("寒霜", "易形"), "shield_support", ("zhaocaimao", "bangjing", "beifu", "niepanzhihuo"), 7.0),
+    UnitDef("zenhyou_setsunajo", "禅冰雪女", 4, ("寒霜", "易形"), "shield_support", ("zhaocaimao", "bangjing", "beifu", "niepanzhihuo"), 7.0, row="back"),
     UnitDef("jinten_tamamonomae", "烬天玉藻前", 4, ("狐妖", "分裂"), "main_dps", ("kuanggu", "poshi", "wangqie", "yinmoluo", "beichuifang"), 7.0),
     UnitDef("yume_san_byakuzou", "梦山白藏主", 4, ("狐妖", "鬼火", "遗念"), "front_tank", ("bangjing", "beifu", "dizangxiang", "zhaocaimao"), 8.0),
     UnitDef("kumon_fuken_gaku", "云间不见岳", 4, ("流火", "遗念"), "front_tank", ("bangjing", "beifu", "dizangxiang", "niepanzhihuo"), 7.0),
@@ -93,14 +97,15 @@ UNITS: tuple[UnitDef, ...] = (
     UnitDef("ootakemaru", "大岳丸", 5, ("海国", "易形", "海国少主"), "main_dps", ("poshi", "wangqie", "kuanggu", "yingshengchong", "yinmoluo", "shanghunniao"), 5.0),
     UnitDef("yuki_gozen", "雪御前", 5, ("寒霜", "锻刃", "雪巫女"), "main_dps", ("poshi", "wangqie", "kuanggu", "yinmoluo", "shanghunniao", "beichuifang"), 5.0),
     UnitDef("kuzu_no_ha", "葛叶", 5, ("九尾妖狐", "狐妖", "嗜战"), "main_dps", ("poshi", "kuanggu", "wangqie", "yinmoluo", "shanghunniao", "beichuifang"), 5.0),
-    UnitDef("taira_no_masakado", "平将门", 5, ("流火", "常世", "狩日将军"), "main_dps", ("kuanggu", "yinmoluo", "poshi", "wangqie", "shanghunniao", "fuyi"), 5.0),
+    # Dual-row skill (骄阳长明): front=row heal, back=20% true-damage nuke -> place in BACK row as protected 5g carry!
+    UnitDef("taira_no_masakado", "平将门", 5, ("流火", "常世", "狩日将军"), "main_dps", ("kuanggu", "yinmoluo", "poshi", "wangqie", "shanghunniao", "fuyi"), 5.0, row="back"),
     # --- S4 六道之门 new shikigami (bonds verified from live tomoe1 screenshots!) ---
     UnitDef("kotodama", "言灵", 5, ("六道", "鬼火"), "main_dps", ("kuanggu", "yinmoluo", "poshi", "wangqie", "beichuifang", "shanghunniao"), 9.5),
     UnitDef("tsukuyomi", "月读", 5, ("六道", "遗念"), "main_dps", ("poshi", "wangqie", "kuanggu", "yinmoluo", "beichuifang"), 9.5),
     UnitDef("kujaku_myoo", "孔雀明王", 3, ("六道", "回响"), "main_dps", ("poshi", "wangqie", "fuyi"), 8.0),
     UnitDef("jinkougyou", "寻香行", 4, ("六道", "回响", "甲胄"), "front_bruiser", ("zhaocaimao", "wangliangzhixia", "bangjing", "mumei"), 9.0),
-    UnitDef("shiki", "季", 3, ("六道", "分裂"), "front_bruiser", ("zhaocaimao", "poshi", "diaopinghuo"), 8.5),
-    UnitDef("zenga_ungaikyou", "禅心云外镜", 4, ("六道", "护佑"), "shield_support", ("bangjing", "zhaocaimao", "beifu"), 7.5),
+    UnitDef("shiki", "季", 3, ("六道", "分裂"), "sub_dps", ("poshi", "wangqie", "yinmoluo", "kuanggu", "fuyi"), 8.5, row="back"),
+    UnitDef("zenga_ungaikyou", "禅心云外镜", 4, ("六道", "护佑"), "shield_support", ("bangjing", "zhaocaimao", "beifu"), 7.5, row="front"),
     UnitDef("gashadokuro", "荒骷髅", 3, ("常世", "冥府", "遗念"), "front_tank", ("bangjing", "beifu", "niepanzhihuo", "dizangxiang"), 8.5),
 )
 
@@ -227,9 +232,9 @@ SOULS: tuple[SoulDef, ...] = (
     SoulDef("beichuifang", "贝吹坊", "attack", 85.0, {"main_dps": 86, "sub_dps": 78, "front_bruiser": 68, "fire_support": 25, "shield_support": 20, "front_tank": 20}),
     SoulDef("fuyi", "蝠翼", "attack", 84.0, {"main_dps": 85, "sub_dps": 80, "front_bruiser": 86, "fire_support": 25, "shield_support": 20, "front_tank": 35}),
     SoulDef("yingshengchong", "应声虫", "attack", 84.0, {"main_dps": 76, "sub_dps": 80, "front_bruiser": 74, "fire_support": 30, "shield_support": 25, "front_tank": 25}),
-    # v146b/v154a: 狰 is a pure front-row counter-attack bruiser soul — NEVER fire_support/薰/座敷/青行灯,
-    # and NEVER outscoring 破势/网切/狂骨/阴摩罗/伤魂鸟/贝吹坊 on backline skill-burst main_dps!
-    SoulDef("zheng", "狰", "attack", 82.0, {"front_bruiser": 96, "main_dps": 58, "sub_dps": 60, "front_tank": 35, "fire_support": 20, "shield_support": 20}),
+    # v146b/v154a/v159a: 狰 is a pure front-row counter-attack bruiser soul — NEVER fire_support/薰/座敷/青行灯,
+    # and HARD-BLOCKED from 4/5-cost backline main_dps carries (大岳丸/月读/妖刀姬/小鹿男/雪御前/葛叶)!
+    SoulDef("zheng", "狰", "attack", 74.0, {"front_bruiser": 96, "main_dps": 58, "sub_dps": 60, "front_tank": 35, "fire_support": 20, "shield_support": 20}),
     # Functional / fire / tank souls
     SoulDef("zhaocaimao", "招财猫", "functional", 96.0, {"fire_support": 100, "shield_support": 88, "main_dps": 40, "sub_dps": 50, "front_tank": 55, "front_bruiser": 50}),
     SoulDef("huoling", "火灵", "functional", 88.0, {"fire_support": 94, "shield_support": 84, "front_tank": 55, "sub_dps": 45, "main_dps": 35, "front_bruiser": 40}),
@@ -237,7 +242,7 @@ SOULS: tuple[SoulDef, ...] = (
     SoulDef("niepanzhihuo", "涅槃之火", "functional", 90.0, {"front_tank": 96, "front_bruiser": 94, "shield_support": 82, "fire_support": 55, "sub_dps": 40, "main_dps": 35}),
     SoulDef("beifu", "被服", "functional", 86.0, {"front_tank": 94, "front_bruiser": 86, "shield_support": 76, "fire_support": 50, "sub_dps": 35, "main_dps": 30}),
     SoulDef("dizangxiang", "地藏像", "functional", 87.0, {"front_tank": 95, "front_bruiser": 88, "shield_support": 78, "fire_support": 48, "sub_dps": 35, "main_dps": 30}),
-    SoulDef("diaopinghuo", "钓瓶火", "functional", 83.0, {"shield_support": 92, "fire_support": 84, "front_tank": 74, "front_bruiser": 55, "sub_dps": 40, "main_dps": 30}),
+    SoulDef("diaopinghuo", "钓瓶火", "functional", 84.0, {"shield_support": 92, "fire_support": 84, "front_tank": 82, "front_bruiser": 55, "sub_dps": 40, "main_dps": 30}),
     SoulDef("mumei", "木魅", "functional", 84.0, {"front_tank": 86, "shield_support": 84, "fire_support": 78, "front_bruiser": 72, "sub_dps": 50, "main_dps": 35}),
     SoulDef("wangliangzhixia", "魍魉之匣", "functional", 79.0, {"fire_support": 82, "sub_dps": 80, "shield_support": 76, "front_tank": 68, "front_bruiser": 60, "main_dps": 45}),
     SoulDef("jingji", "镜姬", "functional", 76.0, {"front_tank": 88, "front_bruiser": 84, "shield_support": 65, "fire_support": 45, "sub_dps": 30, "main_dps": 25}),
@@ -268,11 +273,12 @@ def resolve_soul_name(text: str) -> Optional[SoulDef]:
 # ---------------------------------------------------------------------------
 # Championship Multi-Lineup Playbooks (9 distinct lineups + dynamic S4 flex)
 # ---------------------------------------------------------------------------
-# Board layout (1280x720):
+# Board layout (1280x720) — Verified Alternating Action Order (1 -> 2 -> 3 -> 4 -> 5 -> 6 -> ... -> 10 -> 12):
 #   Front row (odd,  y=398): [1]  [3]  [5]  [7]  [9]  [11]
 #   Back  row (even, y=505): [2]  [4]  [6]  [8]  [10] [12]
-#   Left -> Right acts FIRST! Put fire/shield generators leftmost (1, 2, 3, 4)
-#   and main DPS carries safely in back row (6, 8, 10, 12)!
+#   Action order alternates Front-Left -> Back-Left -> Front-2 -> Back-2!
+#   Put front-row fire/shield generators leftmost (1, 3) and back-row fire/speed supports at (2),
+#   so all orbs/buffs/shields land BEFORE back-row main DPS carries act at protected (6, 8, 10, 12)!
 
 @dataclass(frozen=True)
 class LineupUnitPlan:
@@ -336,7 +342,7 @@ PLAYBOOKS: dict[str, LineupPlaybook] = {
             LineupUnitPlan("kotodama", 12, 2, False, ("kuanggu", "yinmoluo", "poshi", "wangqie", "beichuifang")),
         ),
     ),
-    # 2. 冥府伤魂鸟献祭流 (v121: restores proven live avg=4.25 6冥府 + 4鬼火伤魂鸟 + 甲胄, with fixed 思金神 back row!)
+    # 2. 冥府伤魂鸟献祭流 (v158/v160b: 青行灯 1F + 鬼使白 2B + 思金神 3F act 1st/2nd/3rd before 判官6/鬼使黑8/阎魔10/言灵12!)
     "mingfu": LineupPlaybook(
         key="mingfu",
         display_name="冥府",
@@ -347,44 +353,43 @@ PLAYBOOKS: dict[str, LineupPlaybook] = {
         final_level=9,
         recommended_preset_name="冥府",
         units=(
-            LineupUnitPlan("aoandon", 2, 1, False, ("zhaocaimao", "huoling", "mumei", "wangliangzhixia")),
-            LineupUnitPlan("shiro_mujou", 4, 1, False, ("zhaocaimao", "huoling", "wangliangzhixia")),
-            LineupUnitPlan("omoikane", 12, 2, False, ("zhaocaimao", "huoling", "mumei")),
-            LineupUnitPlan("shiro_douji", 1, 1, False, ("bangjing", "niepanzhihuo", "beifu", "dizangxiang")),
-            LineupUnitPlan("kuro_douji", 3, 1, True, ("zheng", "niepanzhihuo", "bangjing", "fuyi", "jingji")),
-            LineupUnitPlan("gashadokuro", 5, 1, False, ("bangjing", "niepanzhihuo", "beifu", "dizangxiang")),
+            LineupUnitPlan("aoandon", 1, 1, False, ("zhaocaimao", "huoling", "mumei")),
+            LineupUnitPlan("omoikane", 3, 2, False, ("zhaocaimao", "huoling", "mumei")),
+            LineupUnitPlan("shiro_douji", 5, 1, False, ("bangjing", "niepanzhihuo", "beifu", "dizangxiang")),
+            LineupUnitPlan("kuro_douji", 7, 1, True, ("zheng", "niepanzhihuo", "bangjing", "fuyi", "jingji")),
+            LineupUnitPlan("gashadokuro", 9, 1, False, ("bangjing", "niepanzhihuo", "beifu", "dizangxiang")),
+            LineupUnitPlan("shiro_mujou", 2, 1, False, ("zhaocaimao", "huoling", "wangliangzhixia")),
             LineupUnitPlan("hangan", 6, 1, True, ("poshi", "wangqie", "shanghunniao", "fuyi")),
             LineupUnitPlan("kuro_mujou", 8, 1, True, ("shanghunniao", "poshi", "yinmoluo", "wangqie", "kuanggu")),
             LineupUnitPlan("enma", 10, 1, True, ("shanghunniao", "poshi", "wangqie", "yinmoluo", "kuanggu", "beichuifang")),
             LineupUnitPlan("kotodama", 12, 3, False, ("kuanggu", "yinmoluo", "poshi", "wangqie", "beichuifang")),
         ),
     ),
-    # 3. 海川双主六海流 (v118 100-seed ablated HG_F_haichuan10: 1st 8%->20% (+12% 2.5x!), Top2 19%->37%, Avg 4.55->3.68!
-    #    6海国 + 荒川之主 + 座敷童子 + 海坊主 + 言灵 -> 6海国+2荒川+2分裂+2回响+2护佑+2甲胄+2易形+2鬼火+双主+六道!)
+    # 3. S4 聚焦6海国2鬼火体系 (v158/v160b: 青行灯 1F + 座敷童子 2B act 1st/2nd feeding 蟹姬4/久次良6/铃鹿御前8/大岳丸10!)
     "haiguo": LineupPlaybook(
         key="haiguo",
         display_name="海国",
         primary_bond="海国",
-        secondary_bonds=("荒川", "回响", "分裂", "护佑", "甲胄", "易形", "鬼火", "六道"),
+        secondary_bonds=("鬼火", "甲胄", "护佑", "易形", "分裂", "回响", "荒川", "六道"),
         archetype="fast8",
         target_roll_level=8,
         final_level=9,
         recommended_preset_name="海国",
         units=(
+            LineupUnitPlan("aoandon", 1, 2, False, ("zhaocaimao", "huoling", "mumei", "diaopinghuo")),
+            LineupUnitPlan("bakekujira", 3, 1, False, ("bangjing", "niepanzhihuo", "beifu", "dizangxiang")),
+            LineupUnitPlan("umi_no_Chou", 5, 1, False, ("bangjing", "beifu", "dizangxiang")),
+            LineupUnitPlan("umibouzu", 7, 3, False, ("bangjing", "niepanzhihuo", "beifu", "dizangxiang", "diaopinghuo")),
             LineupUnitPlan("zashiki_Warashi", 2, 1, False, ("zhaocaimao", "huoling", "diaopinghuo", "mumei")),
-            LineupUnitPlan("bakekujira", 1, 1, False, ("bangjing", "niepanzhihuo", "beifu", "dizangxiang")),
-            LineupUnitPlan("umi_no_Chou", 3, 1, False, ("bangjing", "beifu", "dizangxiang")),
-            LineupUnitPlan("kanihime", 5, 1, False, ("niepanzhihuo", "beifu", "poshi")),
-            LineupUnitPlan("umibouzu", 7, 2, False, ("bangjing", "niepanzhihuo", "beifu", "dizangxiang")),
-            LineupUnitPlan("kujira", 4, 1, False, ("yingshengchong", "poshi", "wangqie", "yinmoluo")),
-            LineupUnitPlan("suzuka_gozen", 6, 1, False, ("poshi", "wangqie", "kuanggu", "yingshengchong", "yinmoluo", "beichuifang")),
-            LineupUnitPlan("ootakemaru", 8, 1, True, ("poshi", "wangqie", "kuanggu", "yingshengchong", "yinmoluo", "shanghunniao")),
-            LineupUnitPlan("arakawa_no_nushi", 10, 1, True, ("poshi", "wangqie", "yinmoluo", "kuanggu", "shanghunniao", "fuyi")),
-            LineupUnitPlan("kotodama", 12, 1, False, ("kuanggu", "yinmoluo", "poshi", "wangqie", "beichuifang")),
+            LineupUnitPlan("kanihime", 4, 1, False, ("poshi", "wangqie", "yinmoluo", "fuyi")),
+            LineupUnitPlan("kujira", 6, 1, False, ("yingshengchong", "poshi", "wangqie", "yinmoluo")),
+            LineupUnitPlan("suzuka_gozen", 8, 1, True, ("poshi", "wangqie", "kuanggu", "yingshengchong", "yinmoluo", "beichuifang")),
+            LineupUnitPlan("ootakemaru", 10, 1, True, ("poshi", "wangqie", "kuanggu", "yingshengchong", "yinmoluo", "shanghunniao")),
+            LineupUnitPlan("kotodama", 12, 2, False, ("kuanggu", "yinmoluo", "poshi", "wangqie", "beichuifang")),
+            LineupUnitPlan("arakawa_no_nushi", 12, 2, False, ("poshi", "wangqie", "yinmoluo", "kuanggu", "shanghunniao", "fuyi")),
         ),
     ),
-    # 4. S4 寒霜4鬼火六道 (6寒霜 + 4鬼火[鲸汐千姬+青行灯+梦山白藏主+言灵] + 守护之印护雪御前 + 花鸟卷;
-    #    live verified #2 R31 bf0db0 & #3 b89113!)
+    # 4. S4 寒霜4鬼火六道 (v158/v160b: 鲸汐千姬 1F + 青行灯 3F act 1st/3rd feeding shields & orbs before 禅冰雪女6/言灵8/雪御前10/封阳君12!)
     "hanshuang": LineupPlaybook(
         key="hanshuang",
         display_name="寒霜",
@@ -396,20 +401,19 @@ PLAYBOOKS: dict[str, LineupPlaybook] = {
         hakuzosu_protect_pos=10,  # 梦山白藏主 守护之印 protects 5-cost main carry 雪御前!
         recommended_preset_name="寒霜",
         units=(
-            LineupUnitPlan("yume_san_byakuzou", 1, 2, False, ("dizangxiang", "bangjing", "beifu", "zhaocaimao")),
-            LineupUnitPlan("aoandon", 2, 2, False, ("zhaocaimao", "huoling", "mumei")),
-            LineupUnitPlan("yuki_onna", 3, 1, False, ("bangjing", "beifu", "dizangxiang", "niepanzhihuo")),
-            LineupUnitPlan("keisei_chihime", 4, 1, False, ("zhaocaimao", "bangjing", "huoling", "beifu")),
+            LineupUnitPlan("keisei_chihime", 1, 1, False, ("zhaocaimao", "bangjing", "huoling", "beifu", "dizangxiang")),
+            LineupUnitPlan("aoandon", 3, 2, False, ("zhaocaimao", "huoling", "mumei")),
+            LineupUnitPlan("yuki_onna", 5, 1, False, ("bangjing", "beifu", "dizangxiang", "niepanzhihuo")),
+            LineupUnitPlan("yume_san_byakuzou", 7, 2, False, ("dizangxiang", "bangjing", "beifu", "zhaocaimao")),
+            LineupUnitPlan("kachou_fuugetsu", 9, 2, False, ("zhaocaimao", "bangjing", "beifu", "diaopinghuo")),
             LineupUnitPlan("yuki_douji", 2, 1, False, ("poshi", "wangqie", "fuyi")),
             LineupUnitPlan("zenhyou_setsunajo", 6, 1, True, ("zhaocaimao", "bangjing", "niepanzhihuo", "beifu")),
-            LineupUnitPlan("kachou_fuugetsu", 7, 2, False, ("zhaocaimao", "bangjing", "beifu", "diaopinghuo")),
             LineupUnitPlan("kotodama", 8, 2, False, ("kuanggu", "yinmoluo", "poshi", "wangqie", "beichuifang")),
             LineupUnitPlan("yuki_gozen", 10, 1, True, ("poshi", "wangqie", "kuanggu", "yinmoluo", "shanghunniao", "beichuifang")),
             LineupUnitPlan("fuu_youkunn", 12, 1, True, ("poshi", "wangqie", "yinmoluo", "kuanggu", "yingshengchong")),
         ),
     ),
-    # 5. 大江山源氏兵器4强体2寒霜 (v121: restores proven live avg=3.70 #2 R34 Lv9 / #2 R28 Lv9 / #3 R29 Lv9 build
-    #    with 雪女+鲸汐千姬 2寒霜4强体 frontline + P3 言灵 Lv9 cap!)
+    # 5. 大江山源氏兵器4强体2寒霜 (v158: 青行灯 1F + 鲸汐千姬 3F official FRONT ROW; 觉 2B official BACK ROW DPS!)
     "dajiangshan": LineupPlaybook(
         key="dajiangshan",
         display_name="大江山",
@@ -420,21 +424,20 @@ PLAYBOOKS: dict[str, LineupPlaybook] = {
         final_level=9,
         recommended_preset_name="大江山",
         units=(
-            LineupUnitPlan("aoandon", 2, 1, False, ("zhaocaimao", "huoling", "mumei")),
-            LineupUnitPlan("keisei_chihime", 4, 1, False, ("zhaocaimao", "bangjing", "huoling")),
-            LineupUnitPlan("yuki_onna", 1, 2, False, ("bangjing", "beifu", "dizangxiang")),
-            LineupUnitPlan("bakedanuki", 3, 1, True, ("bangjing", "dizangxiang", "beifu", "niepanzhihuo")),
-            LineupUnitPlan("yamawaro", 5, 1, False, ("bangjing", "beifu", "dizangxiang")),
-            LineupUnitPlan("kaku", 7, 1, False, ("beifu", "niepanzhihuo", "zhaocaimao")),
-            LineupUnitPlan("onikiri", 6, 1, True, ("poshi", "wangqie", "yingshengchong", "yinmoluo", "shanghunniao")),
+            LineupUnitPlan("aoandon", 1, 1, False, ("zhaocaimao", "huoling", "mumei")),
+            LineupUnitPlan("keisei_chihime", 3, 1, False, ("zhaocaimao", "bangjing", "huoling", "beifu")),
+            LineupUnitPlan("bakedanuki", 5, 1, True, ("bangjing", "dizangxiang", "beifu", "niepanzhihuo")),
+            LineupUnitPlan("yamawaro", 7, 1, False, ("bangjing", "beifu", "dizangxiang")),
             LineupUnitPlan("shuten_douji", 9, 1, True, ("zheng", "fuyi", "niepanzhihuo", "poshi", "shanghunniao")),
+            LineupUnitPlan("yuki_onna", 11, 2, False, ("bangjing", "beifu", "dizangxiang")),
+            LineupUnitPlan("kaku", 2, 1, False, ("poshi", "wangqie", "yinmoluo", "fuyi")),
+            LineupUnitPlan("onikiri", 6, 1, True, ("poshi", "wangqie", "yingshengchong", "yinmoluo", "shanghunniao")),
             LineupUnitPlan("ibaraki_douji", 8, 1, True, ("poshi", "kuanggu", "wangqie", "yinmoluo", "shanghunniao")),
             LineupUnitPlan("youtou_hime", 10, 1, True, ("poshi", "wangqie", "yinmoluo", "kuanggu", "shanghunniao", "beichuifang")),
             LineupUnitPlan("kotodama", 12, 3, False, ("kuanggu", "yinmoluo", "poshi", "wangqie", "beichuifang")),
         ),
     ),
-    # 6. 平安京久姑伞剑 (v121: restores proven live avg=4.12 #2/#3 build with 黑童子+寻香行+久次良 real frontline,
-    #    fixing 山兔->4B / 花鸟卷->7F rows + P3 言灵 Lv9 cap!)
+    # 6. 平安京久姑伞剑 (v158: 青行灯 1F official FRONT ROW shield+orb feeder, zero slot collisions!)
     "pinganjing": LineupPlaybook(
         key="pinganjing",
         display_name="平安京",
@@ -445,21 +448,20 @@ PLAYBOOKS: dict[str, LineupPlaybook] = {
         final_level=9,
         recommended_preset_name="平安京",
         units=(
-            LineupUnitPlan("aoandon", 2, 1, False, ("zhaocaimao", "huoling", "mumei")),
-            LineupUnitPlan("yamausagi", 4, 1, False, ("zhaocaimao", "huoling", "bangjing")),
-            LineupUnitPlan("yasha", 1, 1, False, ("niepanzhihuo", "bangjing", "beifu")),
-            LineupUnitPlan("kuro_douji", 3, 2, False, ("zheng", "fuyi", "niepanzhihuo", "bangjing", "jingji")),
-            LineupUnitPlan("jinkougyou", 5, 2, False, ("zhaocaimao", "wangliangzhixia", "bangjing")),
+            LineupUnitPlan("aoandon", 1, 1, False, ("zhaocaimao", "huoling", "mumei")),
+            LineupUnitPlan("yasha", 3, 1, False, ("niepanzhihuo", "bangjing", "beifu")),
+            LineupUnitPlan("kuro_douji", 5, 2, False, ("zheng", "fuyi", "niepanzhihuo", "bangjing", "jingji")),
             LineupUnitPlan("kachou_fuugetsu", 7, 1, True, ("zhaocaimao", "diaopinghuo", "bangjing", "niepanzhihuo")),
-            LineupUnitPlan("onikiri", 6, 2, False, ("poshi", "wangqie", "yingshengchong", "yinmoluo", "shanghunniao")),
+            LineupUnitPlan("jinkougyou", 9, 2, False, ("zhaocaimao", "wangliangzhixia", "bangjing")),
+            LineupUnitPlan("yamausagi", 2, 1, False, ("zhaocaimao", "huoling", "bangjing")),
+            LineupUnitPlan("onikiri", 4, 2, False, ("poshi", "wangqie", "yingshengchong", "yinmoluo", "shanghunniao")),
+            LineupUnitPlan("kujira", 6, 2, False, ("yingshengchong", "poshi", "wangqie", "yinmoluo")),
             LineupUnitPlan("ubume", 8, 1, True, ("yingshengchong", "poshi", "wangqie", "fuyi", "yinmoluo")),
-            LineupUnitPlan("kujira", 10, 2, False, ("yingshengchong", "poshi", "wangqie", "yinmoluo")),
+            LineupUnitPlan("kotodama", 10, 2, False, ("kuanggu", "yinmoluo", "poshi", "wangqie", "beichuifang")),
             LineupUnitPlan("youtou_hime", 12, 1, True, ("poshi", "wangqie", "yinmoluo", "kuanggu", "shanghunniao", "beichuifang")),
-            LineupUnitPlan("kotodama", 12, 3, False, ("kuanggu", "yinmoluo", "poshi", "wangqie", "beichuifang")),
         ),
     ),
-    # 7. S4 狐妖4遗念流火月读 (v118 100-seed ablated HY_G_omo_4yn9: 1st 12%->20% (+8%), Top2 26%->36%, Top4 57%->70%!
-    #    6狐妖 + 4遗念(御馔津+白藏主+不见岳+月读) + 2流火(思金神+不见岳) + 2鬼火 + 2分裂 + 2嗜战 + 六道 + 守护之印!)
+    # 7. S4 聚焦6狐妖大妖流 (v157a/v158: 思金神 1F official FRONT ROW shield+buff+orb feeder & 本真三尾狐 5F official FRONT ROW counter-bruiser!)
     "huyao": LineupPlaybook(
         key="huyao",
         display_name="狐妖",
@@ -471,20 +473,19 @@ PLAYBOOKS: dict[str, LineupPlaybook] = {
         hakuzosu_protect_pos=10,  # Protect main carry 葛叶 or 烬天玉藻前
         recommended_preset_name="狐妖",
         units=(
-            LineupUnitPlan("omoikane", 2, 1, False, ("zhaocaimao", "huoling", "mumei")),
-            LineupUnitPlan("miketsu", 1, 1, False, ("bangjing", "beifu", "mumei", "dizangxiang")),
+            LineupUnitPlan("omoikane", 1, 1, False, ("zhaocaimao", "huoling", "mumei")),
             LineupUnitPlan("yume_san_byakuzou", 3, 1, False, ("dizangxiang", "bangjing", "beifu", "niepanzhihuo")),
-            LineupUnitPlan("kumon_fuken_gaku", 5, 1, False, ("bangjing", "dizangxiang", "beifu", "niepanzhihuo")),
-            LineupUnitPlan("kuda_gitsune", 7, 2, False, ("bangjing", "beifu")),
+            LineupUnitPlan("hon_shin_sanbi_kitsune", 5, 1, False, ("poshi", "wangqie", "fuyi", "zheng", "yinmoluo", "shanghunniao")),
+            LineupUnitPlan("miketsu", 7, 1, False, ("bangjing", "beifu", "mumei", "dizangxiang")),
+            LineupUnitPlan("kuda_gitsune", 9, 1, False, ("bangjing", "beifu", "dizangxiang")),
+            LineupUnitPlan("kumon_fuken_gaku", 11, 2, False, ("bangjing", "dizangxiang", "beifu", "niepanzhihuo")),
             LineupUnitPlan("youko", 4, 1, False, ("poshi", "wangqie", "yinmoluo")),
-            LineupUnitPlan("hon_shin_sanbi_kitsune", 6, 1, False, ("poshi", "wangqie", "yinmoluo", "shanghunniao", "fuyi")),
-            LineupUnitPlan("jinten_tamamonomae", 8, 1, False, ("kuanggu", "poshi", "wangqie", "yinmoluo", "beichuifang")),
+            LineupUnitPlan("jinten_tamamonomae", 8, 1, True, ("poshi", "wangqie", "yinmoluo", "kuanggu", "shanghunniao", "beichuifang")),
             LineupUnitPlan("kuzu_no_ha", 10, 1, True, ("poshi", "kuanggu", "wangqie", "yinmoluo", "shanghunniao", "beichuifang")),
-            LineupUnitPlan("tsukuyomi", 12, 1, False, ("poshi", "wangqie", "kuanggu", "yinmoluo", "beichuifang")),
+            LineupUnitPlan("tsukuyomi", 12, 2, False, ("poshi", "wangqie", "kuanggu", "yinmoluo", "beichuifang")),
         ),
     ),
-    # 8. 9阶荒平常世流火三5费 (v118 100-seed ablated LH_B_tsukuyomi: 1st 11%->24% (+13% 2.2x!), Top2 28%->38%, Avg 3.89->3.47!
-    #    6流火 + 4遗念 + 2常世(荒骷髅+平将门) + 2鬼火 + 2锻刃 + 六道; moves 思金神->2B & caps with 平将门+言灵+月读!)
+    # 8. 9阶荒平常世流火三5费 (v158: 思金神 1F official FRONT ROW 53% self-shield + backline carry buff/orb feeder!)
     "liuhuo": LineupPlaybook(
         key="liuhuo",
         display_name="流火",
@@ -496,21 +497,20 @@ PLAYBOOKS: dict[str, LineupPlaybook] = {
         hakuzosu_protect_pos=10,
         recommended_preset_name="流火",
         units=(
-            LineupUnitPlan("omoikane", 2, 1, False, ("zhaocaimao", "huoling", "mumei")),
-            LineupUnitPlan("gashadokuro", 1, 1, False, ("bangjing", "niepanzhihuo", "beifu", "dizangxiang")),
-            LineupUnitPlan("kumon_fuken_gaku", 3, 1, False, ("bangjing", "dizangxiang", "beifu", "niepanzhihuo")),
-            LineupUnitPlan("yume_san_byakuzou", 5, 1, False, ("dizangxiang", "bangjing", "beifu")),
-            LineupUnitPlan("korouka", 7, 1, False, ("beifu", "niepanzhihuo", "zhaocaimao")),
-            LineupUnitPlan("hououka", 4, 1, False, ("zhaocaimao", "poshi", "wangqie")),
+            LineupUnitPlan("omoikane", 1, 1, False, ("zhaocaimao", "huoling", "mumei")),
+            LineupUnitPlan("gashadokuro", 3, 1, False, ("bangjing", "niepanzhihuo", "beifu", "dizangxiang")),
+            LineupUnitPlan("kumon_fuken_gaku", 5, 1, False, ("bangjing", "dizangxiang", "beifu", "diaopinghuo", "niepanzhihuo")),
+            LineupUnitPlan("yume_san_byakuzou", 7, 1, False, ("dizangxiang", "bangjing", "beifu")),
+            LineupUnitPlan("korouka", 9, 1, False, ("beifu", "niepanzhihuo", "zhaocaimao")),
+            LineupUnitPlan("hououka", 2, 1, False, ("zhaocaimao", "poshi", "wangqie")),
+            LineupUnitPlan("tsukuyomi", 4, 2, False, ("poshi", "wangqie", "kuanggu", "yinmoluo", "beichuifang")),
             LineupUnitPlan("ashura", 6, 1, False, ("poshi", "wangqie", "yinmoluo", "kuanggu", "shanghunniao")),
             LineupUnitPlan("tenka_mei_suzu_hime", 8, 1, False, ("poshi", "wangqie", "kuanggu", "yinmoluo", "shanghunniao", "fuyi")),
             LineupUnitPlan("taira_no_masakado", 10, 1, True, ("kuanggu", "yinmoluo", "poshi", "wangqie", "shanghunniao", "fuyi")),
             LineupUnitPlan("kotodama", 12, 2, False, ("kuanggu", "yinmoluo", "poshi", "wangqie", "beichuifang")),
-            LineupUnitPlan("tsukuyomi", 12, 2, False, ("poshi", "wangqie", "kuanggu", "yinmoluo", "beichuifang")),
         ),
     ),
-    # 9. S4 六道角山多核流 (User Directive v133: 6级先追2个3星，7级继续追3星！
-    #    Slow-roll Lv6 until 2x 3* hit -> immediately push Lv7 & keep slow-rolling for 3rd/4th 3* -> Lv8/Lv9 寻森小鹿男+言灵!)
+    # 9. S4 六道角山多核流 (User Directive v133 + v158/v160b: 薰 1F acts 1st feeding 3 backline carries before 季2/白狼4/小松丸6/山风8/小鹿男10!)
     "qijiaoshan": LineupPlaybook(
         key="qijiaoshan",
         display_name="七角山",
@@ -521,20 +521,19 @@ PLAYBOOKS: dict[str, LineupPlaybook] = {
         final_level=9,
         recommended_preset_name="七角山",
         units=(
-            LineupUnitPlan("ichimoku_ren", 1, 1, True, ("bangjing", "niepanzhihuo", "beifu", "dizangxiang")),
-            LineupUnitPlan("shiki", 3, 1, False, ("zhaocaimao", "poshi", "diaopinghuo")),
-            LineupUnitPlan("zenga_ungaikyou", 5, 2, False, ("bangjing", "zhaocaimao", "beifu")),
-            LineupUnitPlan("kaoru", 2, 1, True, ("zhaocaimao", "huoling", "diaopinghuo", "wangliangzhixia")),
-            LineupUnitPlan("hotarugusa", 4, 1, True, ("diaopinghuo", "bangjing", "zhaocaimao")),
-            LineupUnitPlan("hakurou", 6, 1, True, ("poshi", "wangqie", "yinmoluo", "kuanggu", "beichuifang")),
-            LineupUnitPlan("komatsumaru", 8, 1, True, ("poshi", "wangqie", "beichuifang", "fuyi")),
-            LineupUnitPlan("yamakaze", 10, 1, True, ("poshi", "wangqie", "yingshengchong", "yinmoluo", "shanghunniao")),
-            LineupUnitPlan("hiromori_shikaotoko", 12, 1, True, ("poshi", "wangqie", "kuanggu", "shanghunniao", "yinmoluo", "beichuifang", "fuyi")),
-            LineupUnitPlan("kotodama", 6, 2, False, ("kuanggu", "yinmoluo", "poshi", "wangqie", "beichuifang")),
+            LineupUnitPlan("kaoru", 1, 1, True, ("zhaocaimao", "huoling", "bangjing", "beifu", "diaopinghuo")),
+            LineupUnitPlan("ichimoku_ren", 3, 1, True, ("bangjing", "niepanzhihuo", "beifu", "dizangxiang", "diaopinghuo")),
+            LineupUnitPlan("hotarugusa", 5, 1, True, ("diaopinghuo", "bangjing", "beifu", "dizangxiang", "zhaocaimao")),
+            LineupUnitPlan("zenga_ungaikyou", 7, 2, False, ("bangjing", "zhaocaimao", "beifu")),
+            LineupUnitPlan("shiki", 2, 1, False, ("poshi", "wangqie", "yinmoluo", "kuanggu", "fuyi")),
+            LineupUnitPlan("hakurou", 4, 1, True, ("poshi", "wangqie", "yinmoluo", "kuanggu", "beichuifang")),
+            LineupUnitPlan("komatsumaru", 6, 1, True, ("poshi", "wangqie", "beichuifang", "fuyi")),
+            LineupUnitPlan("yamakaze", 8, 1, True, ("poshi", "wangqie", "yingshengchong", "yinmoluo", "shanghunniao")),
+            LineupUnitPlan("hiromori_shikaotoko", 10, 1, True, ("poshi", "wangqie", "kuanggu", "shanghunniao", "yinmoluo", "beichuifang", "fuyi")),
+            LineupUnitPlan("kotodama", 12, 2, False, ("kuanggu", "yinmoluo", "poshi", "wangqie", "beichuifang")),
         ),
     ),
-    # 10. 9核6遗念4流火2常世六道 (v118 100-seed ablated LD_C_9allp1: 1st 11%->27% (+16% 2.5x!), Top2 33%->43%, Pri6 31%->48%!
-    #     Razor-sharp 9-unit core: 6遗念 + 4流火 + 2常世 + 2鬼火 + 2狐妖 + 六道 + 狩日将军, zero bloat & zero slot collisions!)
+    # 10. S4 六道鬼火遗念流 (v157c/v158: 思金神 1F official FRONT ROW shield+buff+orb feeder; 季 4B official BACK ROW DPS!)
     "liudao": LineupPlaybook(
         key="liudao",
         display_name="六道言灵",
@@ -546,16 +545,17 @@ PLAYBOOKS: dict[str, LineupPlaybook] = {
         hakuzosu_protect_pos=10,  # Protect main carry 言灵!
         recommended_preset_name="六道",
         units=(
-            LineupUnitPlan("korouka", 1, 1, False, ("bangjing", "beifu", "dizangxiang")),
-            LineupUnitPlan("miketsu", 3, 1, False, ("bangjing", "beifu", "mumei", "dizangxiang")),
-            LineupUnitPlan("gashadokuro", 5, 1, False, ("bangjing", "niepanzhihuo", "beifu", "dizangxiang")),
+            LineupUnitPlan("omoikane", 1, 1, False, ("zhaocaimao", "huoling", "mumei")),
+            LineupUnitPlan("korouka", 3, 1, False, ("bangjing", "beifu", "dizangxiang")),
+            LineupUnitPlan("miketsu", 5, 1, False, ("bangjing", "beifu", "mumei", "dizangxiang")),
             LineupUnitPlan("kumon_fuken_gaku", 7, 1, False, ("bangjing", "dizangxiang", "beifu", "niepanzhihuo")),
             LineupUnitPlan("yume_san_byakuzou", 9, 1, False, ("dizangxiang", "bangjing", "beifu", "niepanzhihuo")),
-            LineupUnitPlan("omoikane", 2, 1, False, ("zhaocaimao", "huoling", "mumei", "wangliangzhixia")),
-            LineupUnitPlan("taira_no_masakado", 6, 1, True, ("kuanggu", "yinmoluo", "poshi", "wangqie", "shanghunniao", "fuyi")),
+            LineupUnitPlan("gashadokuro", 11, 2, False, ("bangjing", "niepanzhihuo", "beifu", "dizangxiang")),
+            LineupUnitPlan("shiki", 4, 2, False, ("poshi", "wangqie", "yinmoluo", "kuanggu", "fuyi")),
+            LineupUnitPlan("ashura", 6, 1, False, ("poshi", "wangqie", "yinmoluo", "kuanggu", "shanghunniao")),
             LineupUnitPlan("tsukuyomi", 8, 1, True, ("poshi", "wangqie", "kuanggu", "yinmoluo", "beichuifang")),
             LineupUnitPlan("kotodama", 10, 1, True, ("kuanggu", "yinmoluo", "poshi", "wangqie", "beichuifang", "shanghunniao")),
-            LineupUnitPlan("ashura", 12, 2, False, ("poshi", "wangqie", "yinmoluo", "kuanggu", "shanghunniao")),
+            LineupUnitPlan("taira_no_masakado", 12, 2, False, ("kuanggu", "yinmoluo", "poshi", "wangqie", "shanghunniao", "fuyi")),
         ),
     ),
 }
@@ -646,11 +646,11 @@ def choose_opening_playbook(
         if (playbook.archetype == "reroll6" or playbook.key == "qijiaoshan") and primary_hits < 2:
             raw *= 0.12
         # Prefer lineups that have not yet achieved 1st place when multiple match the opening,
-        # and apply a recency rotation nudge (up to -7.5 when played 4+ times in last 12 games) so
-        # all remaining un-cleared lineups (liudao/mingfu/huyao/dajiangshan/etc.) get balanced live turns!
+        # and apply a recency rotation nudge (v157d: up to -14.0 when played 5+ times in last 12 games) so
+        # one lineup (e.g. huyao 5/12 in v156!) cannot hog all runs while strong unwon lineups sit idle!
         unwon_flag = 0 if playbook.key in excluded else 1
         rec_cnt = int(rec.get(playbook.key, 0))
-        rec_pen = min(7.5, max(0, rec_cnt - 1) * 2.5) if (rec and unwon_flag) else 0.0
+        rec_pen = min(14.0, max(0, rec_cnt - 1) * 3.5) if (rec and unwon_flag) else 0.0
         return (raw + (4.0 if (unwon_flag and raw > 0) else 0.0) - rec_pen, unwon_flag, -rec_cnt)
 
     pool = [pb for pb in PLAYBOOKS.values() if pb.key not in excluded] or list(PLAYBOOKS.values())
@@ -965,28 +965,43 @@ FRONT_SLOTS = (1, 3, 5, 7, 9, 11)
 BACK_SLOTS = (2, 4, 6, 8, 10, 12)
 
 
+def unit_wants_front_row(
+    romaji: str,
+    playbook: Optional[LineupPlaybook] = None,
+) -> bool:
+    """Single Source of Truth for whether a unit belongs on FRONT ROW (odd 1/3/5/7/9/11)
+    vs BACK ROW (even 2/4/6/8/10/12), respecting playbook slot parity and live-verified UnitDef.row."""
+    if playbook is not None:
+        plan = playbook.unit_map.get(romaji)
+        if plan is not None:
+            return (plan.position % 2) == 1
+    unit = UNIT_BY_ROMAJI.get(romaji)
+    if unit is None:
+        return False
+    if unit.row == "front":
+        return True
+    if unit.row == "back":
+        return False
+    return unit.role in ("front_tank", "front_bruiser", "melee_dps")
+
+
 def preferred_slot_for_unit(
     romaji: str,
     playbook: LineupPlaybook,
     occupied: set[int],
 ) -> Optional[int]:
-    """Choose best open 1..12 board slot respecting role & action order."""
+    """Choose best open 1..12 board slot respecting official/tactical row & action order."""
     plan = playbook.unit_map.get(romaji)
     if plan is not None and plan.position not in occupied:
         return plan.position
     unit = UNIT_BY_ROMAJI.get(romaji)
     role = unit.role if unit else "sub_dps"
-    if role == "fire_support":
-        order = (2, 4, 6, 8, 10, 12, 1, 3, 5, 7, 9, 11)
-    elif role in ("front_tank", "front_bruiser"):
+    if unit_wants_front_row(romaji, playbook):
         order = (1, 3, 5, 7, 9, 11, 2, 4, 6, 8, 10, 12)
+    elif role == "fire_support":
+        order = (2, 4, 6, 8, 10, 12, 1, 3, 5, 7, 9, 11)
     elif role == "shield_support":
-        # Respect playbook row intent: back-row shield/control cores (e.g. 蝉冰雪女 at slot 6!) MUST fall back
-        # to open BACK-ROW even slots instead of front-row slot 1/7 (fixes 2cc9a6 R17 & 8e06dc R19)!
-        if plan is not None and plan.position % 2 == 0:
-            order = (6, 4, 8, 2, 10, 12, 1, 3, 5, 7, 9, 11)
-        else:
-            order = (1, 3, 5, 7, 9, 11, 2, 4, 6, 8, 10, 12)
+        order = (6, 4, 8, 2, 10, 12, 1, 3, 5, 7, 9, 11)
     else:  # main_dps / sub_dps -> protected back row right-of-fire-support
         order = (6, 8, 10, 4, 12, 2, 5, 7, 9, 3, 11, 1)
     for slot in order:

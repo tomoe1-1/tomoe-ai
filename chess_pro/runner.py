@@ -30,7 +30,7 @@ if hasattr(sys.stdout, "reconfigure"):
 from chess_pro import AUTO_LINEUP, MATCH_TIME_LIMIT_S
 from chess_pro.brain import BOSS_ROUNDS, ChessBrain
 from chess_pro.catalog import (
-    BOND_TIERS, PLAYBOOKS, SOUL_BY_ROMAJI, UNIT_BY_ROMAJI, choose_opening_playbook, extract_bond_from_badge, get_playbook, preferred_slot_for_unit, score_grigri,
+    BOND_TIERS, PLAYBOOKS, SOUL_BY_ROMAJI, UNIT_BY_ROMAJI, choose_opening_playbook, extract_bond_from_badge, get_playbook, preferred_slot_for_unit, score_grigri, unit_wants_front_row,
 )
 from chess_pro.device import ALLOWED_INSTANCE, ALLOWED_SERIAL, StopRequested, Tomoe1Device
 from chess_pro.postmortem import record_postmortem
@@ -1085,8 +1085,7 @@ class LiveChessRunner:
             if not cand_avail:
                 continue
             plan = brain.playbook.unit_map.get(rom)
-            u = UNIT_BY_ROMAJI.get(rom)
-            want_front = bool(u and u.role in ("front_tank", "front_bruiser"))
+            want_front = unit_wants_front_row(rom, brain.playbook)
             if plan is not None and plan.position in cand_avail:
                 slot = plan.position
             else:
@@ -1914,7 +1913,18 @@ class LiveChessRunner:
                                 and len(hand_cards) <= 6
                             ):
                                 strip_cap_sw = max(0, 7 - len(hand_cards))
-                                souls_on_old = [it for it in sp_items_v if it["kind"] == "soul"]
+                                is_old_worker_sw = bool(
+                                    old_unit is not None and (old_unit.is_worker or not brain.is_lineup_unit(old_unit.romaji))
+                                )
+                                souls_on_old = [
+                                    it for it in sp_items_v
+                                    if it["kind"] == "soul"
+                                    or (
+                                        it["kind"] == "emblem"
+                                        and is_old_worker_sw
+                                        and extract_bond_from_badge(it["name"]) == brain.playbook.primary_bond
+                                    )
+                                ]
                                 for it_sw in reversed(souls_on_old[:strip_cap_sw]):
                                     mx, my = it_sw["minus_xy"]
                                     self.device.tap(mx, my, after_s=0.26)
@@ -2494,6 +2504,62 @@ class LiveChessRunner:
                     sl for sl in brain.plan_soul_strips(observed_stars=obs.board_stars)
                     if sl not in self._round_stripped_slots
                 ]
+                # v170c (fixes 515042 R34 holding 冥府纹章 at 8 冥府 while non-primary 青行灯 was 2/2 full!):
+                # When hand holds a primary emblem that activates a >=6-piece (or prismatic 8/9!) primary tier,
+                # and ZERO non-primary board units have an open soul slot, strip 1 non-emblem soul off the
+                # lowest-priority non-primary unit (prefer support/tank over main_dps!) so the emblem equips immediately!
+                prismatic_emblem_room_slot: Optional[int] = None
+                pb_prim = brain.playbook.primary_bond
+                pb_tiers_em = BOND_TIERS.get(pb_prim, (2, 4, 6))
+                cur_prim_em = brain.active_bond_counts().get(pb_prim, 0)
+                has_tier_prim_emblem = any(
+                    c.kind == "emblem"
+                    and extract_bond_from_badge(c.name) == pb_prim
+                    and (cur_prim_em + 1) in pb_tiers_em
+                    and (cur_prim_em + 1) >= 6
+                    for c in hand_cards
+                )
+                if has_tier_prim_emblem and brain.board:
+                    non_prim_board = [
+                        (sl_np, bu_np)
+                        for sl_np, bu_np in brain.board.items()
+                        if UNIT_BY_ROMAJI.get(bu_np.romaji) is not None
+                        and pb_prim not in UNIT_BY_ROMAJI[bu_np.romaji].bonds
+                        and not any(
+                            extract_bond_from_badge(it_s) == pb_prim
+                            for it_s in brain.slot_souls.get(sl_np, bu_np.souls)
+                            if ("纹章" in it_s or "朱印" in it_s)
+                        )
+                    ]
+                    has_open_np = any(
+                        len(brain.slot_souls.get(sl_np, bu_np.souls)) < 2
+                        for sl_np, bu_np in non_prim_board
+                    )
+                    if non_prim_board and not has_open_np:
+                        full_np_cands = [
+                            (sl_np, bu_np)
+                            for sl_np, bu_np in non_prim_board
+                            if sl_np not in self._round_stripped_slots
+                        ]
+                        if full_np_cands:
+                            full_np_cands.sort(
+                                key=lambda pair: (
+                                    1 if UNIT_BY_ROMAJI[pair[1].romaji].role == "main_dps" else 0,
+                                    UNIT_BY_ROMAJI[pair[1].romaji].cost,
+                                    pair[1].star,
+                                )
+                            )
+                            prismatic_emblem_room_slot = full_np_cands[0][0]
+                            if prismatic_emblem_room_slot not in strip_slots:
+                                strip_slots.insert(0, prismatic_emblem_room_slot)
+                # v164b: Cap upgrade-transfer strips to the exact free soul slots on needy carries
+                # (fixes 09dbd6 R25 stripping 4 souls off BOTH 3* 白狼 & 2* 山风 for ONE 2-slot 寻森小鹿男!).
+                needy_free_budget = sum(
+                    max(0, 2 - len(brain.slot_souls.get(nsl, brain.board[nsl].souls)))
+                    for nsl in brain._needy_soul_slots()
+                    if nsl in brain.board
+                )
+                transfer_souls_stripped = 0
                 # Also probe at most 1 untracked 2*/3* board slot (e.g. 2* 妖刀姬 on slot 10 after swap drift)
                 # so brain.board learns its true identity & 0/2 soul count (protected carries are NEVER stripped!).
                 if brain.round_no >= 12 and obs.board_stars and len(strip_slots) < strip_cap:
@@ -2611,20 +2677,52 @@ class LiveChessRunner:
                             strip_targets = mismatched_atk_sp if mismatched_atk_sp else all_souls_sp
                         else:
                             strip_targets = all_souls_sp
-                    # v118 Zero-ping-pong filter: ONLY unequip a soul if a strictly higher-value,
-                    # role-compatible carry/tank receiver exists on board (prevents 被服/蚌精 juggling)!
+                    # v118/v161 Zero-ping-pong filter: ONLY unequip a soul if a strictly higher-value receiver exists,
+                    # AND allow moving primary emblems off temporary workers onto permanent lineup holders (or stripping
+                    # off-lineup junk emblems off main_dps carries)!
+                    emblem_strip_targets = [
+                        it for it in sp_items
+                        if it["kind"] == "emblem"
+                        and brain.should_strip_emblem_from(sl, it["name"], observed_stars=obs.board_stars)
+                    ]
                     strip_targets = [
                         it for it in strip_targets
                         if brain.should_strip_soul_from(sl, it["name"], observed_stars=obs.board_stars)
-                    ]
+                    ] + emblem_strip_targets
+                    # v170c: If this slot was opened specifically to make room for a 6/8/9-tier primary emblem,
+                    # strip exactly 1 non-emblem soul (lowest-tier soul first) even on a 2* 4g support like 青行灯!
+                    if (
+                        prismatic_emblem_room_slot is not None
+                        and sl == prismatic_emblem_room_slot
+                        and not strip_targets
+                        and all_souls_sp
+                    ):
+                        lowest_soul_sp = min(
+                            all_souls_sp,
+                            key=lambda it: (SOUL_BY_ROMAJI[it["name"]].tier_score if it["name"] in SOUL_BY_ROMAJI else 50.0),
+                        )
+                        strip_targets = [lowest_soul_sp]
                     stripped_any = False
                     for it in reversed(strip_targets):
+                        is_emblem_it = it.get("kind") == "emblem"
+                        is_emblem_room_it = (prismatic_emblem_room_slot is not None and sl == prismatic_emblem_room_slot)
+                        is_mismatch_it = (it in mismatched_atk_sp) or (it in mismatched_def_sp)
+                        if (
+                            not is_emblem_it
+                            and not is_emblem_room_it
+                            and not is_mismatch_it
+                            and needy_free_budget > 0
+                            and transfer_souls_stripped >= needy_free_budget
+                        ):
+                            continue
                         mx, my = it["minus_xy"]
                         self.device.tap(mx, my, after_s=0.28)
                         rgb_sp2 = self.device.screenshot()
                         _, sp_after = self.vision.read_specifics_souls(rgb_sp2)
                         if len(sp_after) < len(sp_items):
                             stripped_any = True
+                            if not is_emblem_it and not is_mismatch_it:
+                                transfer_souls_stripped += 1
                             sp_items = sp_after
                             self._log_event(
                                 game_id, "soul_stripped", round=brain.round_no, slot=sl,
@@ -2652,14 +2750,17 @@ class LiveChessRunner:
             # in pre_shop if bench is truly 8/8 full with ZERO sellable junk AND not critical-HP/big-bank fast-track!
             has_quick_sells = bool(pre_shop and brain.plan_bench_sells(hand_cards, urgent=True))
             shiki_cnt_s3 = sum(1 for c in hand_cards if c.kind == "shikigami")
+            has_unequipped_items_pre = any(c.kind in ("soul", "emblem") for c in hand_cards)
+            hyakki_bench_clog = bool(pre_shop and len(hand_cards) >= 8 and has_unequipped_items_pre)
             fast_track_shop = bool(
                 pre_shop
                 and not mid_shop_recovery
+                and not hyakki_bench_clog
                 and brain.round_no >= 12
                 and shiki_cnt_s3 < 8
                 and (brain.gold >= 30 or (brain.hp <= 20 and brain.gold >= 16))
             )
-            run_step3 = (not pre_shop) or (len(hand_cards) >= 8 and not has_quick_sells and not fast_track_shop)
+            run_step3 = (not pre_shop) or hyakki_bench_clog or (len(hand_cards) >= 8 and not has_quick_sells and not fast_track_shop)
             rgb_after = rgb
             if run_step3:
                 rgb_pre_eq = self.device.screenshot()
@@ -2671,7 +2772,7 @@ class LiveChessRunner:
                 if not is_boss_tilted:
                     self._sync_visual_full_equip_slots(brain, rgb_pre_eq, obs.board_stars)
 
-            max_eq_ops = 0 if not run_step3 else (1 if pre_shop else 16)
+            max_eq_ops = 0 if not run_step3 else ((3 if hyakki_bench_clog else 1) if pre_shop else 16)
             boss_bounces = 0
             total_step3_bounces = 0
             for eq_idx in range(max_eq_ops):
@@ -2689,7 +2790,7 @@ class LiveChessRunner:
                     # R18 Hyakki!), allow equipping down to rem=10 (max 3 items) so hand drops cleanly below 8
                     # WITHOUT triggering false Step-4 lineup sells!
                     hyakki_overflow_eq = len(hand_cards) >= 8 and any(c.kind in ("soul", "emblem") for c in hand_cards)
-                    eq_cutoff = 10 if (hyakki_overflow_eq and eq_idx < 3) else 14
+                    eq_cutoff = 6 if mid_shop_recovery else (10 if (hyakki_overflow_eq and eq_idx < 3) else 14)
                     if rem_eq is not None and rem_eq <= eq_cutoff:
                         break
                 merged_excl = {k: (v | self._round_full_equip_slots) for k, v in self._round_bounced_equips.items()}
@@ -2702,6 +2803,14 @@ class LiveChessRunner:
                 equips = brain.plan_soul_equips(
                     hand_cards, observed_stars=obs.board_stars, excluded_slots=merged_excl
                 )
+                if not equips and not pre_shop and self._round_stripped_donors:
+                    # v164c: If every higher-priority needy carry is now 2/2 full (or bounced once like 09dbd6 R25
+                    # slot 10 小鹿男!), let surplus stripped attack souls return to 3* 白狼 / 2* 山风 instead of
+                    # rotting unused in hand!
+                    fallback_excl = {k: (v | self._round_full_equip_slots) for k, v in self._round_bounced_equips.items()}
+                    equips = brain.plan_soul_equips(
+                        hand_cards, observed_stars=obs.board_stars, excluded_slots=fallback_excl
+                    )
                 if pre_shop:
                     equips = [(c, s) for c, s in equips if c.kind != "protect"]
                 if not equips:
@@ -2771,7 +2880,18 @@ class LiveChessRunner:
                                     brain.board[slot].souls = list(rem_ev_names)
                                 else:
                                     u_ev_d = UNIT_BY_ROMAJI.get(u_rom_ev)
-                                    allow_dup_ev = not (u_ev_d is not None and u_ev_d.cost >= 4 and brain.copies_owned(u_rom_ev) <= 3)
+                                    # v168b (fixes 3e5523 R26 double-破势 on 白藏主!): If another slot holding u_rom_ev
+                                    # is ALSO visibly present in obs.board_stars or already verified this round, it is a
+                                    # REAL duplicate on board — NEVER erase it back into an untracked phantom!
+                                    other_live_ev = any(
+                                        sl_o != slot
+                                        and bu_o.romaji == u_rom_ev
+                                        and (sl_o in obs.board_stars or sl_o in self._round_verified_slots)
+                                        for sl_o, bu_o in brain.board.items()
+                                    )
+                                    allow_dup_ev = other_live_ev or not (
+                                        u_ev_d is not None and u_ev_d.cost >= 4 and brain.copies_owned(u_rom_ev) <= 3
+                                    )
                                     brain.record_deploy(
                                         u_rom_ev,
                                         slot,
@@ -2786,6 +2906,9 @@ class LiveChessRunner:
                                         slot=slot, stale=prev_ev, actual=u_rom_ev, soul=card.name,
                                     )
                                     continue
+                    elif need_atk_verify and slot not in brain.board:
+                        self._round_bounced_equips.setdefault(card.name, set()).add(slot)
+                        continue
                 drop_xy = (tx, ty - 5 if slot % 2 == 1 else ty)
                 self.device.press_and_drag(card.xy, drop_xy, hold_s=0.22, drag_s=0.44, after_s=0.28)
                 rgb_after = self.device.screenshot()
@@ -2874,7 +2997,11 @@ class LiveChessRunner:
         failed_sells: Counter[str] = Counter()
         if pre_shop:
             shiki_cnt_pre = sum(1 for c in hand_cards if c.kind == "shikigami")
-            if brain.hp <= 15 and brain.gold >= 25:
+            if mid_shop_recovery:
+                # v166a: Shop explicitly paused at rem>=9s because bench hit 8/8 full (fixes c80d16 75g & 74c554 51g!):
+                # MUST actually sell 1-3 junk cards down to rem=5s until bench drops <=6 so rolling immediately resumes!
+                max_sell_ops = 3 if len(hand_cards) >= 7 else 0
+            elif brain.hp <= 15 and brain.gold >= 25:
                 # v138: Critical HP + bank (fixes 0a4165 R23 HP=4 G=49 burning 8s selling 2 cards in Step A!):
                 # skip pre-shop sells unless bench is truly 8/8+ full (max 1) so Step B gets full prep timer!
                 max_sell_ops = 1 if len(hand_cards) >= 8 else 0
@@ -2888,7 +3015,7 @@ class LiveChessRunner:
                 max_sell_ops = 0
         else:
             max_sell_ops = 10 if len(hand_cards) >= 10 else 6
-        pre_sell_rem_cutoff = 16 if (brain.hp <= 26 and brain.gold >= 30) else 15
+        pre_sell_rem_cutoff = 5 if mid_shop_recovery else (16 if (brain.hp <= 26 and brain.gold >= 30) else 15)
         for _ in range(max_sell_ops):
             if pre_shop and len(hand_cards) <= 6:
                 break
@@ -2939,7 +3066,7 @@ class LiveChessRunner:
         # 6. Post-sell equip catch: if selling a recalled unit returned an emblem/soul to bench during prep, equip it!
         if allow_deploy and not pre_shop and any(c.kind in ("soul", "emblem") for c in hand_cards):
             self._sync_visual_full_equip_slots(brain, self.device.screenshot(), obs.board_stars)
-            for _ in range(3):
+            for _ in range(5):
                 merged_excl = {k: (v | self._round_full_equip_slots) for k, v in self._round_bounced_equips.items()}
                 for hc in hand_cards:
                     if hc.kind in ("soul", "emblem", "protect"):
@@ -2954,6 +3081,68 @@ class LiveChessRunner:
                 ecard, eslot = equips_post[0]
                 if ecard.kind == "protect":
                     break
+                tx, ty = SET_POSITIONS[eslot]
+                # v168b (fixes ab4296 R19 post-sell dumping 阴摩罗+贝吹坊 onto untracked 一目连@12!):
+                # Enforce the EXACT same pre-equip identity verification in Step 6 as in Step 3!
+                sdef_pe = SOUL_BY_ROMAJI.get(ecard.name) if ecard.kind == "soul" else None
+                need_atk_pe = bool(
+                    sdef_pe is not None
+                    and sdef_pe.category == "attack"
+                    and (eslot in self._unverified_auto_slots or eslot not in brain.board)
+                )
+                need_def_pe = bool(
+                    sdef_pe is not None
+                    and sdef_pe.category != "attack"
+                    and (eslot % 2 == 0)
+                    and (eslot in self._unverified_auto_slots or eslot not in brain.board or brain.round_no >= 14)
+                )
+                if (need_atk_pe or need_def_pe) and not is_boss_tilted and eslot not in self._round_verified_slots:
+                    _, mode_pe, rem_pe = self.vision.read_round_mode_time(self.device.screenshot())
+                    if (mode_pe is None or mode_pe == "备") and (rem_pe is None or rem_pe >= 4):
+                        self._round_verified_slots.add(eslot)
+                        self._unverified_auto_slots.discard(eslot)
+                        self.device.tap(tx, max(120, ty - 15), after_s=0.26)
+                        rgb_pev = self.device.screenshot()
+                        if self.vision.is_specifics_open(rgb_pev):
+                            u_rom_pe, sp_items_pe = self.vision.read_specifics_souls(rgb_pev)
+                            self.device.tap(*CLOSE_SPECIFICS_XY, after_s=0.14)
+                            rem_pe_names = [it["name"] for it in sp_items_pe]
+                            brain.slot_souls[eslot] = rem_pe_names
+                            prev_pe = brain.board[eslot].romaji if eslot in brain.board else None
+                            if u_rom_pe:
+                                if eslot in brain.board:
+                                    brain.board[eslot].romaji = u_rom_pe
+                                    brain.board[eslot].is_worker = not brain.is_lineup_unit(u_rom_pe)
+                                    brain.board[eslot].souls = list(rem_pe_names)
+                                else:
+                                    u_pe_d = UNIT_BY_ROMAJI.get(u_rom_pe)
+                                    other_live_pe = any(
+                                        sl_o != eslot
+                                        and bu_o.romaji == u_rom_pe
+                                        and (sl_o in obs.board_stars or sl_o in self._round_verified_slots)
+                                        for sl_o, bu_o in brain.board.items()
+                                    )
+                                    allow_dup_pe = other_live_pe or not (
+                                        u_pe_d is not None and u_pe_d.cost >= 4 and brain.copies_owned(u_rom_pe) <= 3
+                                    )
+                                    brain.record_deploy(
+                                        u_rom_pe,
+                                        eslot,
+                                        is_worker=not brain.is_lineup_unit(u_rom_pe),
+                                        star=obs.board_stars.get(eslot, 1),
+                                        allow_duplicate=allow_dup_pe,
+                                    )
+                                    brain.board[eslot].souls = list(rem_pe_names)
+                                if u_rom_pe != prev_pe:
+                                    self._log_event(
+                                        game_id, "equip_target_reverified", round=brain.round_no,
+                                        slot=eslot, stale=prev_pe, actual=u_rom_pe, soul=ecard.name,
+                                    )
+                                    continue
+                    elif need_atk_pe and eslot not in brain.board:
+                        # Cannot safely verify untracked slot -> never blind-equip attack soul onto possible support!
+                        self._round_bounced_equips.setdefault(ecard.name, set()).add(eslot)
+                        continue
                 canon_k = (extract_bond_from_badge(ecard.name) or ecard.name) if ecard.kind == "emblem" else ecard.name
                 b_cnt = sum(
                     1
@@ -2961,7 +3150,6 @@ class LiveChessRunner:
                     if c.kind == ecard.kind
                     and (((extract_bond_from_badge(c.name) or c.name) if c.kind == "emblem" else c.name) == canon_k)
                 )
-                tx, ty = SET_POSITIONS[eslot]
                 self.device.press_and_drag(
                     ecard.xy, (tx, ty - 5 if eslot % 2 == 1 else ty), hold_s=0.22, drag_s=0.44, after_s=0.28
                 )
@@ -3554,9 +3742,11 @@ class LiveChessRunner:
                         n_pend = max(n_pend, 1)
                     if brain.round_no >= 12:
                         if brain.hp <= 15:
-                            # v148b/v153c: Keep rem=3 when 0 deploys/swaps wait (full board pure rolldown), and cap at 6s
-                            # when gold>=24 even with >=2 pending swaps (fixes 991416 R19 25g @ 2 HP & 01a6f0 55g @ 13 HP!).
-                            if brain.gold >= 24:
+                            # v148b/v153c/v159b: Keep rem=3 when 0 deploys/swaps wait, and roll down to rem=4/5 on >=40g
+                            # critical survival banks (fixes 52aa79 R20 58g@13HP & e5f9a5 R22 61g@13HP!).
+                            if brain.gold >= 52:
+                                stop_roll_rem = 3 if n_pend == 0 else (4 if n_pend == 1 else 5)
+                            elif brain.gold >= 24:
                                 stop_roll_rem = 3 if n_pend == 0 else (5 if n_pend == 1 else 6)
                             elif brain.gold >= 12:
                                 stop_roll_rem = 3 if n_pend == 0 else (6 if n_pend == 1 else 7)
@@ -3569,19 +3759,20 @@ class LiveChessRunner:
                             # v156d: At max level Lv9 with >=24g (fixes 2728fe R22 stopping at 42g after 4 rolls!),
                             # roll down to rem=4/6/8 so we actually 2* our 5-cost carries before lethal damage!
                             stop_roll_rem = 4 if n_pend == 0 else (6 if n_pend == 1 else 8)
-                        elif n_pend >= 3:
-                            stop_roll_rem = 9 if (brain.hp <= 26 and brain.gold >= 30) else 10
                         elif (
                             brain.playbook.key == "qijiaoshan"
                             and brain.level in (6, 7)
                             and (
                                 (n_pend == 0 and brain.gold >= (30 if brain.round_no in (15, 21, 27) else 52))
-                                or (n_pend == 1 and brain.gold >= 55)
+                                or brain.gold >= 56
+                                or (brain.hp <= 30 and brain.gold >= 36)
                             )
                         ):
-                            # v134/v148b: 七角山 at Lv6/Lv7 rolls excess gold for 3* merges (even with 1 pending swap
-                            # when gold >= 55g — fixes abc707 R20/R21 hoarding 61-73g and dying with 37g!).
-                            stop_roll_rem = 6 if n_pend == 1 else (5 if brain.round_no in (15, 21, 27) else 4)
+                            # v134/v148b/v159b: 七角山 at Lv6/Lv7 rolls excess >=56g (or bleeding <=30 HP >=36g) even with
+                            # 2+ bench units waiting (fixes c425d5 R14-17 66g->42g @ 29HP & 52aa79 R16-17 80g!).
+                            stop_roll_rem = 4 if n_pend == 0 else (6 if n_pend == 1 else 7)
+                        elif n_pend >= 3:
+                            stop_roll_rem = 9 if (brain.hp <= 26 and brain.gold >= 30) else 10
                         elif brain.gold >= 70:
                             # v138 Mega-bank (>=70g, e.g. b583c0 118g R16 / 99g R17): roll down aggressively
                             # to rem=4/6/7 instead of exiting at rem=8-9 holding 84g unspent!
@@ -3860,6 +4051,8 @@ class LiveChessRunner:
         rank_shot_path: Optional[str] = None
         last_shot_round = 0
         idle_unknowns = 0
+        hyakki_own_row: Optional[int] = None
+        hyakki_row_round: int = -1
 
         while time.monotonic() - t0 < max_duration_s:
             rgb = self.device.screenshot()
@@ -4024,6 +4217,8 @@ class LiveChessRunner:
                 continue
 
             # 4. Hyakki Draft ('鬼' — R6/R12/R18/R24/R30 bean-throwing)
+            # v162a: Calibrated right-to-left lead-aiming (226 px/s) + single-OCR fresh-frame capture!
+            # Fixes 16.2% hit rate caused by 2.2s stale observe()+3x OCR lag firing ~450px behind targets!
             if obs.screen == "hyakki":
                 missed_prep_battle_rounds.clear()
                 if obs.round_no:
@@ -4032,21 +4227,41 @@ class LiveChessRunner:
                 if self.debug_shots and not self._saved_hyakki_shot:
                     self._saved_hyakki_shot = True
                     self.device.save_screenshot(SHOTS_DIR / f"{game_id}_hyakki_r{brain.round_no}.png", rgb)
-                our_turn, loot = self.vision.scan_hyakki(rgb)
+                if hyakki_row_round != brain.round_no:
+                    hyakki_own_row = self.vision.detect_hyakki_own_row(rgb)
+                    hyakki_row_round = brain.round_no
+                if hyakki_own_row is not None:
+                    our_turn = not self.vision.is_hyakki_row_locked(rgb, hyakki_own_row)
+                else:
+                    our_turn, _ = self.vision.scan_hyakki(rgb)
                 if our_turn:
+                    # v167: Capture a fresh RAW frame (skips wanted-invite popup overhead during bean-throwing!)
+                    # and start dt_s RIGHT AFTER frame capture so lead-aiming never over-leads by capture latency!
+                    rgb_hk = self.device._raw_screenshot() if hasattr(self.device, "_raw_screenshot") else self.device.screenshot()
+                    t_cap = time.monotonic()
+                    loot = self.vision.scan_hyakki_loot_fast(rgb_hk)
                     if loot:
-                        best = brain.choose_hyakki_loot(loot)
+                        best = brain.choose_hyakki_loot(loot, remaining_s=obs.remaining_s)
                         if best:
-                            # Rapid 2-tap bean burst so moving targets get hit cleanly before walking off!
-                            bx, by = best["xy"]
-                            self.device.tap(bx, by, after_s=0.14)
-                            self.device.tap(bx, by, after_s=0.22)
-                            brain.stats["hyakki_picks"] += 1
-                            self._log_event(game_id, "hyakki_pick", round=brain.round_no, picked=best)
+                            dt_s = time.monotonic() - t_cap
+                            # v168c (fixes 3e5523 R24 dt_ms=3178ms firing 786px left at empty air!):
+                            # Skip CPU-stalled stale OCR frames so next 0.10s tick captures a clean fresh frame!
+                            if dt_s <= 0.90:
+                                bx_lead, by_lead = brain.predict_hyakki_lead_xy(best["xy"], dt_s)
+                                if bx_lead >= 75:
+                                    # Synchronized 3-tap moving lead burst tracking 226 px/s leftward walk!
+                                    self.device.tap(min(1080, bx_lead), by_lead, after_s=0.10)
+                                    self.device.tap(max(65, min(1080, bx_lead - 32)), by_lead, after_s=0.10)
+                                    self.device.tap(max(65, min(1080, bx_lead - 64)), by_lead, after_s=0.14)
+                                    brain.stats["hyakki_picks"] += 1
+                                    self._log_event(
+                                        game_id, "hyakki_pick", round=brain.round_no,
+                                        picked=best, lead_xy=[bx_lead, by_lead], dt_ms=int(dt_s * 1000),
+                                    )
                     elif obs.remaining_s is not None and obs.remaining_s <= 6:
                         # Emergency center grab if OCR missed loot text
-                        self.device.tap(540, 440, after_s=0.30)
-                time.sleep(0.15)
+                        self.device.tap(540, 440, after_s=0.25)
+                time.sleep(0.10)
                 continue
 
             # 5. Main In-Game Loop ('备' / '战' / '待')
