@@ -14185,8 +14185,8 @@ class HybridTeacherPolicy:
                     "version_activity_completed" if self._va_battles_settled > 0 else "version_activity_no_attempts"
                 )
 
-            # E) 逐页确定性闭环导航与开战
-            if va_page == "page_main":
+            # E) 逐页确定性闭环导航与开战（庭院与町中右侧均存在「活动」总览入口，0-LLM 直接点击）
+            if va_page in ("page_main", "page_town"):
                 for act_icon in ("I_VA_COURTYARD_ACTIVITY", "I_VA_COURTYARD_ACTIVITY_RECENT", "I_ACT_LIST_EXPAND"):
                     if self._rule_appears(act_icon):
                         self._va_courtyard_scan_tries = 0
@@ -14234,10 +14234,21 @@ class HybridTeacherPolicy:
                 for ov_btn in ("I_ACTIVITY_SIGNIN_CLOSE", "I_SKIP_BUTTON", "I_CONFIRM_SKIP"):
                     if self._rule_appears(ov_btn):
                         return _act(f"click:{ov_btn}")
+                def _va_shrink_hub_box(box: tuple[int, int, int, int]) -> tuple[int, int, int, int]:
+                    bx, by, bw, bh = (int(v) for v in box)
+                    # 竖排艺术字 OCR 框偏高（~190px），向中心偏上收紧热区避免点到外边缘空白处空点
+                    px = min(bw // 4, 16) if bw > 36 else 0
+                    py_top = min(bh // 6, 26) if bh > 80 else 0
+                    py_bot = min(bh // 3, 55) if bh > 80 else 0
+                    nw = max(16, bw - 2 * px)
+                    nh = max(24, bh - py_top - py_bot)
+                    return (bx + px, by + py_top, nw, nh)
                 if active_mode == "card_realm":
-                    hub_box = va_info.get("hub_card_realm_box") or (734, 185, 62, 120)
+                    raw_hub_box = va_info.get("hub_card_realm_box")
+                    hub_box = _va_shrink_hub_box(raw_hub_box) if raw_hub_box is not None else (744, 180, 44, 96)
                     return _va_click_box("C_VA_HUB_CARD_REALM", hub_box)
-                trial_box = va_info.get("hub_prison_trial_box") or (112, 295, 58, 120)
+                raw_trial_box = va_info.get("hub_prison_trial_box")
+                trial_box = _va_shrink_hub_box(raw_trial_box) if raw_trial_box is not None else (122, 290, 42, 92)
                 return _va_click_box("C_VA_HUB_PRISON_TRIAL", trial_box)
 
             if va_page == "page_version_activity_explore":

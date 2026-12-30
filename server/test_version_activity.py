@@ -532,7 +532,11 @@ class VersionActivityTests(unittest.TestCase):
             runner.device.image_frame_id += 1
             policy._va_frame_cache = None
 
-        # 1. 庭院 -> 点击右侧「活动」总览入口
+        # 1. 庭院/町中 -> 0-LLM 直接点击右侧「活动」总览入口
+        _set_screen("page_town", {"I_VA_COURTYARD_ACTIVITY"}, [])
+        lab, _, src_town = policy.predict_with_backoff(Pair("VersionActivity", "page_town", None, 0, None, "click", None, 0, 0))
+        self.assertEqual((lab, src_town), ("click:I_VA_COURTYARD_ACTIVITY", "oas_modal_action"))
+
         _set_screen("page_main", {"I_CHECK_MAIN", "I_VA_COURTYARD_ACTIVITY"}, [])
         lab, _, _ = policy.predict_with_backoff(Pair("VersionActivity", "page_main", None, 0, None, "click", None, 0, 0))
         self.assertEqual(lab, "click:I_VA_COURTYARD_ACTIVITY")
