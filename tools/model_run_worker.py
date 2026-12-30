@@ -766,11 +766,12 @@ def _resolve_version_activity_action_budget(inst, args, req_budget: int) -> int:
             if cfg_path.is_file():
                 raw_cfg = json.loads(cfg_path.read_text(encoding='utf-8-sig'))
                 vac = (raw_cfg.get('version_activity') or {}).get('version_activity_config') or {}
-                modes = vac.get('play_modes') or ['牌中幻境', '罪狱试炼']
+                modes = vac.get('play_modes') or ['绮想之夜', '安可合战']
+                mode_set = {str(m) for m in modes}
                 total = 0
-                if '牌中幻境' in modes:
+                if mode_set & {'绮想之夜', '綺想之夜', '探索', '牌中幻境', 'card_realm'}:
                     total += max(0, int(vac.get('card_realm_limit', 100) or 0))
-                if '罪狱试炼' in modes:
+                if mode_set & {'安可合战', '战斗', '罪狱试炼', 'prison_trial'}:
                     total += max(0, int(vac.get('prison_trial_limit', 50) or 0))
                 total_battles = total
         except Exception:

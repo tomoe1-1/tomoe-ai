@@ -1,5 +1,5 @@
 # This Python file uses the following encoding: utf-8
-"""版本活动（命局无归）视觉资产与安全点击区域定义（1280x720 基准坐标）。"""
+"""版本活动（倚梦飞行）视觉资产与安全点击区域定义（1280x720 基准坐标）。"""
 from __future__ import annotations
 
 from pathlib import Path
@@ -51,19 +51,36 @@ class VersionActivityAssets:
         name="VA_GOTO_ACTIVITY",
     )
 
-    # 命局无归活动主页入口（「牌中幻境」探索 / 「罪狱试炼」战斗）
-    C_VA_HUB_CARD_REALM = RuleClick(
-        roi_front=(252, 220, 65, 110),
-        roi_back=(240, 190, 95, 160),
-        name="VA_HUB_CARD_REALM",
+    # 倚梦飞行活动主页入口（「绮想之夜」探索 / 「安可合战」战斗）
+    C_VA_HUB_EXPLORE = RuleClick(
+        roi_front=(734, 185, 62, 120),
+        roi_back=(715, 145, 95, 195),
+        name="VA_HUB_EXPLORE",
     )
-    C_VA_HUB_PRISON_TRIAL = RuleClick(
-        roi_front=(205, 420, 68, 110),
-        roi_back=(195, 395, 95, 155),
-        name="VA_HUB_PRISON_TRIAL",
+    C_VA_HUB_BATTLE = RuleClick(
+        roi_front=(112, 295, 58, 120),
+        roi_back=(95, 260, 90, 195),
+        name="VA_HUB_BATTLE",
+    )
+    # 兼容旧符号别名
+    C_VA_HUB_CARD_REALM = C_VA_HUB_EXPLORE
+    C_VA_HUB_PRISON_TRIAL = C_VA_HUB_BATTLE
+
+    # 绮想之夜（探索）右下角「战斗」按钮
+    C_VA_EXPLORE_BATTLE = RuleClick(
+        roi_front=(1130, 608, 92, 62),
+        roi_back=(1110, 592, 132, 92),
+        name="VA_EXPLORE_BATTLE",
     )
 
-    # 牌中幻境地图（第一层等）左上角快捷跳转「>>」按钮
+    # 安可合战（战斗）右下角「挑战」按钮
+    C_VA_TRIAL_CHALLENGE = RuleClick(
+        roi_front=(1125, 595, 102, 56),
+        roi_back=(1105, 580, 140, 92),
+        name="VA_TRIAL_CHALLENGE",
+    )
+
+    # 旧版大地图/事件弹窗兼容区域（保留供历史页面兼容与安全退出）
     C_VA_MAP_CARD_REALM_GO = RuleClick(
         roi_front=(238, 118, 28, 28),
         roi_back=(230, 110, 44, 44),
@@ -74,8 +91,6 @@ class VersionActivityAssets:
         roi_back=(230, 194, 44, 44),
         name="VA_MAP_PRISON_TRIAL_GO",
     )
-
-    # 牌中幻境「战斗事件」弹窗：挑战按钮与右上角关闭「X」
     C_VA_EVENT_CHALLENGE = RuleClick(
         roi_front=(1112, 542, 102, 60),
         roi_back=(1095, 528, 136, 92),
@@ -85,11 +100,4 @@ class VersionActivityAssets:
         roi_front=(1208, 78, 32, 30),
         roi_back=(1196, 68, 56, 50),
         name="VA_EVENT_CLOSE",
-    )
-
-    # 罪狱试炼挑战按钮
-    C_VA_TRIAL_CHALLENGE = RuleClick(
-        roi_front=(1118, 595, 106, 56),
-        roi_back=(1100, 580, 142, 92),
-        name="VA_TRIAL_CHALLENGE",
     )

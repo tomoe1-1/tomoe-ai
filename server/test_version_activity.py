@@ -1,4 +1,4 @@
-"""单元测试：版本活动（命局无归：牌中幻境 / 罪狱试炼）限时活动接入、配置、OCR 页面解析与闭环执行。"""
+"""单元测试：版本活动（倚梦飞行：绮想之夜探索 / 安可合战战斗）限时活动接入、配置、OCR 页面解析与闭环执行。"""
 from __future__ import annotations
 
 import shutil
@@ -95,8 +95,11 @@ class VersionActivityTests(unittest.TestCase):
         for safe_act in (
             "click:I_VA_COURTYARD_ACTIVITY",
             "click:C_VA_GOTO_ACTIVITY",
+            "click:C_VA_HUB_EXPLORE",
+            "click:C_VA_HUB_BATTLE",
             "click:C_VA_HUB_CARD_REALM",
             "click:C_VA_HUB_PRISON_TRIAL",
+            "click:C_VA_EXPLORE_BATTLE",
             "click:C_VA_MAP_CARD_REALM_GO",
             "click:C_VA_MAP_PRISON_TRIAL_GO",
             "click:C_VA_EVENT_CHALLENGE",
@@ -121,12 +124,14 @@ class VersionActivityTests(unittest.TestCase):
             self.assertIn("switch_soul", gmap)
             self.assertIn("card_realm_battle_conf", gmap)
             self.assertIn("prison_trial_battle_conf", gmap)
-            self.assertEqual(gmap["version_activity_config"]["title"], "版本活动设置（命局无归）")
+            self.assertEqual(gmap["version_activity_config"]["title"], "版本活动设置（倚梦飞行）")
 
             va_args = {a["name"]: a for a in gmap["version_activity_config"]["args"]}
             self.assertEqual(va_args["play_modes"]["type"], "multi_enum")
             opt_vals = [o["value"] for o in va_args["play_modes"]["options"]]
-            self.assertEqual(opt_vals, ["牌中幻境", "罪狱试炼"])
+            opt_labels = [o["label"] for o in va_args["play_modes"]["options"]]
+            self.assertEqual(opt_vals, ["绮想之夜", "安可合战"])
+            self.assertEqual(opt_labels, ["绮想之夜（探索）", "安可合战（战斗）"])
 
             updated = oas_task_config.update_task_config(
                 "VersionActivity",
@@ -134,7 +139,7 @@ class VersionActivityTests(unittest.TestCase):
                 oas_repo=temp_oas,
                 groups={
                     "version_activity_config": {
-                        "play_modes": ["牌中幻境", "罪狱试炼"],
+                        "play_modes": ["绮想之夜", "安可合战"],
                         "card_realm_limit": 20,
                         "prison_trial_limit": 30,
                         "limit_time": "02:00:00",
@@ -146,7 +151,7 @@ class VersionActivityTests(unittest.TestCase):
                 },
             )
             ug = {g["key"]: {a["name"]: a["value"] for a in g["args"]} for g in updated["groups"]}
-            self.assertEqual(ug["version_activity_config"]["play_modes"], ["牌中幻境", "罪狱试炼"])
+            self.assertEqual(ug["version_activity_config"]["play_modes"], ["绮想之夜", "安可合战"])
             self.assertEqual(ug["version_activity_config"]["card_realm_limit"], 20)
             self.assertEqual(ug["version_activity_config"]["prison_trial_limit"], 30)
             self.assertEqual(ug["version_activity_config"]["limit_time"], "02:00:00")
@@ -157,7 +162,16 @@ class VersionActivityTests(unittest.TestCase):
             va_sum = summ["tasks"]["VersionActivity"]
             self.assertTrue(va_sum["switch_soul_enabled"])
             self.assertIn("3,1", va_sum["switch_soul_label"])
-            self.assertIn("牌中幻境/罪狱试炼", va_sum["mode_highlights"])
+            self.assertIn("绮想之夜（探索）/安可合战（战斗）", va_sum["mode_highlights"])
+
+            # 旧期配置值（牌中幻境 / 罪狱试炼 / 探索 / 战斗）自动平滑迁移不报错
+            from tasks.VersionActivity.config import VersionActivityConfig
+
+            migrated = VersionActivityConfig(play_modes=["牌中幻境", "罪狱试炼"])
+            self.assertEqual([m.value for m in migrated.play_modes], ["绮想之夜", "安可合战"])
+            self.assertEqual(migrated.ordered_modes, ["card_realm", "prison_trial"])
+            by_generic = VersionActivityConfig(play_modes=["探索", "战斗"])
+            self.assertEqual([m.value for m in by_generic.play_modes], ["绮想之夜", "安可合战"])
         finally:
             td.cleanup()
 
@@ -178,34 +192,88 @@ class VersionActivityTests(unittest.TestCase):
         self.assertFalse(ov_other["overview_has_version_banner"])
         self.assertIsNotNone(ov_other["overview_version_row_box"])
 
-        # 2. 活动总览（已选命局无归版本活动）
+        # 2. 活动总览（已选倚梦飞行版本活动，兼容「友」贴纸遮挡末字 -> OCR「版本活」）
         ov_ver = analyze_version_activity_frame(
             None,
             ocr_items=[
-                _ocr_box("活动总览", 151, 17, 127, 38),
-                _ocr_box("版本活动", 52, 145, 92, 26),
-                _ocr_box("命局无归", 1087, 52, 130, 569),
-                _ocr_box("大型版本活动限时开启", 1223, 197, 31, 275),
-                _ocr_box("前往活动", 1071, 633, 143, 44),
+                _ocr_box("活动总览", 151, 16, 127, 38),
+                _ocr_box("倚梦飞行", 5, 87, 105, 32),
+                _ocr_box("版本活", 54, 144, 57, 27),
+                _ocr_box("倚梦飞行", 1087, 76, 118, 497),
+                _ocr_box("联动版本活动限时开启", 1209, 218, 31, 216),
+                _ocr_box("前往活动", 1071, 633, 145, 44),
             ],
         )
         self.assertEqual(ov_ver["page"], "page_act_list")
         self.assertTrue(ov_ver["overview_has_version_banner"])
-        self.assertEqual(ov_ver["overview_goto_box"], (1071, 633, 143, 44))
+        self.assertEqual(ov_ver["overview_version_row_box"], (54, 144, 57, 27))
+        self.assertEqual(ov_ver["overview_goto_box"], (1071, 633, 145, 44))
 
-        # 3. 命局无归主页
+        # 3. 倚梦飞行主页（含竖排繁字「綺想之夜」+「探索」与「安可合战」+「战斗」）
         hub = analyze_version_activity_frame(
             None,
             ocr_items=[
-                _ocr_box("牌中幻境", 252, 197, 45, 144),
-                _ocr_box("罪狱试炼", 203, 395, 44, 145),
-                _ocr_box("飨筵商店", 1150, 652, 90, 32),
-                _ocr_box("归席补给", 37, 673, 92, 26),
+                _ocr_box("綺想之夜", 729, 146, 72, 191),
+                _ocr_box("探索", 717, 268, 27, 50),
+                _ocr_box("安可合战", 107, 262, 68, 187),
+                _ocr_box("战斗", 96, 386, 26, 48),
+                _ocr_box("风物商铺", 1110, 341, 93, 26),
+                _ocr_box("牌中事象", 493, 420, 68, 182),
+                _ocr_box("每日签到", 734, 646, 96, 31),
             ],
         )
         self.assertEqual(hub["page"], "page_version_activity_hub")
-        self.assertIsNotNone(hub["hub_card_realm_box"])
-        self.assertIsNotNone(hub["hub_prison_trial_box"])
+        self.assertEqual(hub["hub_card_realm_box"], (729, 146, 72, 191))
+        self.assertEqual(hub["hub_prison_trial_box"], (107, 262, 68, 187))
+
+        # 3b. 绮想之夜（探索模式直战页：右上 50 票，右下「战斗」按钮）
+        explore = analyze_version_activity_frame(
+            None,
+            ocr_items=[
+                _ocr_box("绮想之夜", 148, 12, 134, 45),
+                _ocr_box("1/10级", 466, 12, 108, 37),
+                _ocr_box("50", 1179, 17, 33, 23),
+                _ocr_box("茨木童子", 901, 308, 26, 100),
+                _ocr_box("御魂自选补给", 73, 479, 137, 26),
+                _ocr_box("奖励预览", 16, 587, 102, 31),
+                _ocr_box("牌札加成协战队伍预设式神录", 741, 609, 339, 30),
+                _ocr_box("战斗", 1135, 612, 81, 55),
+            ],
+        )
+        self.assertEqual(explore["page"], "page_version_activity_explore")
+        self.assertEqual(explore["card_remaining"], 50)
+        self.assertEqual(explore["challenge_box"], (1135, 612, 81, 55))
+
+        # 3c. 安可合战（战斗模式挑战页：顶栏五倍为0不误判，普通门票300 + 左下剩余300次 + 顶部抽卡跑马灯不干扰）
+        anke = analyze_version_activity_frame(
+            None,
+            ocr_items=[
+                _ocr_box("安可合战", 151, 16, 131, 38),
+                _ocr_box("0", 790, 24, 24, 26),
+                _ocr_box("300", 958, 24, 49, 28),
+                _ocr_box("5.9万", 1148, 24, 64, 28),
+                _ocr_box("居士郎画出一个神秘符咒，召唤出了稀有SSR式神帝释", 482, 73, 567, 24),
+                _ocr_box("剩余300次，第0/4次必定双倍掉落", 49, 592, 339, 24),
+                _ocr_box("挑战", 1136, 597, 85, 47),
+            ],
+        )
+        self.assertEqual(anke["page"], "page_version_activity_trial")
+        self.assertEqual(anke["trial_remaining"], 300)
+        self.assertEqual(anke["challenge_box"], (1136, 597, 85, 47))
+        self.assertFalse(anke["purchase_or_insufficient"])
+
+        # 安可合战：即便左下文案未识出，顶栏兜底只读普通门票(958,24)->300，绝不把五倍道具 0(790,24) 误判为剩余0次！
+        anke_top_fallback = analyze_version_activity_frame(
+            None,
+            ocr_items=[
+                _ocr_box("安可合战", 151, 16, 131, 38),
+                _ocr_box("0", 790, 24, 24, 26),
+                _ocr_box("300", 958, 24, 49, 28),
+                _ocr_box("挑战", 1136, 597, 85, 47),
+            ],
+        )
+        self.assertEqual(anke_top_fallback["page"], "page_version_activity_trial")
+        self.assertEqual(anke_top_fallback["trial_remaining"], 300)
 
         # 4. 牌中幻境探索地图（第一层/第三层通用）
         mp = analyze_version_activity_frame(
@@ -330,15 +398,29 @@ class VersionActivityTests(unittest.TestCase):
         from tasks.VersionActivity.recognizer import analyze_version_activity_frame
 
         base = Path(
-            r"C:/Users/12296/.gemini/antigravity/brain/5a4a71e2-6fb3-4d8a-aa3b-260874e5b6b8/.user_uploaded"
+            r"C:/Users/12296/.gemini/antigravity/brain/b2b2bce9-af70-43b7-8bd0-a94a0568b97c/.user_uploaded"
         )
         samples = [
-            ("media_1796834691610_7266a2c5.jpg", None, {}),
-            ("media_1796834705760_10240ff0.jpg", "page_act_list", {"overview_has_version_banner": True}),
-            ("media_1796834736302_a931df83.jpg", "page_version_activity_hub", {}),
-            ("media_1796834771242_105cac1d.jpg", "page_version_activity_map", {"card_remaining": 100, "trial_remaining": 600}),
-            ("media_1796834783427_a26770cd.jpg", "page_version_activity_event", {"card_remaining": 100}),
-            ("media_1796834861119_618018a2.jpg", "page_version_activity_trial", {"trial_remaining": 600}),
+            (
+                "media_1798592895996_f2263fb4.jpg",
+                "page_act_list",
+                {"overview_has_version_banner": True},
+            ),
+            (
+                "media_1798592911494_50299917.jpg",
+                "page_version_activity_hub",
+                {},
+            ),
+            (
+                "media_1798592946046_6aa9b65e.jpg",
+                "page_version_activity_explore",
+                {"card_remaining": 50},
+            ),
+            (
+                "media_1798592960021_05ff35b8.jpg",
+                "page_version_activity_trial",
+                {"trial_remaining": 300},
+            ),
         ]
         if not all((base / fn).is_file() for fn, _, _ in samples):
             self.skipTest("Uploaded screenshot fixtures not present in this environment")
@@ -349,6 +431,12 @@ class VersionActivityTests(unittest.TestCase):
             self.assertEqual(res["page"], exp_page, fn)
             for k, v in exp_fields.items():
                 self.assertEqual(res.get(k), v, f"{fn}:{k}")
+            if exp_page == "page_version_activity_hub":
+                self.assertIsNotNone(res.get("hub_card_realm_box"), fn)
+                self.assertIsNotNone(res.get("hub_prison_trial_box"), fn)
+            if exp_page in ("page_version_activity_explore", "page_version_activity_trial"):
+                self.assertIsNotNone(res.get("challenge_box"), fn)
+                self.assertFalse(res.get("purchase_or_insufficient"), fn)
 
     def _make_policy_and_runner(self, play_modes, card_limit=1, trial_limit=1):
         fake_base = types.SimpleNamespace(
@@ -386,8 +474,12 @@ class VersionActivityTests(unittest.TestCase):
             prison_trial_limit=trial_limit,
             limit_time_seconds=5400.0,
             ordered_modes=[
-                m for lbl, m, lim in (("牌中幻境", "card_realm", card_limit), ("罪狱试炼", "prison_trial", trial_limit))
-                if lbl in play_modes and lim > 0
+                m
+                for aliases, m, lim in (
+                    (("绮想之夜", "探索", "牌中幻境"), "card_realm", card_limit),
+                    (("安可合战", "战斗", "罪狱试炼"), "prison_trial", trial_limit),
+                )
+                if any(lbl in play_modes for lbl in aliases) and lim > 0
             ],
         )
 
@@ -429,7 +521,7 @@ class VersionActivityTests(unittest.TestCase):
 
     def test_full_dual_mode_closed_loop_and_completion_verification(self):
         policy, live, runner, vis, cur_page, _ = self._make_policy_and_runner(
-            ["牌中幻境", "罪狱试炼"], card_limit=1, trial_limit=1
+            ["绮想之夜", "安可合战"], card_limit=1, trial_limit=1
         )
 
         def _set_screen(pg, visible_rules, ocr_items):
@@ -445,93 +537,91 @@ class VersionActivityTests(unittest.TestCase):
         lab, _, _ = policy.predict_with_backoff(Pair("VersionActivity", "page_main", None, 0, None, "click", None, 0, 0))
         self.assertEqual(lab, "click:I_VA_COURTYARD_ACTIVITY")
 
-        # 2. 活动总览（先未选中命局无归横幅） -> 点击左侧「版本活动」
+        # 2. 活动总览（先未选中倚梦飞行横幅，且左侧仅见「版本活」） -> 点击左侧「版本活动」
         _set_screen("page_act_list", {"I_UI_BACK_YELLOW"}, [
-            _ocr_box("活动总览", 151, 17, 127, 38),
-            _ocr_box("版本活动", 52, 145, 92, 26),
-            _ocr_box("前往活动", 1071, 633, 143, 44),
+            _ocr_box("活动总览", 151, 16, 127, 38),
+            _ocr_box("版本活", 54, 144, 57, 27),
+            _ocr_box("前往活动", 1071, 633, 145, 44),
         ])
         lab, _, _ = policy.predict_with_backoff(Pair("VersionActivity", "page_act_list", "I_VA_COURTYARD_ACTIVITY", 0, True, "click", None, 0, 0))
         self.assertEqual(lab, "click:C_VA_OVERVIEW_ROW")
 
-        # 3. 活动总览（已选中命局无归） -> 点击右下「前往活动」
+        # 3. 活动总览（已选中倚梦飞行） -> 点击右下「前往活动」
         _set_screen("page_act_list", {"I_UI_BACK_YELLOW"}, [
-            _ocr_box("活动总览", 151, 17, 127, 38),
-            _ocr_box("版本活动", 52, 145, 92, 26),
-            _ocr_box("命局无归", 1087, 52, 130, 569),
-            _ocr_box("前往活动", 1071, 633, 143, 44),
+            _ocr_box("活动总览", 151, 16, 127, 38),
+            _ocr_box("版本活", 54, 144, 57, 27),
+            _ocr_box("倚梦飞行", 1087, 76, 118, 497),
+            _ocr_box("前往活动", 1071, 633, 145, 44),
         ])
         lab, _, _ = policy.predict_with_backoff(Pair("VersionActivity", "page_act_list", "C_VA_OVERVIEW_ROW", 0, True, "click", None, 0, 0))
         self.assertEqual(lab, "click:C_VA_GOTO_ACTIVITY")
 
-        # 4. 命局无归活动主页 -> 进入「牌中幻境」
+        # 4. 倚梦飞行活动主页 -> 进入「绮想之夜」（探索）
         _set_screen("page_version_activity_hub", {"I_UI_BACK_YELLOW"}, [
-            _ocr_box("牌中幻境", 252, 197, 45, 144),
-            _ocr_box("罪狱试炼", 203, 395, 44, 145),
-            _ocr_box("飨筵商店", 1150, 652, 90, 32),
+            _ocr_box("綺想之夜", 729, 146, 72, 191),
+            _ocr_box("探索", 717, 268, 27, 50),
+            _ocr_box("安可合战", 107, 262, 68, 187),
+            _ocr_box("战斗", 96, 386, 26, 48),
+            _ocr_box("风物商铺", 1110, 341, 93, 26),
         ])
         lab, _, _ = policy.predict_with_backoff(Pair("VersionActivity", "page_version_activity_hub", "C_VA_GOTO_ACTIVITY", 0, True, "click", None, 0, 0))
         self.assertEqual(lab, "click:C_VA_HUB_CARD_REALM")
 
-        # 5. 牌中幻境地图（第一层） -> 点击左上角「探索 牌中幻境 >>」
-        _set_screen("page_version_activity_map", {"I_UI_BACK_YELLOW"}, [
-            _ocr_box("第一层", 150, 12, 102, 45),
-            _ocr_box("探索牌中幻境", 35, 116, 142, 26),
-            _ocr_box("剩余挑战次数：100次", 31, 145, 181, 25),
-            _ocr_box("罪狱试炼", 87, 201, 90, 26),
-            _ocr_box("剩余挑战次数：600次", 31, 232, 185, 24),
+        # 5. 绮想之夜（探索） -> 直接点击右下角「战斗」
+        _set_screen("page_version_activity_explore", {"I_UI_BACK_YELLOW"}, [
+            _ocr_box("绮想之夜", 148, 12, 134, 45),
+            _ocr_box("50", 1179, 17, 33, 23),
+            _ocr_box("战斗", 1135, 612, 81, 55),
         ])
-        lab, _, _ = policy.predict_with_backoff(Pair("VersionActivity", "page_version_activity_map", "C_VA_HUB_CARD_REALM", 0, True, "click", None, 0, 0))
-        self.assertEqual(lab, "click:C_VA_MAP_CARD_REALM_GO")
+        lab, _, _ = policy.predict_with_backoff(Pair("VersionActivity", "page_version_activity_explore", "C_VA_HUB_CARD_REALM", 0, True, "click", None, 0, 0))
+        self.assertEqual(lab, "click:C_VA_EXPLORE_BATTLE")
 
-        # 6. 战斗事件弹窗 -> 点击「挑战」
-        _set_screen("page_version_activity_event", set(), [
-            _ocr_box("战斗事件", 68, 45, 247, 71),
-            _ocr_box("100", 1165, 16, 47, 27),
-            _ocr_box("挑战", 1110, 542, 106, 60),
-        ])
-        lab, _, _ = policy.predict_with_backoff(Pair("VersionActivity", "page_version_activity_event", "C_VA_MAP_CARD_REALM_GO", 0, True, "click", None, 0, 0))
-        self.assertEqual(lab, "click:C_VA_EVENT_CHALLENGE")
-
-        # 7. 准备 -> 胜利结算
+        # 6. 准备 -> 胜利结算
         _set_screen("page_battle_prepare", {"I_PREPARE_HIGHLIGHT"}, [])
-        lab, _, src = policy.predict_with_backoff(Pair("VersionActivity", "page_battle_prepare", "C_VA_EVENT_CHALLENGE", 0, True, "click", None, 0, 0))
+        lab, _, src = policy.predict_with_backoff(Pair("VersionActivity", "page_battle_prepare", "C_VA_EXPLORE_BATTLE", 0, True, "click", None, 0, 0))
         self.assertEqual((lab, src), ("click:I_PREPARE_HIGHLIGHT", "battle_prepare_click"))
 
         _set_screen("page_battle_result", {"I_WIN"}, [])
         lab, _, src = policy.predict_with_backoff(Pair("VersionActivity", "page_battle_result", "I_PREPARE_HIGHLIGHT", 0, True, "click", None, 0, 0))
         self.assertEqual(src, "battle_settlement_click")
 
-        # 8. 牌中幻境结算落回地图 -> 计入 1/1 次完成，直接点击左上第二行「战斗 罪狱试炼 >>」跳转！
-        _set_screen("page_version_activity_map", {"I_UI_BACK_YELLOW"}, [
-            _ocr_box("第一层", 150, 12, 102, 45),
-            _ocr_box("探索牌中幻境", 35, 116, 142, 26),
-            _ocr_box("剩余挑战次数：99次", 31, 145, 181, 25),
-            _ocr_box("罪狱试炼", 87, 201, 90, 26),
-            _ocr_box("剩余挑战次数：600次", 31, 232, 185, 24),
+        # 7. 绮想之夜结算落回探索页 -> 计入 1/1 次完成 -> 点击左上角返回退回活动主页切换「安可合战」！
+        _set_screen("page_version_activity_explore", {"I_UI_BACK_YELLOW"}, [
+            _ocr_box("绮想之夜", 148, 12, 134, 45),
+            _ocr_box("49", 1179, 17, 33, 23),
+            _ocr_box("战斗", 1135, 612, 81, 55),
         ])
-        lab, _, _ = policy.predict_with_backoff(Pair("VersionActivity", "page_version_activity_map", "SETTLEMENT_RESULT_CONTINUE", 0, True, "click", None, 0, 0))
+        lab, _, _ = policy.predict_with_backoff(Pair("VersionActivity", "page_version_activity_explore", "SETTLEMENT_RESULT_CONTINUE", 0, True, "click", None, 0, 0))
         self.assertEqual(policy._va_card_battles_settled, 1)
-        self.assertEqual(lab, "click:C_VA_MAP_PRISON_TRIAL_GO")
+        self.assertEqual(lab, "click:I_UI_BACK_YELLOW")
 
-        # 9. 进入罪狱试炼 -> 点击「挑战」
-        _set_screen("page_version_activity_trial", {"I_UI_BACK_YELLOW"}, [
-            _ocr_box("罪狱试炼", 151, 12, 131, 44),
-            _ocr_box("第0/4次必定双倍掉落，剩余600次", 63, 588, 306, 25),
-            _ocr_box("挑战", 1118, 595, 106, 56),
+        # 8. 回到倚梦飞行主页 -> 点击进入「安可合战」（战斗）
+        _set_screen("page_version_activity_hub", {"I_UI_BACK_YELLOW"}, [
+            _ocr_box("綺想之夜", 729, 146, 72, 191),
+            _ocr_box("安可合战", 107, 262, 68, 187),
+            _ocr_box("风物商铺", 1110, 341, 93, 26),
         ])
-        lab, _, _ = policy.predict_with_backoff(Pair("VersionActivity", "page_version_activity_trial", "C_VA_MAP_PRISON_TRIAL_GO", 0, True, "click", None, 0, 0))
+        lab, _, _ = policy.predict_with_backoff(Pair("VersionActivity", "page_version_activity_hub", "I_UI_BACK_YELLOW", 0, True, "click", None, 0, 0))
+        self.assertEqual(lab, "click:C_VA_HUB_PRISON_TRIAL")
+
+        # 9. 进入安可合战 -> 点击「挑战」
+        _set_screen("page_version_activity_trial", {"I_UI_BACK_YELLOW"}, [
+            _ocr_box("安可合战", 151, 16, 131, 38),
+            _ocr_box("剩余300次，第0/4次必定双倍掉落", 49, 592, 339, 24),
+            _ocr_box("挑战", 1136, 597, 85, 47),
+        ])
+        lab, _, _ = policy.predict_with_backoff(Pair("VersionActivity", "page_version_activity_trial", "C_VA_HUB_PRISON_TRIAL", 0, True, "click", None, 0, 0))
         self.assertEqual(lab, "click:C_VA_TRIAL_CHALLENGE")
 
-        # 10. 罪狱试炼结算
+        # 10. 安可合战结算
         _set_screen("page_battle_result", {"I_WIN"}, [])
         policy.predict_with_backoff(Pair("VersionActivity", "page_battle_result", "C_VA_TRIAL_CHALLENGE", 0, True, "click", None, 0, 0))
 
-        # 11. 落回罪狱试炼 -> 计入 1/1，两项玩法均达标 -> 触发返庭院点击返回
+        # 11. 落回安可合战 -> 计入 1/1，两项玩法均达标 -> 触发返庭院点击返回
         _set_screen("page_version_activity_trial", {"I_UI_BACK_YELLOW"}, [
-            _ocr_box("罪狱试炼", 151, 12, 131, 44),
-            _ocr_box("第1/4次必定双倍掉落，剩余599次", 63, 588, 306, 25),
-            _ocr_box("挑战", 1118, 595, 106, 56),
+            _ocr_box("安可合战", 151, 16, 131, 38),
+            _ocr_box("剩余299次，第1/4次必定双倍掉落", 49, 592, 339, 24),
+            _ocr_box("挑战", 1136, 597, 85, 47),
         ])
         lab, _, src = policy.predict_with_backoff(Pair("VersionActivity", "page_version_activity_trial", "SETTLEMENT_RESULT_CONTINUE", 0, True, "click", None, 0, 0))
         self.assertEqual(policy._va_trial_battles_settled, 1)
@@ -539,16 +629,16 @@ class VersionActivityTests(unittest.TestCase):
         self.assertEqual(src, "return_to_courtyard")
         self.assertEqual(lab, "click:I_UI_BACK_YELLOW")
 
-        # 12. 逐级退回：地图/主页 -> 活动总览 -> 庭院
+        # 12. 逐级退回：主页 -> 活动总览 -> 庭院
         _set_screen("page_version_activity_hub", {"I_UI_BACK_YELLOW"}, [
-            _ocr_box("牌中幻境", 252, 197, 45, 144),
-            _ocr_box("罪狱试炼", 203, 395, 44, 145),
+            _ocr_box("綺想之夜", 729, 146, 72, 191),
+            _ocr_box("安可合战", 107, 262, 68, 187),
         ])
         lab, _, src = policy.predict_with_backoff(Pair("VersionActivity", "page_version_activity_hub", "I_UI_BACK_YELLOW", 0, True, "click", None, 0, 0))
         self.assertEqual((lab, src), ("click:I_UI_BACK_YELLOW", "return_to_courtyard"))
 
         _set_screen("page_act_list", {"I_UI_BACK_YELLOW"}, [
-            _ocr_box("活动总览", 151, 17, 127, 38),
+            _ocr_box("活动总览", 151, 16, 127, 38),
         ])
         lab, _, src = policy.predict_with_backoff(Pair("VersionActivity", "page_act_list", "I_UI_BACK_YELLOW", 0, True, "click", None, 0, 0))
         self.assertEqual((lab, src), ("click:I_UI_BACK_YELLOW", "return_to_courtyard"))
@@ -586,17 +676,34 @@ class VersionActivityTests(unittest.TestCase):
         self.assertEqual(v["state"], "completed")
         self.assertTrue(v["can_advance"])
 
+    def test_explore_only_zero_tickets_returns_to_courtyard_cleanly(self):
+        policy, live, runner, vis, cur_page, _ = self._make_policy_and_runner(
+            ["绮想之夜"], card_limit=5, trial_limit=0
+        )
+        vis.update({"I_UI_BACK_YELLOW"})
+        cur_page["page"] = "page_version_activity_explore"
+        runner._va_ocr_items = [
+            _ocr_box("绮想之夜", 148, 12, 134, 45),
+            _ocr_box("0", 1179, 17, 33, 23),
+            _ocr_box("战斗", 1135, 612, 81, 55),
+        ]
+        lab, _, src = policy.predict_with_backoff(
+            Pair("VersionActivity", "page_version_activity_explore", "C_VA_HUB_CARD_REALM", 0, True, "click", None, 0, 0)
+        )
+        self.assertEqual((lab, src), ("click:I_UI_BACK_YELLOW", "return_to_courtyard"))
+        self.assertIn("card_realm", policy._va_done_modes)
+
     def test_prison_trial_only_enters_directly_from_hub_and_purchase_modal_cancels_safely(self):
         policy, live, runner, vis, cur_page, _ = self._make_policy_and_runner(
-            ["罪狱试炼"], card_limit=0, trial_limit=5
+            ["安可合战"], card_limit=0, trial_limit=5
         )
-        # 在命局无归主页直接进「罪狱试炼」
+        # 在倚梦飞行主页直接进「安可合战」
         vis.update({"I_UI_BACK_YELLOW"})
         cur_page["page"] = "page_version_activity_hub"
         runner._va_ocr_items = [
-            _ocr_box("牌中幻境", 252, 197, 45, 144),
-            _ocr_box("罪狱试炼", 203, 395, 44, 145),
-            _ocr_box("飨筵商店", 1150, 652, 90, 32),
+            _ocr_box("綺想之夜", 729, 146, 72, 191),
+            _ocr_box("安可合战", 107, 262, 68, 187),
+            _ocr_box("风物商铺", 1110, 341, 93, 26),
         ]
         lab, _, _ = policy.predict_with_backoff(Pair("VersionActivity", "page_version_activity_hub", None, 0, True, "click", None, 0, 0))
         self.assertEqual(lab, "click:C_VA_HUB_PRISON_TRIAL")
@@ -630,7 +737,7 @@ class VersionActivityTests(unittest.TestCase):
             def start(self, *a, **kw): raise AssertionError("Chat must never start execution")
             def stop(self, *a, **kw): return False
 
-        for phrase in ("开始版本活动", "打命局无归", "去刷牌中幻境", "运行罪狱试炼"):
+        for phrase in ("开始版本活动", "打倚梦飞行", "去刷绮想之夜", "运行安可合战"):
             with tempfile.TemporaryDirectory() as td:
                 s = chat_mod.GroundedChat(DummyMgr(), rows, OAS_EMBEDDED, Path(td) / "chat.json", relay=lambda p: {"reply": "ok"})
                 s.mission = mission_mod.Missions(DummyMgr(), rows, OAS_EMBEDDED, Path(td) / "goal.json")

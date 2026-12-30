@@ -37,7 +37,7 @@ SYSTEM_NON_TASKS = frozenset({
 
 # 用户明确启用并接入实机执行的当期限时活动白名单
 ALLOWED_ACTIVITY_TASKS = frozenset({
-    "VersionActivity",       # 版本活动（命局无归：牌中幻境 / 罪狱试炼）
+    "VersionActivity",       # 版本活动（倚梦飞行：绮想之夜探索 / 安可合战战斗）
 })
 
 # 静态兜底的限时活动任务集合（同时会动态合并 OAS config_menu 中的 Activity Task 组）

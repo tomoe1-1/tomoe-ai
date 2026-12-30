@@ -30,9 +30,9 @@ _GROUP_TITLE_FALLBACK: dict[str, str] = {
     "scheduler": "调度器",
     "restart_config": "重启设置",
     "racing_battle_conf": "竞速战斗设置",
-    "version_activity_config": "版本活动设置（命局无归）",
-    "card_realm_battle_conf": "牌中幻境战斗设置",
-    "prison_trial_battle_conf": "罪狱试炼战斗设置",
+    "version_activity_config": "版本活动设置（倚梦飞行）",
+    "card_realm_battle_conf": "绮想之夜（探索）战斗设置",
+    "prison_trial_battle_conf": "安可合战（战斗）战斗设置",
     "switch_soul": "执行任务前切换御魂",
     "switch_soul_config": "执行任务前切换御魂",
     "switch_soul_config_1": "换御魂（阵容一）",
@@ -108,8 +108,8 @@ _ARG_LABEL_FALLBACK: dict[str, str] = {
     "run_days": "运行星期",
     "use_ocr": "启用 OCR 识别",
     "play_modes": "玩法选择",
-    "card_realm_limit": "牌中幻境挑战次数",
-    "prison_trial_limit": "罪狱试炼挑战次数",
+    "card_realm_limit": "绮想之夜（探索）挑战次数",
+    "prison_trial_limit": "安可合战（战斗）挑战次数",
 }
 
 # Friendly Chinese labels for common English enum values in OAS
@@ -166,6 +166,10 @@ _ENUM_LABEL_FALLBACK: dict[str, str] = {
 
 # Field-scoped enum labels so shared keys like "auto" / "none" stay distinct and unambiguous
 _ARG_ENUM_LABELS: dict[str, dict[str, str]] = {
+    "play_modes": {
+        "绮想之夜": "绮想之夜（探索）",
+        "安可合战": "安可合战（战斗）",
+    },
     "policy_mode": {
         "hybrid": "混合小模型（推荐）",
         "neural": "纯小模型决策",

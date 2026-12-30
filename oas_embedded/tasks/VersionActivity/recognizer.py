@@ -1,5 +1,5 @@
 # This Python file uses the following encoding: utf-8
-"""版本活动（命局无归：牌中幻境 / 罪狱试炼）纯视觉/OCR 页面解析器（无 OAS 运行时副作用）。
+"""版本活动（倚梦飞行：绮想之夜探索 / 安可合战战斗）纯视觉/OCR 页面解析器（无 OAS 运行时副作用）。
 
 独立于 GameUi/assets，可在任意工作目录和单元测试中安全导入；
 同时供 `tasks/VersionActivity/page.py` 与 `server/teacher_student.py` 复用。
@@ -12,24 +12,23 @@ from typing import Any, Optional
 import cv2
 import numpy as np
 
-# 命局无归活动主页特征关键词（至少命中 2 项才判定为主页，避免误判普通页面）
-_HUB_MARKER_KEYWORDS: tuple[str, ...] = (
-    "牌中幻境",
-    "罪狱试炼",
-    "飨筵商店",
-    "缣箧商店",
-    "刻世礼帖",
-    "归席补给",
-    "血宴再临",
-    "风物志",
-    "万华集",
-    "偿还之夜",
-    "困兽弈局",
+# 活动主页特征关键词分组（至少命中 2 个不同功能模块才判定为主页，避免误判普通页面）
+_HUB_MARKER_GROUPS: tuple[tuple[str, tuple[str, ...]], ...] = (
+    ("explore_entry", ("绮想之夜", "牌中幻境")),
+    ("battle_entry", ("安可合战", "罪狱试炼")),
+    ("card_story", ("牌中事象",)),
+    ("event_shop", ("风物商铺", "飨筵商店", "缣箧商店")),
+    ("freeze_frame", ("绮想定格",)),
+    ("curtain_card", ("启幕名柬", "启幕名束")),
+    ("chronicle", ("风物志", "万华集")),
+    ("daily_signin", ("每日签到",)),
+    ("legacy_hub", ("刻世礼帖", "归席补给", "血宴再临", "偿还之夜", "困兽弈局")),
 )
 
 # 活动总览右侧版本活动横幅特征词（确认已选中「版本活动」页签再点「前往活动」）
 _VERSION_BANNER_KEYWORDS: tuple[str, ...] = (
-    "命局无归",
+    "倚梦飞行",
+    "联动版本活动",
     "大型版本活动",
     "版本活动限时开启",
 )
@@ -84,6 +83,12 @@ _FLOOR_TITLE_RE = re.compile(r"第[一二三四五六七八九十百零\d]+层")
 _UNLOADED_FLOOR_TITLE_RE = re.compile(r"第[^\n]*[-－—_]+[^\n]*层")
 _REMAINING_RE = re.compile(r"剩余(?:挑战次数)?[:：]?\s*(\d+)\s*次?")
 _INT_ONLY_RE = re.compile(r"^\d{1,5}$")
+_TICKET_INT_RE = re.compile(r"^(\d{1,5})\s*\+?$")
+
+
+def _norm_va_text(text: str) -> str:
+    """统一简繁体/常见形近字（例如主页竖排艺术字 OCR 常将「绮想之夜」识为「綺想之夜」）。"""
+    return str(text or "").replace("綺", "绮").replace("戰", "战")
 
 
 def _is_short_button_label(text: str, *, max_len: int = 8) -> bool:
@@ -254,13 +259,23 @@ def parse_remaining_count(text: str) -> Optional[int]:
     return None
 
 
+def _parse_ticket_int(text: str) -> Optional[int]:
+    m = _TICKET_INT_RE.match(str(text or "").strip())
+    if not m:
+        return None
+    try:
+        return int(m.group(1))
+    except ValueError:
+        return None
+
+
 def analyze_version_activity_frame(
     image: Any,
     *,
     ocr_items: Any = None,
     input_color: str = "rgb",
 ) -> dict[str, Any]:
-    """解析版本活动（命局无归）单帧画面，输出页面类型、关键按钮框与剩余挑战次数。"""
+    """解析版本活动（倚梦飞行：绮想之夜探索 / 安可合战战斗）单帧画面，输出页面类型、关键按钮框与剩余挑战次数。"""
     items = _normalize_ocr_items(ocr_items) if ocr_items is not None else _run_local_ocr(image, input_color=input_color)
 
     info: dict[str, Any] = {
@@ -297,7 +312,7 @@ def analyze_version_activity_frame(
                 break
 
     # 1b. 排除非版本活动页面（英杰试炼：梦墟秘境/梦虚秘境/兵藏秘境/传承试炼/鬼兵演武，或旧队伍冲突弹窗），
-    #     避免其底栏「奖励预览 / 队伍预设 / 式神录 / 挑战」与顶部「阵容助手」误判为 page_version_activity_event（回归：7fe50874）。
+    #     避免其底栏「奖励预览 / 队伍预设 / 式神录 / 挑战」与顶部「阵容助手」误判为版本活动页（回归：7fe50874）。
     all_joined = " ".join(it["text"] for it in items)
     if (
         any(k in center_joined for k in ("已经在队伍中", "返回旧队伍", "退出当前队伍"))
@@ -314,25 +329,39 @@ def analyze_version_activity_frame(
     )
     if has_overview_title:
         info["page"] = "page_act_list"
+        sidebar_event_header_box = None
         for it in items:
-            t = it["text"]
-            if _in_rect(it, (15, 75, 215, 600)) and "版本活动" in t:
+            t = _norm_va_text(it["text"])
+            # 庭院「友/精灵/寄」贴纸偶发遮挡左侧「版本活动」末字（实测 OCR 读为「版本活」）
+            if _in_rect(it, (15, 75, 215, 600)) and ("版本活动" in t or "版本活" in t):
                 info["overview_version_row_box"] = it["box"]
+            elif _in_rect(it, (0, 70, 200, 520)) and "倚梦飞行" in t:
+                sidebar_event_header_box = it["box"]
             if it["cx"] >= 300 and any(kw in t for kw in _VERSION_BANNER_KEYWORDS):
                 info["overview_has_version_banner"] = True
             if _in_rect(it, (1010, 600, 255, 105)) and "前往活动" in t:
                 info["overview_goto_box"] = it["box"]
+        if info["overview_version_row_box"] is None and sidebar_event_header_box is not None:
+            _, hy, _, hh = sidebar_event_header_box
+            info["overview_version_row_box"] = (40, min(645, hy + hh + 18), 72, 30)
         return info
 
-    # 3. 罪狱试炼挑战页（先判定顶部标题「罪狱试炼」或左下「必定双倍」，避免与牌中幻境战斗弹窗混淆）
-    has_trial_title = any(
-        (
-            _in_rect(it, (125, 5, 210, 62))
-            and any(k in it["text"] for k in ("罪狱试炼", "罪狱试", "狱试炼"))
-        )
-        or (_in_rect(it, (20, 550, 440, 85)) and "必定双倍" in it["text"])
+    # 3. 战斗模式挑战页：安可合战（兼容旧期罪狱试炼，先判定顶部标题或左下「必定双倍」）
+    has_anke_title = any(
+        _in_rect(it, (125, 5, 215, 62))
+        and any(k in _norm_va_text(it["text"]) for k in ("安可合战", "安可合", "可合战"))
         for it in items
     )
+    has_legacy_trial_title = any(
+        _in_rect(it, (125, 5, 215, 62))
+        and any(k in it["text"] for k in ("罪狱试炼", "罪狱试", "狱试炼"))
+        for it in items
+    )
+    has_double_drop = any(
+        _in_rect(it, (20, 550, 440, 85)) and "必定双倍" in it["text"]
+        for it in items
+    )
+    has_trial_title = has_anke_title or has_legacy_trial_title or has_double_drop
     # 限制挑战按钮中心 X <= 1235，避免页面右滑入场动画半截露出时过早点偏
     trial_challenge_item = next(
         (
@@ -347,26 +376,76 @@ def analyze_version_activity_frame(
         if trial_challenge_item is not None:
             info["challenge_box"] = trial_challenge_item["box"]
         for it in items:
-            if _in_rect(it, (20, 550, 420, 85)):
+            if _in_rect(it, (20, 550, 440, 85)):
                 rem = parse_remaining_count(it["text"])
                 if rem is not None:
                     info["trial_remaining"] = rem
                     break
         if info["trial_remaining"] is None:
+            # 安可合战顶栏：左侧(x~750..850)为「五倍」道具（常为0），中间(x~900..1035)为普通门票(如300)，
+            # 右侧(x~1140..1230)为体力；严禁误读五倍道具 0 导致提前停打！
+            top_ticket_rect = (750, 5, 125, 52) if has_legacy_trial_title and not has_anke_title else (900, 10, 135, 52)
             for it in items:
-                if _in_rect(it, (750, 5, 125, 52)) and _INT_ONLY_RE.match(it["text"]):
-                    info["trial_remaining"] = int(it["text"])
-                    break
+                if _in_rect(it, top_ticket_rect):
+                    val = _parse_ticket_int(it["text"])
+                    if val is not None:
+                        info["trial_remaining"] = val
+                        break
+        info["safe_map_event_action"] = _detect_safe_map_event_action(
+            items, purchase_or_insufficient=bool(info["purchase_or_insufficient"])
+        )
+        if isinstance(info["safe_map_event_action"], dict) and info["trial_remaining"] == 0:
+            info["trial_remaining"] = None
         return info
 
-    # 4. 牌中幻境战斗类弹窗（兼容「战斗事件」「精英战斗」「首领战斗」「普通战斗」「最终战斗」及通用结构锚点，
-    #    优先于背景地图识别，避免被底层「第X层」误覆盖）
+    # 3b. 探索模式直战页：倚梦飞行「绮想之夜」（顶左标题「绮想之夜」，右上门票，右下「战斗」按钮）
+    has_explore_title = any(
+        _in_rect(it, (125, 5, 215, 62))
+        and any(k in _norm_va_text(it["text"]) for k in ("绮想之夜", "绮想之", "想之夜"))
+        for it in items
+    )
+    has_soul_supply = any(
+        _in_rect(it, (40, 440, 220, 110)) and "御魂自选补给" in it["text"]
+        for it in items
+    )
+    has_card_buff_bar = any(
+        _in_rect(it, (680, 570, 420, 90)) and "牌札加成" in it["text"]
+        for it in items
+    )
+    explore_action_item = next(
+        (
+            it
+            for it in items
+            if _in_rect(it, (1085, 560, 150, 130))
+            and any(k in _norm_va_text(it["text"]) for k in ("战斗", "挑战"))
+        ),
+        None,
+    )
+    if has_explore_title or (has_soul_supply and has_card_buff_bar and explore_action_item is not None):
+        info["page"] = "page_version_activity_explore"
+        if explore_action_item is not None:
+            info["challenge_box"] = explore_action_item["box"]
+        for it in items:
+            if _in_rect(it, (1110, 5, 145, 52)):
+                val = _parse_ticket_int(it["text"])
+                if val is not None:
+                    info["card_remaining"] = val
+                    break
+        info["safe_map_event_action"] = _detect_safe_map_event_action(
+            items, purchase_or_insufficient=bool(info["purchase_or_insufficient"])
+        )
+        if isinstance(info["safe_map_event_action"], dict) and info["card_remaining"] == 0:
+            info["card_remaining"] = None
+        return info
+
+    # 4. 牌中幻境战斗类弹窗（兼容旧期大地图事件弹窗，优先于背景地图识别，避免被底层「第X层」误覆盖）
     event_title_item = next(
         (
             it
             for it in items
             if _in_rect(it, (35, 25, 360, 120))
             and "罪狱试炼" not in it["text"]
+            and "安可合战" not in it["text"]
             and any(
                 k in it["text"]
                 for k in (
@@ -423,7 +502,7 @@ def analyze_version_activity_frame(
                 break
         return info
 
-    # 5. 牌中幻境探索地图页（第X层 + 左上角快捷跳转面板 / 右下渡鸦笼梦花）
+    # 5. 牌中幻境探索地图页（兼容旧期大地图：第X层 + 左上角快捷跳转面板 / 右下渡鸦笼梦花）
     floor_item = next(
         (it for it in items if _in_rect(it, (125, 5, 190, 62)) and _FLOOR_TITLE_RE.search(it["text"])),
         None,
@@ -495,18 +574,36 @@ def analyze_version_activity_frame(
                 info["trial_remaining"] = None
         return info
 
-    # 6. 命局无归活动主页（page_version_activity_hub）
-    matched_markers = {
-        kw for kw in _HUB_MARKER_KEYWORDS if any(kw in it["text"] for it in items)
+    # 6. 活动主页（page_version_activity_hub：倚梦飞行，同时兼容旧期命局无归）
+    norm_texts = [_norm_va_text(it["text"]) for it in items]
+    matched_groups = {
+        gid
+        for gid, variants in _HUB_MARKER_GROUPS
+        if any(any(v in nt for v in variants) for nt in norm_texts)
     }
-    if len(matched_markers) >= 2:
+    if len(matched_groups) >= 2:
         info["page"] = "page_version_activity_hub"
-        for it in items:
-            t = it["text"]
-            if "牌中幻境" in t and _in_rect(it, (180, 150, 220, 240)):
+        explore_sub_box = None
+        battle_sub_box = None
+        for it, nt in zip(items, norm_texts):
+            # 倚梦飞行主入口：「绮想之夜」(探索) / 「安可合战」(战斗)
+            if any(k in nt for k in ("绮想之夜", "想之夜")) and _in_rect(it, (640, 90, 240, 300)):
                 info["hub_card_realm_box"] = it["box"]
-            elif "罪狱试炼" in t and _in_rect(it, (140, 360, 220, 220)):
+            elif "探索" in nt and _in_rect(it, (670, 220, 120, 140)):
+                explore_sub_box = it["box"]
+            elif any(k in nt for k in ("安可合战", "可合战")) and _in_rect(it, (50, 200, 200, 300)):
                 info["hub_prison_trial_box"] = it["box"]
+            elif "战斗" in nt and _in_rect(it, (55, 340, 120, 140)):
+                battle_sub_box = it["box"]
+            # 旧期主页兜底
+            elif "牌中幻境" in nt and _in_rect(it, (180, 150, 220, 240)) and info["hub_card_realm_box"] is None:
+                info["hub_card_realm_box"] = it["box"]
+            elif "罪狱试炼" in nt and _in_rect(it, (140, 360, 220, 220)) and info["hub_prison_trial_box"] is None:
+                info["hub_prison_trial_box"] = it["box"]
+        if info["hub_card_realm_box"] is None and explore_sub_box is not None:
+            info["hub_card_realm_box"] = explore_sub_box
+        if info["hub_prison_trial_box"] is None and battle_sub_box is not None:
+            info["hub_prison_trial_box"] = battle_sub_box
         return info
 
     # 7. 独立非战斗探索事件/剧情弹窗（page=None 时提供安全动作，严禁含购买词）

@@ -150,9 +150,10 @@ FALLBACK_ENTRY_PAGES: dict[str, tuple[str, ...]] = {
     "MemoryScrolls": ("page_summon", "page_main"),
     "VersionActivity": (
         "page_version_activity_hub",
+        "page_version_activity_explore",
+        "page_version_activity_trial",
         "page_version_activity_map",
         "page_version_activity_event",
-        "page_version_activity_trial",
     ),
 }
 
@@ -558,8 +559,8 @@ def oas_guide_summary(task: str, current_page: Optional[str] = None,
         )
     if task == "VersionActivity":
         lines.append(
-            "版本活动（命局无归）闭环要求：从庭院右侧「活动」进入活动总览 -> 选择左侧「版本活动」并点击「前往活动」进入命局无归主页；"
-            "按用户勾选玩法依次执行「牌中幻境」（点左上角探索牌中幻境 >> 打开战斗事件并点挑战）与「罪狱试炼」（从主页或牌中幻境左上角战斗罪狱试炼 >> 进入并点挑战）；"
+            "版本活动（倚梦飞行）闭环要求：从庭院右侧「活动」进入活动总览 -> 选择左侧「版本活动」并点击「前往活动」进入倚梦飞行主页；"
+            "按用户勾选玩法依次执行「绮想之夜」（探索模式，进入后点击右下角「战斗」）与「安可合战」（战斗模式，返回主页进入后点击右下角「挑战」）；"
             "严禁点击商店/礼包/购买/勾玉补票按钮，达成设定次数、剩余次数为 0 或超时后安全逐级返回庭院（page_main）。"
         )
     lines.append("通用原则：遇准备页点准备鼓（I_PREPARE_HIGHLIGHT），遇结算/奖励页点继续领取，次数耗尽/已完成则安全返回庭院。")

@@ -1780,8 +1780,14 @@ class FastSettleAndOverlayGuardTests(unittest.TestCase):
             pol._handle_task_oas_lifecycle(st_none, None),
             ("click:C_VA_EVENT_CLOSE", 0.96, "oas_modal_action"),
         )
-        # Map / hub / trial / act_list -> immediately backs out via I_UI_BACK_YELLOW (0 LLM)
-        for stray_p in ("page_version_activity_map", "page_version_activity_hub", "page_version_activity_trial", "page_act_list"):
+        # Explore / Map / hub / trial / act_list -> immediately backs out via I_UI_BACK_YELLOW (0 LLM)
+        for stray_p in (
+            "page_version_activity_explore",
+            "page_version_activity_map",
+            "page_version_activity_hub",
+            "page_version_activity_trial",
+            "page_act_list",
+        ):
             pol._va_analyze_frame = lambda r, p=stray_p: {"page": p}
             self.assertEqual(
                 pol._handle_task_oas_lifecycle(st_none, None),

@@ -1,13 +1,11 @@
 # This Python file uses the following encoding: utf-8
-"""版本活动（命局无归：牌中幻境 / 罪狱试炼）脚本任务。
+"""版本活动（倚梦飞行：绮想之夜探索 / 安可合战战斗）脚本任务。
 
 导航路径：
 1. 庭院 -> 点击右侧「活动」总览入口 -> 活动总览
-2. 活动总览 -> 选择左侧「版本活动」 -> 点击右下「前往活动」 -> 命局无归活动主页
-3. 命局无归主页 -> 进入「牌中幻境」（探索）或「罪狱试炼」（战斗）
-4. 牌中幻境（第一层等） -> 点击左上「探索 牌中幻境 >>」打开战斗事件并点击「挑战」；
-   或点击「战斗 罪狱试炼 >>」跳转至罪狱试炼并点击「挑战」
-5. 达到设定次数 / 剩余次数耗尽 / 超时后安全逐级返回庭院。
+2. 活动总览 -> 选择左侧「版本活动」 -> 点击右下「前往活动」 -> 倚梦飞行活动主页
+3. 倚梦飞行主页 -> 进入「绮想之夜」（探索，点击右下「战斗」）或「安可合战」（战斗，点击右下「挑战」）
+4. 单玩法完成后返回活动主页切换另一玩法；达到设定次数 / 剩余次数耗尽 / 超时后安全逐级返回庭院。
 """
 from __future__ import annotations
 
@@ -27,6 +25,7 @@ from tasks.VersionActivity.config import VersionActivity
 from tasks.VersionActivity.page import (
     analyze_version_activity_frame,
     page_version_activity_event,
+    page_version_activity_explore,
     page_version_activity_hub,
     page_version_activity_map,
     page_version_activity_trial,
@@ -39,9 +38,9 @@ class ScriptTask(GameUi, GeneralBattle, SwitchSoul, VersionActivityAssets, Right
         return self.config.model.version_activity
 
     def _run_mode_battle(self, mode: str, battle_conf) -> bool:
-        """执行单场牌中幻境或罪狱试炼挑战。"""
+        """执行单场绮想之夜（探索）或安可合战（战斗）挑战。"""
         target_page = (
-            page_version_activity_event
+            page_version_activity_explore
             if mode == "card_realm"
             else page_version_activity_trial
         )
@@ -64,7 +63,7 @@ class ScriptTask(GameUi, GeneralBattle, SwitchSoul, VersionActivityAssets, Right
             self.click(RuleClick((x, y, w, h), (x, y, w, h), name="VA_CHALLENGE_OCR"))
         else:
             fallback = (
-                self.C_VA_EVENT_CHALLENGE
+                self.C_VA_EXPLORE_BATTLE
                 if mode == "card_realm"
                 else self.C_VA_TRIAL_CHALLENGE
             )

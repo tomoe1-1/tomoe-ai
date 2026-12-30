@@ -679,7 +679,7 @@ class HybridTeacherPolicy:
         self._exp_last_fill_mono: float = 0.0
         self._exp_last_fill_count: int = 0
         self._exp_toggle_retry_after_fill: int = 0
-        # 版本活动（VersionActivity：命局无归 -> 牌中幻境 / 罪狱试炼）确定性闭环状态：
+        # 版本活动（VersionActivity：倚梦飞行 -> 绮想之夜探索 / 安可合战战斗）确定性闭环状态：
         self._va_card_battles_settled: int = 0
         self._va_trial_battles_settled: int = 0
         self._va_battles_settled: int = 0
@@ -1168,6 +1168,7 @@ class HybridTeacherPolicy:
                 "page_activity",
                 "page_act_list",
                 "page_version_activity_hub",
+                "page_version_activity_explore",
                 "page_version_activity_map",
                 "page_version_activity_event",
                 "page_version_activity_trial",
@@ -6362,7 +6363,13 @@ class HybridTeacherPolicy:
                 if page == "page_version_activity_event" and (page, "C_VA_EVENT_CLOSE") not in stuck_set:
                     self._wq_ensure_click_rule(runner_va, "C_VA_EVENT_CLOSE", (1208, 78, 32, 30))
                     return _pick("C_VA_EVENT_CLOSE", "version_activity_close_event_modal")
-                if page in ("page_version_activity_trial", "page_version_activity_map", "page_version_activity_hub", "page_act_list"):
+                if page in (
+                    "page_version_activity_explore",
+                    "page_version_activity_trial",
+                    "page_version_activity_map",
+                    "page_version_activity_hub",
+                    "page_act_list",
+                ):
                     if (page, "I_UI_BACK_YELLOW") not in stuck_set and self._rule_appears("I_UI_BACK_YELLOW"):
                         return _pick("I_UI_BACK_YELLOW", "version_activity_back_yellow")
                     if (page, "C_VA_TOPLEFT_BACK") not in stuck_set:
@@ -7084,10 +7091,10 @@ class HybridTeacherPolicy:
             return max(self.time_budget_s, 1320.0)
         return self.time_budget_s
 
-    # ---- 版本活动（VersionActivity：命局无归 -> 牌中幻境 / 罪狱试炼）辅助 ----
+    # ---- 版本活动（VersionActivity：倚梦飞行 -> 绮想之夜探索 / 安可合战战斗）辅助 ----
 
     def _va_config(self, runner) -> tuple[list[str], int, int, float]:
-        """读取用户配置的玩法顺序、牌中幻境/罪狱试炼次数上限与运行时间上限（秒）。"""
+        """读取用户配置的玩法顺序、探索（绮想之夜）/ 战斗（安可合战）次数上限与运行时间上限（秒）。"""
         modes: list[str] = ["card_realm", "prison_trial"]
         card_limit = 100
         trial_limit = 50
@@ -7111,9 +7118,9 @@ class HybridTeacherPolicy:
                     if raw_modes is not None:
                         sel = {str(getattr(m, "value", m)) for m in raw_modes}
                         modes = []
-                        if ("牌中幻境" in sel or "card_realm" in sel) and card_limit > 0:
+                        if (sel & {"绮想之夜", "綺想之夜", "探索", "牌中幻境", "card_realm", "explore"}) and card_limit > 0:
                             modes.append("card_realm")
-                        if ("罪狱试炼" in sel or "prison_trial" in sel) and trial_limit > 0:
+                        if (sel & {"安可合战", "战斗", "罪狱试炼", "prison_trial", "battle"}) and trial_limit > 0:
                             modes.append("prison_trial")
                 lim_s_prop = getattr(va_cfg, "limit_time_seconds", None)
                 if lim_s_prop is not None and float(lim_s_prop) > 0:
@@ -9674,7 +9681,7 @@ class HybridTeacherPolicy:
             summon_confirm_lab = self._stray_summon_result_confirm_action(runner, page)
             if summon_confirm_lab:
                 return _act(summon_confirm_lab)
-        #     5) 非版本活动任务误停留在前序版本活动页面（牌中幻境地图/事件弹窗/罪狱试炼/命局无归主页/活动总览），
+        #     5) 非版本活动任务误停留在前序版本活动页面（绮想之夜/安可合战/活动主页/旧地图/事件弹窗/活动总览），
         #        直接 0-LLM 逐级退出返回庭院，避免在 page=None 上耗 3 分钟调大模型（回归：4588be75 / 2c597a25）。
         if (
             self.task not in ("VersionActivity", "MomentActivity", "ActivityShikigami", "Moonlight", "MetaDemon", "FrogBoss")
@@ -9686,6 +9693,7 @@ class HybridTeacherPolicy:
             if va_stray_page == "page_version_activity_event":
                 return _act(self._wq_ensure_click_rule(runner, "C_VA_EVENT_CLOSE", (1208, 78, 32, 30)))
             if va_stray_page in (
+                "page_version_activity_explore",
                 "page_version_activity_map",
                 "page_version_activity_hub",
                 "page_version_activity_trial",
@@ -14070,6 +14078,7 @@ class HybridTeacherPolicy:
 
             # A) 若刚打完一场战斗落回版本活动界面，先结清本场战果并刷新剩余次数状态
             on_va_surface = va_page in (
+                "page_version_activity_explore",
                 "page_version_activity_event",
                 "page_version_activity_map",
                 "page_version_activity_trial",
@@ -14147,7 +14156,11 @@ class HybridTeacherPolicy:
                 for cancel_btn in ("I_UI_CANCEL", "I_UI_BACK_RED", "I_RED_CLOSE"):
                     if self._rule_appears(cancel_btn):
                         return _act(f"click:{cancel_btn}")
-                return _va_click_box("C_VA_EVENT_CLOSE", (1208, 78, 32, 30))
+                if va_page == "page_version_activity_event":
+                    return _va_click_box("C_VA_EVENT_CLOSE", (1208, 78, 32, 30))
+                if self._rule_appears("I_UI_BACK_YELLOW"):
+                    return _act("click:I_UI_BACK_YELLOW")
+                return _va_click_box("C_VA_TOPLEFT_BACK", (18, 16, 47, 46))
 
             # D) 全局时间预算 / 动作预算 / 全部玩法完成检查
             eff_va_budget = min(va_limit_sec, max(90.0, self._effective_time_budget_s() - 25.0))
@@ -14222,10 +14235,60 @@ class HybridTeacherPolicy:
                     if self._rule_appears(ov_btn):
                         return _act(f"click:{ov_btn}")
                 if active_mode == "card_realm":
-                    hub_box = va_info.get("hub_card_realm_box") or (252, 220, 65, 110)
+                    hub_box = va_info.get("hub_card_realm_box") or (734, 185, 62, 120)
                     return _va_click_box("C_VA_HUB_CARD_REALM", hub_box)
-                trial_box = va_info.get("hub_prison_trial_box") or (205, 420, 68, 110)
+                trial_box = va_info.get("hub_prison_trial_box") or (112, 295, 58, 120)
                 return _va_click_box("C_VA_HUB_PRISON_TRIAL", trial_box)
+
+            if va_page == "page_version_activity_explore":
+                safe_ev = va_info.get("safe_map_event_action")
+                if isinstance(safe_ev, dict) and safe_ev.get("box"):
+                    ev_sig = (str(safe_ev.get("kind") or ""), tuple(int(v) for v in safe_ev["box"]))
+                    if last_changed is False and self._va_last_safe_event_sig == ev_sig:
+                        self._va_safe_event_inert_clicks += 1
+                    else:
+                        self._va_safe_event_inert_clicks = 0
+                    if self._va_safe_event_inert_clicks < 3:
+                        self._va_last_safe_event_sig = ev_sig
+                        return _va_click_box("C_VA_SAFE_MAP_EVENT", safe_ev["box"])
+                else:
+                    self._va_safe_event_inert_clicks = 0
+                    self._va_last_safe_event_sig = None
+                if active_mode != "card_realm":
+                    self._va_fire_clicked = False
+                    self._va_fire_mode = None
+                    if self._rule_appears("I_UI_BACK_YELLOW"):
+                        return _act("click:I_UI_BACK_YELLOW")
+                    return _va_click_box("C_VA_TOPLEFT_BACK", (18, 16, 47, 46))
+                if self._va_fire_clicked and not self._va_battle_entered_for_round:
+                    elapsed_va = time.monotonic() - float(self._va_fire_clicked_at or 0.0)
+                    if last_changed is not False and self._va_fire_wait_polls < 2 and elapsed_va < 4.0:
+                        self._va_fire_wait_polls += 1
+                        return _wait("version_activity_explore_battle_start_wait", sleep_s=0.8)
+                    if self._va_fire_inert_retries < 3:
+                        self._va_fire_inert_retries += 1
+                        self._va_fire_clicked = False
+                        self._va_fire_wait_polls = 0
+                    else:
+                        self._va_done_modes.add("card_realm")
+                        self._va_fire_clicked = False
+                        self._va_fire_mode = None
+                        self._va_fire_inert_retries = 0
+                        if _va_active_mode() is None:
+                            return _return_courtyard(
+                                "version_activity_completed" if self._va_battles_settled > 0 else "version_activity_no_attempts"
+                            )
+                        if self._rule_appears("I_UI_BACK_YELLOW"):
+                            return _act("click:I_UI_BACK_YELLOW")
+                        return _va_click_box("C_VA_TOPLEFT_BACK", (18, 16, 47, 46))
+                ch_box = va_info.get("challenge_box") or (1130, 608, 92, 62)
+                self._va_fire_clicked = True
+                self._va_fire_mode = "card_realm"
+                self._va_fire_clicked_at = time.monotonic()
+                self._va_fire_wait_polls = 0
+                self._va_battle_entered_for_round = False
+                self._va_last_outcome = None
+                return _va_click_box("C_VA_EXPLORE_BATTLE", ch_box)
 
             if va_page == "page_version_activity_map":
                 safe_ev = va_info.get("safe_map_event_action")
@@ -14349,6 +14412,19 @@ class HybridTeacherPolicy:
                 return _va_click_box("C_VA_EVENT_CHALLENGE", ch_box)
 
             if va_page == "page_version_activity_trial":
+                safe_ev_tr = va_info.get("safe_map_event_action")
+                if isinstance(safe_ev_tr, dict) and safe_ev_tr.get("box"):
+                    ev_sig = (str(safe_ev_tr.get("kind") or ""), tuple(int(v) for v in safe_ev_tr["box"]))
+                    if last_changed is False and self._va_last_safe_event_sig == ev_sig:
+                        self._va_safe_event_inert_clicks += 1
+                    else:
+                        self._va_safe_event_inert_clicks = 0
+                    if self._va_safe_event_inert_clicks < 3:
+                        self._va_last_safe_event_sig = ev_sig
+                        return _va_click_box("C_VA_SAFE_MAP_EVENT", safe_ev_tr["box"])
+                else:
+                    self._va_safe_event_inert_clicks = 0
+                    self._va_last_safe_event_sig = None
                 if active_mode != "prison_trial":
                     self._va_fire_clicked = False
                     self._va_fire_mode = None
@@ -14376,7 +14452,7 @@ class HybridTeacherPolicy:
                         if self._rule_appears("I_UI_BACK_YELLOW"):
                             return _act("click:I_UI_BACK_YELLOW")
                         return _va_click_box("C_VA_TOPLEFT_BACK", (18, 16, 47, 46))
-                ch_box = va_info.get("challenge_box") or (1118, 595, 106, 56)
+                ch_box = va_info.get("challenge_box") or (1125, 595, 102, 56)
                 self._va_fire_clicked = True
                 self._va_fire_mode = "prison_trial"
                 self._va_fire_clicked_at = time.monotonic()
@@ -14585,6 +14661,7 @@ class HybridTeacherPolicy:
                 or page is None
                 or page in (
                     "page_hero_mode",
+                    "page_version_activity_explore",
                     "page_version_activity_event",
                     "page_version_activity_trial",
                     "page_area_boss",
